@@ -169,6 +169,40 @@ footer.foot {
     font-size: 0.8rem;
 }
 
+/*
+ * The build badge, in the same corner and the same shape as every other service on example.test.
+ *
+ * It is not decoration and it is not a footer note: it is the answer to "am I even looking at the
+ * new version?", which is the first thing worth ruling out when a change appears not to have
+ * worked. Green means this tab is on the build the server is running; red means the server has
+ * moved on and the page in front of you is a cached copy, so a reload is the fix. Pinned rather
+ * than in the flow, because the page it belongs to is one long scrolling list and a note at the
+ * bottom of a six-year timeline is a note nobody reads. The colours are the fleet's, not this
+ * service's kraft: this one chip says the same thing everywhere, so it looks the same everywhere.
+ */
+#osmosis-ver {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    z-index: 6256022523;
+    padding: 2px 5px;
+    border-top-right-radius: 4px;
+    background: var(--panel);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    border-right: 1px solid rgba(255, 255, 255, 0.14);
+    font: 600 10px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: 0.02em;
+    color: #3fb950;
+    user-select: none;
+    pointer-events: none;
+    /* Clear of the home indicator on a phone, where the chip would otherwise sit under it. */
+    margin-bottom: env(safe-area-inset-bottom);
+}
+
+#osmosis-ver.stale {
+    color: #f87171;
+}
+
 /* ---------------------------------------------------------------------------
  * The timeline.
  *

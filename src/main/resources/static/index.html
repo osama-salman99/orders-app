@@ -32,10 +32,13 @@
 
   <footer class="foot">
     <span id="counts"></span>
-    build <span id="version">@OSMOSIS_VERSION@</span>
   </footer>
 
 </div>
+
+<!-- The build badge every service on example.test carries, in the corner it carries it in. -->
+<div id="osmosis-ver">@OSMOSIS_VERSION@</div>
+<script src="/version-badge.js"></script>
 
 <script>
 (function () {
@@ -364,9 +367,9 @@
     .then(function (s) {
       if (!s) { return; }
       document.getElementById('counts').textContent =
-        s.total + ' emails read, ' + s.ignored + ' set aside  ·  ';
+        s.total + ' emails read, ' + s.ignored + ' set aside';
     })
-    .catch(function () { /* the build tag alone is fine */ });
+    .catch(function () { /* an empty footer is better than an apology in it */ });
 })();
 </script>
 </body>
