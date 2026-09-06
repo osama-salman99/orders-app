@@ -167,6 +167,19 @@ public class OrderAssembler {
 
     private void mergeInto(Long from, Long into) {
         log.info("Merging order #{} into #{}: an email claimed both", from, into);
+        // Everything else about an order can be worked out again from its emails, so it is left to
+        // the rebuild. This one thing cannot: if the reader ticked off the order that is about to
+        // disappear, that is a statement no email will ever repeat, and losing it would make the
+        // order reappear as outstanding. The earlier of the two marks wins, being when the reader
+        // first said the thing had arrived.
+        Order source = orders.findById(from).orElse(null);
+        Order target = orders.findById(into).orElse(null);
+        if (source != null && target != null && source.getMarkedDeliveredAt() != null
+                && (target.getMarkedDeliveredAt() == null
+                    || source.getMarkedDeliveredAt().isBefore(target.getMarkedDeliveredAt()))) {
+            target.setMarkedDeliveredAt(source.getMarkedDeliveredAt());
+            orders.save(target);
+        }
         claims.findByOrderId(from).forEach(claim -> claim.setOrderId(into));
         emails.findByOrderIdOrderBySentAtAscIdAsc(from).forEach(other -> other.setOrderId(into));
         orders.deleteById(from);

@@ -9,8 +9,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import work.osmosis.ordersapp.domain.Order;
 import work.osmosis.ordersapp.domain.OrderRepository;
@@ -38,7 +41,15 @@ public class OrdersController {
         this.emails = emails;
     }
 
-    /** One row of the timeline. */
+    /**
+     * One row of the timeline.
+     *
+     * @param finished whether this is over and belongs in the folded-away history
+     * @param markedDelivered whether the reader said it had arrived
+     * @param stageFinished whether a shop said so, which is not open to being undone from the page
+     * @param quiet whether nothing has been heard about it in a long time, which is worth saying
+     *     but is not the same as knowing it arrived
+     */
     public record OrderRow(
             Long id,
             String shop,
@@ -52,6 +63,9 @@ public class OrdersController {
             String stage,
             String stageLabel,
             boolean finished,
+            boolean markedDelivered,
+            boolean stageFinished,
+            boolean quiet,
             int emailCount,
             List<Parcel> parcels) {}
 
@@ -96,19 +110,19 @@ public class OrdersController {
     }
 
     /**
-     * After this long without a word, an order is over whatever its last email said.
+     * How long without a word before an order is worth remarking on.
      *
      * <p>Shops stop writing once the thing has arrived, and plenty of them never send the email that
-     * says so — the parcel is simply at the door one day and that is the end of it. Reading the last
-     * stage literally makes every one of those orders permanently "on its way", which is how a page
-     * ends up claiming that a hundred and fifty parcels are in transit. Silence is the delivery
-     * confirmation those orders never sent, and a month of it is well past any real delivery.
+     * would say so. This once counted as delivery, which kept the page short but meant the app was
+     * quietly deciding that orders it knew nothing about had arrived. That decision is the reader's:
+     * an order stays out in the open until a shop confirms delivery or the reader ticks it off. So
+     * silence is now only ever said out loud — "went quiet" is a prompt to look, not a conclusion.
      */
-    private static final Duration SILENCE_MEANS_OVER = Duration.ofDays(30);
+    private static final Duration LONG_SILENCE = Duration.ofDays(30);
 
     private OrderRow rowOf(Order order) {
         Stage stage = order.getStage() == null ? Stage.UNKNOWN : order.getStage();
-        boolean wentQuiet = !stage.finished() && hasGoneQuiet(order);
+        boolean quiet = !stage.finished() && !order.isDelivered() && hasGoneQuiet(order);
         return new OrderRow(
                 order.getId(),
                 order.getShopName(),
@@ -119,19 +133,78 @@ public class OrdersController {
                 order.getExpectedTo(),
                 order.getSortDate(),
                 order.isDeliveryDateAssumed(),
-                // Reported as its own state rather than as the last thing a shop happened to say.
-                // "Went quiet" is what actually happened and it reads as neither good nor bad, which
-                // is right: nothing here knows whether the parcel arrived.
-                wentQuiet ? "QUIET" : stage.name(),
-                wentQuiet ? "Went quiet" : stage.label(),
-                stage.finished() || wentQuiet,
+                // A hand-marked order reads as delivered, because that is what the reader said. Long
+                // silence gets its own neutral state instead of the last thing a shop happened to
+                // say, because "On its way" is a poor description of an order nobody has mentioned
+                // since 2022.
+                stateOf(order, stage, quiet),
+                labelOf(order, stage, quiet),
+                order.isDelivered(),
+                order.getMarkedDeliveredAt() != null,
+                stage.finished(),
+                quiet,
                 order.getEmailCount(),
                 parcelsOf(order.getId()));
     }
 
+    private static String stateOf(Order order, Stage stage, boolean quiet) {
+        if (order.getMarkedDeliveredAt() != null && !stage.finished()) {
+            return "DELIVERED";
+        }
+        return quiet ? "QUIET" : stage.name();
+    }
+
+    private static String labelOf(Order order, Stage stage, boolean quiet) {
+        if (order.getMarkedDeliveredAt() != null && !stage.finished()) {
+            return "Delivered";
+        }
+        return quiet ? "Went quiet" : stage.label();
+    }
+
     private boolean hasGoneQuiet(Order order) {
         return order.getLastEmailAt() != null
-                && order.getLastEmailAt().isBefore(Instant.now().minus(SILENCE_MEANS_OVER));
+                && order.getLastEmailAt().isBefore(Instant.now().minus(LONG_SILENCE));
+    }
+
+    /**
+     * The reader's own word that an order arrived, for the many that never got a delivery email.
+     *
+     * <p>Kept separately from everything the emails say, because rebuilding an order from its emails
+     * happens whenever the rules improve and must never undo this.
+     */
+    @PostMapping("/api/orders/{id}/delivered")
+    public ResponseEntity<OrderRow> markDelivered(@PathVariable Long id) {
+        return setMark(id, Instant.now());
+    }
+
+    /** Undo — for a row ticked off by mistake. */
+    @DeleteMapping("/api/orders/{id}/delivered")
+    public ResponseEntity<OrderRow> unmarkDelivered(@PathVariable Long id) {
+        return setMark(id, null);
+    }
+
+    private ResponseEntity<OrderRow> setMark(Long id, Instant when) {
+        Optional<Order> found = orders.findById(id);
+        if (found.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        Order order = found.get();
+        order.setMarkedDeliveredAt(when);
+        orders.save(order);
+        return ResponseEntity.ok(rowOf(order));
+    }
+
+    /**
+     * The token the pages need before they may change anything.
+     *
+     * <p>These are static files rather than rendered templates, so there is nowhere to stamp the
+     * token into the HTML; the page asks for it instead. It is behind the same login as everything
+     * else, so this hands it only to someone who is already signed in — which is the whole point of
+     * the check.
+     */
+    @GetMapping("/api/csrf")
+    public Map<String, String> csrf(CsrfToken token) {
+        return Map.of("headerName", token.getHeaderName(), "token", token.getToken());
     }
 
     /**

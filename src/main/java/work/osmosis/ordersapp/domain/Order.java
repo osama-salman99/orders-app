@@ -19,6 +19,11 @@ import work.osmosis.ordersapp.extract.Stage;
  * <p>Nothing here is authoritative on its own — every field is a conclusion drawn from the emails,
  * and can be drawn again. Rebuilding an order from its emails is always safe, and that is what
  * happens whenever the rules improve.
+ *
+ * <p>With one exception, and it is deliberate: {@link #markedDeliveredAt} is the only thing on an
+ * order that no email can say. It is the reader's own word that the parcel arrived, which matters
+ * because a great many shops never send the email that would say so. Rebuilding must therefore
+ * leave it alone.
  */
 @Entity
 @Table(name = "customer_order", indexes = {@Index(name = "idx_order_sort", columnList = "sortDate")})
@@ -74,6 +79,16 @@ public class Order {
 
     @Column(nullable = false, columnDefinition = "integer default 0")
     private int emailCount;
+
+    /**
+     * When the reader said this had arrived, if they ever did.
+     *
+     * <p>Nullable on purpose, and not a plain {@code boolean}: "never marked" and "marked at some
+     * point" are genuinely different, and the moment it happened is worth keeping. Being nullable
+     * also means the column can be added to a table that already has rows without a default, which
+     * a primitive could not — see {@code ReceivedEmail.fromCarrier} for what that costs.
+     */
+    private Instant markedDeliveredAt;
 
     /** The subject of the email that best describes the order — usually the confirmation. */
     @Column(length = 500)
@@ -177,6 +192,19 @@ public class Order {
 
     public void setEmailCount(int emailCount) {
         this.emailCount = emailCount;
+    }
+
+    public Instant getMarkedDeliveredAt() {
+        return markedDeliveredAt;
+    }
+
+    public void setMarkedDeliveredAt(Instant markedDeliveredAt) {
+        this.markedDeliveredAt = markedDeliveredAt;
+    }
+
+    /** True once this has arrived: either a shop said so, or the reader did. */
+    public boolean isDelivered() {
+        return markedDeliveredAt != null || (stage != null && stage.finished());
     }
 
     public String getTitle() {

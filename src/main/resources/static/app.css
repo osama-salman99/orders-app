@@ -435,16 +435,40 @@ footer.foot {
  * and whether anything has slipped past the day it was promised. That belongs above the fold and
  * above the timeline, said in as few words as it takes.
  */
+/*
+ * The bar holding all of that stays with the reader, and it has to.
+ *
+ * The timeline's resting position is the bottom, so anything left at the top of the document is
+ * somewhere nobody ever looks — including the one control that reveals six years of history. An
+ * opaque background rather than a blurred one: a translucent sticky layer over a long scrolling
+ * list is the classic way to make a page stutter on a phone.
+ */
+.bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: 4px 0 22px;
+    padding: 14px 0 12px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+}
+
 .summary {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 10px 26px;
-    margin: 4px 0 22px;
-    padding: 16px 20px;
+    padding: 14px 18px;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: var(--radius);
+}
+
+.controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
 }
 
 .summary .nothing {
@@ -475,35 +499,39 @@ footer.foot {
     color: var(--bad);
 }
 
-/* Six years is a long way back up. This returns to the part of the list that is still in the future. */
-.jump {
-    margin-left: auto;
+/* The quiet controls: reveal the history, and jump back to the part of the list still to come. */
+.ghost {
     font: inherit;
     font-size: 0.85rem;
+    white-space: nowrap;
     color: var(--text-dim);
     background: transparent;
     border: 1px solid var(--line);
     border-radius: 999px;
-    padding: 6px 16px;
+    padding: 8px 16px;
     cursor: pointer;
 }
 
-.jump:hover,
-.jump:focus-visible {
+.ghost:hover,
+.ghost:focus-visible {
     color: var(--accent);
     border-color: var(--accent-soft);
     background: var(--accent-glow);
 }
 
-/* Narrowing the list, which is not the same as reordering it: the order stays chronological. */
-.finder {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 18px;
+/* Held down while the history is showing, so its state is readable without counting rows. */
+.ghost.is-on {
+    color: var(--accent);
+    border-color: var(--accent-soft);
+    background: var(--accent-glow);
 }
 
-.finder input {
+#todaybtn {
+    margin-left: auto;
+}
+
+/* Narrowing the list, which is not the same as reordering it: the order stays chronological. */
+.controls input {
     flex: 1;
     min-width: 0;
     font: inherit;
@@ -513,17 +541,128 @@ footer.foot {
     background: var(--bg-soft);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    padding: 10px 14px;
+    padding: 9px 14px;
 }
 
-.finder input::placeholder {
+.controls input::placeholder {
     color: var(--text-faint);
 }
 
-.finder input:focus-visible {
+.controls input:focus-visible {
     outline: none;
     border-color: var(--accent-soft);
     background: var(--panel);
+}
+
+/*
+ * A row is a link and a button side by side.
+ *
+ * The link keeps every style .entry had when it was one; the button sits outside it because a
+ * button nested in an anchor cannot be reached by keyboard and is not valid markup either.
+ */
+.entry {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.entrylink {
+    flex: 1;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+}
+
+.mark {
+    flex: none;
+    font: inherit;
+    font-size: 0.78rem;
+    white-space: nowrap;
+    color: var(--text-faint);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 5px 12px;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.mark:hover,
+.mark:focus-visible {
+    color: var(--ok);
+    border-color: var(--ok);
+    background: rgba(122, 158, 122, 0.12);
+}
+
+/* Undoing is not the same act as ticking off, and should not look like it. */
+.mark.is-undo:hover,
+.mark.is-undo:focus-visible {
+    color: var(--text-dim);
+    border-color: var(--text-faint);
+    background: transparent;
+}
+
+.mark:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.mark.is-bad {
+    color: var(--bad);
+    border-color: var(--bad);
+}
+
+/*
+ * On a phone the row is two lines with the button under them: at 390px a "Mark delivered" button
+ * beside the text leaves the shop name about eleven characters to live in.
+ */
+@media (max-width: 560px) {
+    .entry {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .mark {
+        align-self: flex-start;
+    }
+
+    .controls {
+        flex-wrap: wrap;
+        margin-top: 8px;
+    }
+
+    .controls input {
+        order: -1;
+        flex-basis: 100%;
+    }
+
+    /*
+     * The answer strip is stuck to the top of a phone screen for as long as the reader is on the
+     * page, so what it costs in height it takes from the list itself. Stacked big-number-over-label
+     * it ran to a third of the screen; each figure set beside its own words instead says exactly the
+     * same three things in three short lines, and gives most of that height back to the orders.
+     */
+    .bar {
+        padding: 10px 0;
+        margin-bottom: 16px;
+    }
+
+    .summary {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        padding: 10px 14px;
+    }
+
+    .stat {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 7px;
+    }
+
+    .statvalue {
+        font-size: 1.05rem;
+    }
 }
 
 .filtercount {
@@ -542,4 +681,25 @@ footer.foot {
     color: var(--bad);
     background: rgba(217, 119, 87, 0.14);
     border-color: rgba(217, 119, 87, 0.45);
+}
+
+/* The same act on the detail page, where there is room to say what it means. */
+.mark-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+}
+
+.mark-row .mark {
+    font-size: 0.85rem;
+    padding: 8px 16px;
+}
+
+.mark-note {
+    font-size: 0.85rem;
+    color: var(--text-faint);
 }

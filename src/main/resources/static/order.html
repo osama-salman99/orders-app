@@ -73,6 +73,59 @@
     return wrapper;
   }
 
+  // ---- saying an order arrived ---------------------------------------------------------------
+
+  var csrf = null;
+
+  function csrfToken(force) {
+    if (csrf && !force) { return Promise.resolve(csrf); }
+    return fetch('/api/csrf', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (token) { csrf = token; return token; });
+  }
+
+  function sendMark(order, delivered, retry) {
+    return csrfToken(retry).then(function (token) {
+      var headers = {};
+      headers[token.headerName] = token.token;
+      return fetch('/api/orders/' + order.id + '/delivered', {
+        method: delivered ? 'POST' : 'DELETE',
+        credentials: 'same-origin',
+        headers: headers
+      });
+    }).then(function (response) {
+      // A session renewed in another tab leaves a stale token behind: worth one quiet retry.
+      if (response.status === 403 && !retry) { return sendMark(order, delivered, true); }
+      return response.ok ? response.json() : Promise.reject(response.status);
+    });
+  }
+
+  function markControl(order) {
+    var wrapper = text('div', 'mark-row');
+    var button = text('button', 'mark' + (order.markedDelivered ? ' is-undo' : ''),
+        order.markedDelivered ? 'Not delivered after all' : 'Mark as delivered');
+    button.type = 'button';
+    var note = text('span', 'mark-note', order.markedDelivered
+        ? 'You marked this as arrived.'
+        : 'No shop has confirmed this arrived.');
+    button.addEventListener('click', function () {
+      button.disabled = true;
+      sendMark(order, !order.markedDelivered, false)
+        .then(function () {
+          // Re-read rather than patch: the stage wording and the colour of the heading both follow
+          // from this, and there is no sense keeping two ideas of the same order on one page.
+          load();
+        })
+        .catch(function () {
+          button.disabled = false;
+          note.textContent = 'That did not save. Try again?';
+        });
+    });
+    wrapper.appendChild(button);
+    wrapper.appendChild(note);
+    return wrapper;
+  }
+
   function expectedText(order) {
     if (!order.expectedFrom) { return 'Not stated'; }
     if (order.expectedTo && order.expectedTo !== order.expectedFrom) {
@@ -103,6 +156,17 @@
       summary.appendChild(text('p', null,
         'No delivery date was ever stated, so this sits on the timeline by the date of its most '
         + 'recent email.'));
+    }
+    if (order.quiet) {
+      summary.appendChild(text('p', null,
+        'Nothing has been heard about this one in over a month. Many shops simply stop writing once '
+        + 'a parcel is delivered, so it may well have arrived — but nothing here knows that, and it '
+        + 'stays on the list until you say so.'));
+    }
+    // A shop's own confirmation is a fact and not something to argue with from this page; the
+    // reader's own is a note they are free to take back.
+    if (!order.stageFinished) {
+      summary.appendChild(markControl(order));
     }
     host.appendChild(summary);
 
@@ -142,18 +206,23 @@
   }
 
   var id = new URLSearchParams(window.location.search).get('id');
+
+  function load() {
+    return fetch('/api/orders/' + encodeURIComponent(id), { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(render)
+      .catch(function (status) {
+        var host = document.getElementById('body');
+        host.className = 'empty';
+        host.textContent = status === 404 ? 'There is no such order.' : 'This order could not be loaded.';
+      });
+  }
+
   if (!id) {
     document.getElementById('body').textContent = 'No order was asked for.';
     return;
   }
-  fetch('/api/orders/' + encodeURIComponent(id), { credentials: 'same-origin' })
-    .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-    .then(render)
-    .catch(function (status) {
-      var host = document.getElementById('body');
-      host.className = 'empty';
-      host.textContent = status === 404 ? 'There is no such order.' : 'This order could not be loaded.';
-    });
+  load();
 })();
 </script>
 </body>

@@ -15,12 +15,17 @@
     <span class="tagline">everything on its way here</span>
   </header>
 
-  <div id="summary" class="summary" hidden></div>
-
-  <div id="finder" class="finder" hidden>
-    <input id="filter" type="search" placeholder="Find a shop, an item or a number" autocomplete="off"
-           spellcheck="false" aria-label="Filter the orders">
-    <span id="filtercount" class="filtercount"></span>
+  <!-- Sticky, and that is the whole point of it. The timeline rests at the bottom, so anything
+       parked at the top of the document is somewhere the reader never is. -->
+  <div id="bar" class="bar" hidden>
+    <div id="summary" class="summary"></div>
+    <div class="controls">
+      <button id="olderbtn" class="ghost" type="button" hidden></button>
+      <input id="filter" type="search" placeholder="Find a shop, an item or a number" autocomplete="off"
+             spellcheck="false" aria-label="Filter the orders">
+      <span id="filtercount" class="filtercount"></span>
+      <button id="todaybtn" class="ghost" type="button">today</button>
+    </div>
   </div>
 
   <div id="timeline" class="empty">Reading the post…</div>
@@ -46,6 +51,7 @@
   var LATE_WINDOW_DAYS = 30;
 
   var all = [];
+  var showOlder = false;
   var todayIso = isoOf(new Date());
 
   function isoOf(d) {
@@ -80,9 +86,15 @@
     return order.expectedTo || order.expectedFrom;
   }
 
-  /** Still coming: ordered, being prepared, shipped or out for delivery, and not yet arrived. */
-  function inFlight(order) {
-    return !order.finished;
+  /**
+   * Whether an order has been folded away into the history.
+   *
+   * <p>Only ever true because it arrived — a shop said so, or the reader ticked it off. Age alone
+   * never hides anything: an order from 2021 that was never confirmed is still an open question,
+   * and answering it is the reader's to do, not the page's to assume.
+   */
+  function isOver(order) {
+    return order.finished;
   }
 
   /**
@@ -114,8 +126,12 @@
   function entryOf(order) {
     var mood = moodOf(order);
     var late = isLate(order);
+    // A row is a link with a button beside it, not a link containing one: a button inside an anchor
+    // is neither valid nor operable by keyboard.
+    var row = text('div', 'entry ' + mood + (late ? ' is-late' : ''));
+
     var a = document.createElement('a');
-    a.className = 'entry ' + mood + (late ? ' is-late' : '');
+    a.className = 'entrylink';
     a.href = '/order.html?id=' + order.id;
 
     var line1 = text('div', 'line1');
@@ -132,36 +148,48 @@
     if (order.parcels.length === 1) { meta.push('1 parcel'); }
     if (order.parcels.length > 1) { meta.push(order.parcels.length + ' parcels'); }
     // An expected day that nobody stated is a guess from the last email about it, and saying so is
-    // the difference between a promise and an estimate. Only worth saying while the order is still
-    // open, though: on the years of finished orders below it is a caveat about nothing, repeated
-    // once a row.
-    if (order.dateAssumed && !order.finished) { meta.push('no delivery date given'); }
+    // the difference between a promise and an estimate. Not worth saying on an order that is over,
+    // nor on one nothing has been heard about in months — there the missing date is the least of it.
+    if (order.dateAssumed && !order.finished && !order.quiet) { meta.push('no delivery date given'); }
     if (order.emailCount > 1) { meta.push(order.emailCount + ' emails'); }
     if (meta.length) { a.appendChild(text('div', 'meta', meta.join('  ·  '))); }
-    return a;
+    row.appendChild(a);
+
+    // Nothing to offer when a shop has already confirmed it: that is a fact about the world, and
+    // not something to be argued with from here.
+    if (!order.stageFinished) {
+      var button = text('button', 'mark' + (order.markedDelivered ? ' is-undo' : ''),
+          order.markedDelivered ? 'Undo' : 'Mark delivered');
+      button.type = 'button';
+      button.title = order.markedDelivered
+          ? 'Put this back among the outstanding orders'
+          : 'Say this one arrived, and fold it away with the older orders';
+      button.addEventListener('click', function () { setDelivered(order, !order.markedDelivered, button); });
+      row.appendChild(button);
+    }
+    return row;
   }
 
   /**
-   * The one line the page exists to answer: is anything coming, when, and has anything slipped.
-   * Everything below it is the record; this is the part worth opening the page for.
+   * The one line the page exists to answer: is anything outstanding, when is the next one due, and
+   * has anything slipped.
    */
   function renderSummary() {
     var host = document.getElementById('summary');
-    var coming = all.filter(inFlight);
+    var open = all.filter(function (o) { return !isOver(o); });
     var late = all.filter(isLate);
-    var next = coming
+    var next = open
       .filter(function (o) { return !o.dateAssumed && dueDay(o) && dueDay(o) >= todayIso; })
       .sort(function (a, b) { return dueDay(a) < dueDay(b) ? -1 : 1; })[0];
 
     host.textContent = '';
-    host.hidden = false;
 
-    if (!coming.length) {
-      host.appendChild(text('p', 'nothing', 'Nothing is on its way. ' + all.length + ' orders on record.'));
+    if (!open.length) {
+      host.appendChild(text('p', 'nothing', 'Everything has arrived. ' + all.length + ' orders on record.'));
       return;
     }
 
-    host.appendChild(stat(String(coming.length), coming.length === 1 ? 'order on the way' : 'orders on the way'));
+    host.appendChild(stat(String(open.length), 'not yet delivered'));
     if (next) {
       host.appendChild(stat(dayLabel(dueDay(next)), 'next, from ' + (next.shop || 'an unknown shop')));
     }
@@ -170,10 +198,6 @@
       overdue.className = 'stat is-late';
       host.appendChild(overdue);
     }
-    var jump = text('button', 'jump', 'today');
-    jump.type = 'button';
-    jump.addEventListener('click', scrollToNow);
-    host.appendChild(jump);
   }
 
   function stat(value, label) {
@@ -197,10 +221,30 @@
     return hay.indexOf(needle) >= 0;
   }
 
-  function render() {
+  /** Keeps whatever the reader is looking at still, when rows appear or vanish above it. */
+  function keepingPlace(change) {
+    var fromBottom = document.body.scrollHeight - window.scrollY;
+    change();
+    window.scrollTo(0, Math.max(0, document.body.scrollHeight - fromBottom));
+  }
+
+  function renderOlderButton() {
+    var button = document.getElementById('olderbtn');
+    var hidden = all.filter(isOver).length;
+    button.hidden = hidden === 0;
+    button.textContent = showOlder
+      ? 'Hide older orders'
+      : 'Older orders (' + hidden + ')';
+    button.setAttribute('aria-expanded', showOlder ? 'true' : 'false');
+    button.className = 'ghost' + (showOlder ? ' is-on' : '');
+  }
+
+  function render(anchor) {
     var host = document.getElementById('timeline');
     var needle = document.getElementById('filter').value.trim().toLowerCase();
-    var orders = all.filter(function (o) { return matches(o, needle); });
+    var orders = all.filter(function (o) {
+      return (showOlder || !isOver(o)) && matches(o, needle);
+    });
 
     document.getElementById('filtercount').textContent =
       needle ? orders.length + ' of ' + all.length : '';
@@ -213,7 +257,9 @@
     }
     if (!orders.length) {
       host.className = 'empty';
-      host.textContent = 'No order matches that.';
+      host.textContent = needle
+        ? 'No order matches that.'
+        : 'Nothing is outstanding. Everything on record has arrived.';
       return;
     }
     host.className = 'timeline';
@@ -236,17 +282,66 @@
 
     // The newest is at the bottom, so that is where the page starts. Jumping without animation:
     // this is the resting position, not somewhere the reader was taken.
-    window.scrollTo(0, document.body.scrollHeight);
+    if (anchor !== 'keep') {
+      window.scrollTo(0, document.body.scrollHeight);
+    }
   }
+
+  // ---- saying an order arrived -------------------------------------------------------------
+
+  var csrf = null;
+
+  function csrfToken(force) {
+    if (csrf && !force) { return Promise.resolve(csrf); }
+    return fetch('/api/csrf', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (token) { csrf = token; return token; });
+  }
+
+  function sendMark(order, delivered, retry) {
+    return csrfToken(retry).then(function (token) {
+      var headers = {};
+      headers[token.headerName] = token.token;
+      return fetch('/api/orders/' + order.id + '/delivered', {
+        method: delivered ? 'POST' : 'DELETE',
+        credentials: 'same-origin',
+        headers: headers
+      });
+    }).then(function (response) {
+      // A session that was renewed in another tab leaves a stale token behind. Worth one quiet
+      // second attempt with a fresh one before troubling anybody about it.
+      if (response.status === 403 && !retry) { return sendMark(order, delivered, true); }
+      return response.ok ? response.json() : Promise.reject(response.status);
+    });
+  }
+
+  function setDelivered(order, delivered, button) {
+    button.disabled = true;
+    sendMark(order, delivered, false)
+      .then(function (updated) {
+        var at = all.findIndex(function (o) { return o.id === updated.id; });
+        if (at >= 0) { all[at] = updated; }
+        renderSummary();
+        renderOlderButton();
+        keepingPlace(function () { render('keep'); });
+      })
+      .catch(function () {
+        button.disabled = false;
+        button.textContent = 'did not save';
+        button.classList.add('is-bad');
+      });
+  }
+
+  // ---- loading ------------------------------------------------------------------------------
 
   fetch('/api/orders', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
     .then(function (orders) {
       all = orders;
-      // A filter earns its place only once there is more here than a person can take in at once.
-      document.getElementById('finder').hidden = all.length < 12;
+      document.getElementById('bar').hidden = false;
       renderSummary();
-      render();
+      renderOlderButton();
+      render('bottom');
     })
     .catch(function () {
       var host = document.getElementById('timeline');
@@ -254,7 +349,15 @@
       host.textContent = 'The list of orders could not be loaded.';
     });
 
-  document.getElementById('filter').addEventListener('input', render);
+  document.getElementById('filter').addEventListener('input', function () { render('bottom'); });
+  document.getElementById('todaybtn').addEventListener('click', scrollToNow);
+  document.getElementById('olderbtn').addEventListener('click', function () {
+    showOlder = !showOlder;
+    renderOlderButton();
+    // Older orders slot into their own place in the timeline, which is above: keeping the distance
+    // to the bottom leaves whatever was being read exactly where it was.
+    keepingPlace(function () { render('keep'); });
+  });
 
   fetch('/api/stats', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })
