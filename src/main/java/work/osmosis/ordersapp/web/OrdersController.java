@@ -1,5 +1,7 @@
 package work.osmosis.ordersapp.web;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -93,8 +95,20 @@ public class OrdersController {
         return ResponseEntity.ok(new OrderDetail(rowOf(found.get()), story));
     }
 
+    /**
+     * After this long without a word, an order is over whatever its last email said.
+     *
+     * <p>Shops stop writing once the thing has arrived, and plenty of them never send the email that
+     * says so — the parcel is simply at the door one day and that is the end of it. Reading the last
+     * stage literally makes every one of those orders permanently "on its way", which is how a page
+     * ends up claiming that a hundred and fifty parcels are in transit. Silence is the delivery
+     * confirmation those orders never sent, and a month of it is well past any real delivery.
+     */
+    private static final Duration SILENCE_MEANS_OVER = Duration.ofDays(30);
+
     private OrderRow rowOf(Order order) {
         Stage stage = order.getStage() == null ? Stage.UNKNOWN : order.getStage();
+        boolean wentQuiet = !stage.finished() && hasGoneQuiet(order);
         return new OrderRow(
                 order.getId(),
                 order.getShopName(),
@@ -105,11 +119,19 @@ public class OrdersController {
                 order.getExpectedTo(),
                 order.getSortDate(),
                 order.isDeliveryDateAssumed(),
-                stage.name(),
-                stage.label(),
-                stage.finished(),
+                // Reported as its own state rather than as the last thing a shop happened to say.
+                // "Went quiet" is what actually happened and it reads as neither good nor bad, which
+                // is right: nothing here knows whether the parcel arrived.
+                wentQuiet ? "QUIET" : stage.name(),
+                wentQuiet ? "Went quiet" : stage.label(),
+                stage.finished() || wentQuiet,
                 order.getEmailCount(),
                 parcelsOf(order.getId()));
+    }
+
+    private boolean hasGoneQuiet(Order order) {
+        return order.getLastEmailAt() != null
+                && order.getLastEmailAt().isBefore(Instant.now().minus(SILENCE_MEANS_OVER));
     }
 
     /**

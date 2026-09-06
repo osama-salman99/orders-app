@@ -125,6 +125,13 @@ public class ReceivedEmail {
     @Column(length = 40)
     private String total;
 
+    /**
+     * What this email says was bought, when it says so at all. Most do not: only the confirmation
+     * prints the item list, and every later update just refers to "your order".
+     */
+    @Column(length = 200)
+    private String itemSummary;
+
     private LocalDate expectedFrom;
 
     private LocalDate expectedTo;
@@ -253,6 +260,10 @@ public class ReceivedEmail {
         return expectedTo;
     }
 
+    public String getItemSummary() {
+        return itemSummary;
+    }
+
     public Stage getStage() {
         return stage;
     }
@@ -265,6 +276,7 @@ public class ReceivedEmail {
             String orderNumbers,
             String trackingNumbers,
             String total,
+            String itemSummary,
             LocalDate expectedFrom,
             LocalDate expectedTo,
             Stage stage) {
@@ -274,6 +286,7 @@ public class ReceivedEmail {
         this.orderNumbers = orderNumbers;
         this.trackingNumbers = trackingNumbers;
         this.total = total;
+        this.itemSummary = itemSummary;
         this.expectedFrom = expectedFrom;
         this.expectedTo = expectedTo;
         this.stage = stage == null ? Stage.UNKNOWN : stage;
@@ -299,7 +312,7 @@ public class ReceivedEmail {
         this.statusReason = null;
         this.extractorVersion = 0;
         // The conclusions drawn from the previous copy no longer apply to these bytes.
-        setExtracted(null, null, false, null, null, null, null, null, Stage.UNKNOWN);
+        setExtracted(null, null, false, null, null, null, null, null, null, Stage.UNKNOWN);
         this.orderId = null;
     }
 }

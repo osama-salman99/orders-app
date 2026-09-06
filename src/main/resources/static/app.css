@@ -426,3 +426,120 @@ footer.foot {
 .mail .subj {
     margin-top: 2px;
 }
+
+/*
+ * The answer strip.
+ *
+ * Six years of orders sit below this, and almost none of them are a question anyone still has. What
+ * a person opens the page for is the next few days: how much is coming, when the first of it lands,
+ * and whether anything has slipped past the day it was promised. That belongs above the fold and
+ * above the timeline, said in as few words as it takes.
+ */
+.summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 26px;
+    margin: 4px 0 22px;
+    padding: 16px 20px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+.summary .nothing {
+    margin: 0;
+    color: var(--text-dim);
+}
+
+.stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.statvalue {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+}
+
+.statlabel {
+    font-size: 0.82rem;
+    color: var(--text-faint);
+}
+
+.stat.is-late .statvalue {
+    color: var(--bad);
+}
+
+/* Six years is a long way back up. This returns to the part of the list that is still in the future. */
+.jump {
+    margin-left: auto;
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 16px;
+    cursor: pointer;
+}
+
+.jump:hover,
+.jump:focus-visible {
+    color: var(--accent);
+    border-color: var(--accent-soft);
+    background: var(--accent-glow);
+}
+
+/* Narrowing the list, which is not the same as reordering it: the order stays chronological. */
+.finder {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.finder input {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    /* Under 16px iOS Safari zooms the page in on focus and never zooms back out. */
+    font-size: 16px;
+    color: var(--text);
+    background: var(--bg-soft);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+}
+
+.finder input::placeholder {
+    color: var(--text-faint);
+}
+
+.finder input:focus-visible {
+    outline: none;
+    border-color: var(--accent-soft);
+    background: var(--panel);
+}
+
+.filtercount {
+    color: var(--text-faint);
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+
+/* Past the day it was promised and still not here — the one thing on this page worth a warm colour. */
+.entry.is-late::before {
+    border-color: var(--bad);
+    background: var(--bad);
+}
+
+.pill.is-late {
+    color: var(--bad);
+    background: rgba(217, 119, 87, 0.14);
+    border-color: rgba(217, 119, 87, 0.45);
+}

@@ -18,6 +18,7 @@ import java.util.Set;
  * @param orderNumbers the shop's references for the order, unique only within that shop
  * @param tracking parcel numbers, which are unique everywhere and join a carrier's mail to a shop's
  * @param total what it cost, formatted for display
+ * @param itemSummary what was bought, when the email lists it — null far more often than not
  * @param delivery when it is expected
  * @param stage how far along it is
  */
@@ -30,6 +31,7 @@ public record EmailFacts(
         Set<String> orderNumbers,
         Set<TrackingNumber> tracking,
         String total,
+        String itemSummary,
         DeliveryEstimate delivery,
         Stage stage) {
 

@@ -15,6 +15,14 @@
     <span class="tagline">everything on its way here</span>
   </header>
 
+  <div id="summary" class="summary" hidden></div>
+
+  <div id="finder" class="finder" hidden>
+    <input id="filter" type="search" placeholder="Find a shop, an item or a number" autocomplete="off"
+           spellcheck="false" aria-label="Filter the orders">
+    <span id="filtercount" class="filtercount"></span>
+  </div>
+
   <div id="timeline" class="empty">Reading the post…</div>
 
   <footer class="foot">
@@ -32,6 +40,19 @@
   var MONTH = ['January', 'February', 'March', 'April', 'May', 'June',
                'July', 'August', 'September', 'October', 'November', 'December'];
 
+  // An expected date that has quietly passed is only worth pointing out while it is still recent.
+  // Older than this and the order is simply history whose delivery email never arrived, so calling
+  // it late would fill the page with alarm about parcels that turned up years ago.
+  var LATE_WINDOW_DAYS = 30;
+
+  var all = [];
+  var todayIso = isoOf(new Date());
+
+  function isoOf(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+           + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
   function parseDay(iso) {
     // Dates arrive as plain days with no time in them, and reading them as UTC instants would
     // shift half the timeline by a day for anyone west of Greenwich.
@@ -39,16 +60,40 @@
     return new Date(+bits[0], +bits[1] - 1, +bits[2]);
   }
 
-  function dayLabel(iso) {
-    var d = parseDay(iso);
+  function daysFromToday(iso) {
     var today = new Date();
     today.setHours(0, 0, 0, 0);
-    var days = Math.round((d - today) / 86400000);
+    return Math.round((parseDay(iso) - today) / 86400000);
+  }
+
+  function dayLabel(iso) {
+    var days = daysFromToday(iso);
     if (days === 0) { return 'Today'; }
     if (days === 1) { return 'Tomorrow'; }
     if (days === -1) { return 'Yesterday'; }
+    var d = parseDay(iso);
     var label = DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH[d.getMonth()];
-    return d.getFullYear() === today.getFullYear() ? label : label + ' ' + d.getFullYear();
+    return d.getFullYear() === new Date().getFullYear() ? label : label + ' ' + d.getFullYear();
+  }
+
+  function dueDay(order) {
+    return order.expectedTo || order.expectedFrom;
+  }
+
+  /** Still coming: ordered, being prepared, shipped or out for delivery, and not yet arrived. */
+  function inFlight(order) {
+    return !order.finished;
+  }
+
+  /**
+   * Past its expected day and still not here. Only counted when a shop actually named the day —
+   * a date this app guessed from the last email is not a promise anyone made.
+   */
+  function isLate(order) {
+    if (order.finished || order.dateAssumed) { return false; }
+    var due = dueDay(order);
+    if (!due || due >= todayIso) { return false; }
+    return daysFromToday(due) >= -LATE_WINDOW_DAYS;
   }
 
   // Three states are all a glance needs: still coming, arrived, or it is not coming.
@@ -68,13 +113,15 @@
 
   function entryOf(order) {
     var mood = moodOf(order);
+    var late = isLate(order);
     var a = document.createElement('a');
-    a.className = 'entry ' + mood;
+    a.className = 'entry ' + mood + (late ? ' is-late' : '');
     a.href = '/order.html?id=' + order.id;
 
     var line1 = text('div', 'line1');
     line1.appendChild(text('span', 'shop', order.shop || 'Unknown shop'));
-    line1.appendChild(text('span', 'pill ' + mood, order.stageLabel));
+    line1.appendChild(text('span', 'pill ' + (late ? 'is-late' : mood),
+        late ? 'Late · ' + order.stageLabel : order.stageLabel));
     if (order.total) { line1.appendChild(text('span', 'amount', order.total)); }
     a.appendChild(line1);
 
@@ -84,29 +131,92 @@
     if (order.orderNumber) { meta.push(order.orderNumber); }
     if (order.parcels.length === 1) { meta.push('1 parcel'); }
     if (order.parcels.length > 1) { meta.push(order.parcels.length + ' parcels'); }
-    // An expected day that nobody stated is a guess from the last email about it, and saying so
-    // is the difference between a promise and an estimate.
-    if (order.dateAssumed) { meta.push('no delivery date given'); }
+    // An expected day that nobody stated is a guess from the last email about it, and saying so is
+    // the difference between a promise and an estimate. Only worth saying while the order is still
+    // open, though: on the years of finished orders below it is a caveat about nothing, repeated
+    // once a row.
+    if (order.dateAssumed && !order.finished) { meta.push('no delivery date given'); }
     if (order.emailCount > 1) { meta.push(order.emailCount + ' emails'); }
     if (meta.length) { a.appendChild(text('div', 'meta', meta.join('  ·  '))); }
     return a;
   }
 
-  function render(orders) {
-    var host = document.getElementById('timeline');
+  /**
+   * The one line the page exists to answer: is anything coming, when, and has anything slipped.
+   * Everything below it is the record; this is the part worth opening the page for.
+   */
+  function renderSummary() {
+    var host = document.getElementById('summary');
+    var coming = all.filter(inFlight);
+    var late = all.filter(isLate);
+    var next = coming
+      .filter(function (o) { return !o.dateAssumed && dueDay(o) && dueDay(o) >= todayIso; })
+      .sort(function (a, b) { return dueDay(a) < dueDay(b) ? -1 : 1; })[0];
+
     host.textContent = '';
-    if (!orders.length) {
+    host.hidden = false;
+
+    if (!coming.length) {
+      host.appendChild(text('p', 'nothing', 'Nothing is on its way. ' + all.length + ' orders on record.'));
+      return;
+    }
+
+    host.appendChild(stat(String(coming.length), coming.length === 1 ? 'order on the way' : 'orders on the way'));
+    if (next) {
+      host.appendChild(stat(dayLabel(dueDay(next)), 'next, from ' + (next.shop || 'an unknown shop')));
+    }
+    if (late.length) {
+      var overdue = stat(String(late.length), late.length === 1 ? 'past its date' : 'past their date');
+      overdue.className = 'stat is-late';
+      host.appendChild(overdue);
+    }
+    var jump = text('button', 'jump', 'today');
+    jump.type = 'button';
+    jump.addEventListener('click', scrollToNow);
+    host.appendChild(jump);
+  }
+
+  function stat(value, label) {
+    var box = text('div', 'stat');
+    box.appendChild(text('span', 'statvalue', value));
+    box.appendChild(text('span', 'statlabel', label));
+    return box;
+  }
+
+  function scrollToNow() {
+    var mark = document.querySelector('.nowmark');
+    if (mark) { mark.scrollIntoView({ block: 'center' }); }
+    else { window.scrollTo(0, document.body.scrollHeight); }
+  }
+
+  function matches(order, needle) {
+    if (!needle) { return true; }
+    var hay = [order.shop, order.title, order.orderNumber, order.stageLabel]
+      .concat(order.parcels.map(function (p) { return p.number + ' ' + p.carrier; }))
+      .join(' ').toLowerCase();
+    return hay.indexOf(needle) >= 0;
+  }
+
+  function render() {
+    var host = document.getElementById('timeline');
+    var needle = document.getElementById('filter').value.trim().toLowerCase();
+    var orders = all.filter(function (o) { return matches(o, needle); });
+
+    document.getElementById('filtercount').textContent =
+      needle ? orders.length + ' of ' + all.length : '';
+
+    host.textContent = '';
+    if (!all.length) {
       host.className = 'empty';
       host.textContent = 'Nothing has arrived yet. Orders appear here as their emails come in.';
       return;
     }
+    if (!orders.length) {
+      host.className = 'empty';
+      host.textContent = 'No order matches that.';
+      return;
+    }
     host.className = 'timeline';
-
-    var todayIso = (function () {
-      var d = new Date();
-      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
-             + '-' + String(d.getDate()).padStart(2, '0');
-    })();
 
     var lastDay = null;
     var nowMarkPlaced = false;
@@ -131,12 +241,20 @@
 
   fetch('/api/orders', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-    .then(render)
+    .then(function (orders) {
+      all = orders;
+      // A filter earns its place only once there is more here than a person can take in at once.
+      document.getElementById('finder').hidden = all.length < 12;
+      renderSummary();
+      render();
+    })
     .catch(function () {
       var host = document.getElementById('timeline');
       host.className = 'empty';
       host.textContent = 'The list of orders could not be loaded.';
     });
+
+  document.getElementById('filter').addEventListener('input', render);
 
   fetch('/api/stats', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })

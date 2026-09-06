@@ -1,0 +1,284 @@
+package work.osmosis.ordersapp.extract;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Works out what was actually bought.
+ *
+ * <p>An email's subject line is almost never the answer. "Your order is successful", "Bedankt voor
+ * je bestelling", "Je pakket is bezorgd" — every shop writes about the order rather than about the
+ * thing, so a timeline built from subjects says nothing about what is arriving. The product names
+ * are in the body instead, in the list of items the shop prints back to you.
+ *
+ * <p>That list has a recognisable shape across shops: a heading introduces it, the shop's own table
+ * headings and labels come first, then the product, then its quantity and price, and the block ends
+ * at the totals or the delivery address. So the block is found by its heading, closed at its ending,
+ * and the first line inside it that reads like the name of a thing — rather than a heading, a label,
+ * a seller, a date, a price or a sentence — is the item.
+ *
+ * <p>Precision matters far more than coverage. A wrong product name is worse than none at all: the
+ * shop, the date and the parcel are already on the page, so a missing name costs a little detail
+ * while a wrong one makes the whole row lie. Everything doubtful is therefore dropped and the order
+ * goes untitled, which the timeline is built to cope with.
+ */
+public final class ItemRules {
+
+    /** Headings that introduce the list of items, in both languages the mailbox uses. */
+    private static final Pattern BLOCK_START = Pattern.compile(
+            "^\\s*(?:dit heb je besteld|wat je hebt besteld|je bestelling|jouw bestelling"
+                    + "|bestelde artikelen|je artikelen|jouw artikelen|besteloverzicht"
+                    + "|overzicht van je bestelling|je producten|bestelde producten"
+                    + "|you ordered this|your order|order summary|order overview|order details"
+                    + "|items ordered|your items|what you ordered|items in this (?:order|shipment)"
+                    + "|in this (?:order|parcel|shipment))\\s*:?\\s*$",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Where the list stops. The money and the address always follow it, and so does the summary of
+     * the order's own paperwork — Trimshop prints "Order Number" and the shipping address directly
+     * under a heading called "Order Summary", which is otherwise a perfectly good place to start.
+     */
+    private static final Pattern BLOCK_END = Pattern.compile(
+            "^\\s*(?:sub)?(?:totaal|total)\\b|^\\s*verzendkosten|^\\s*shipping\\b|^\\s*delivery\\s+(?:free|costs?)"
+                    + "|^\\s*bezorgadres|^\\s*afleveradres|^\\s*factuuradres|^\\s*invoice address"
+                    + "|^\\s*(?:delivery|billing|shipping) address|^\\s*ship to\\b|^\\s*je hebt betaald"
+                    + "|^\\s*betaal(?:methode|wijze)|^\\s*payment|^\\s*order (?:number|date|id|total)\\s*$"
+                    + "|^\\s*(?:bestel|order)nummer\\s*$|^\\s*besteldatum\\s*$"
+                    + "|^\\s*hier wordt het bezorgd|^\\s*change (?:order|delivery)|^\\s*kan ik nog"
+                    + "|^\\s*herroepingsrecht|^\\s*you may also like|^\\s*misschien vind je"
+                    + "|^\\s*(?:aanbevolen|recommended|others also)\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /** A line that is only a price, which is what follows an item rather than being one. */
+    private static final Pattern PRICE_ONLY = Pattern.compile(
+            "^\\s*(?:€|\\$|£|eur|usd|us\\s*\\$)?\\s*[0-9][0-9.,\\s]*(?:€|\\$|£|eur|usd|ea\\.?|,-)?\\s*$",
+            Pattern.CASE_INSENSITIVE);
+
+    /** A quantity on its own line: "1x", "2 x", "Aantal: 3". */
+    private static final Pattern QUANTITY = Pattern.compile(
+            "^\\s*(?:aantal|quantity|qty)?\\s*:?\\s*\\d{1,3}\\s*(?:x|×|stuks?|pcs?)?\\s*$", Pattern.CASE_INSENSITIVE);
+
+    /** Fields the shop prints beside an item; the label is not the product. */
+    private static final Pattern LABELLED = Pattern.compile(
+            "^\\s*(?:bestelnummer|ordernummer|bestelling|order(?:\\s*(?:number|no|id|date))?|verkoper|seller"
+                    + "|bezorgdatum|leverdatum|verwachte?\\s+\\w+|delivery(?:\\s+\\w+)?|levering|prijs|price"
+                    + "|artikelnummer|item\\s*(?:number|no)|kleur|colou?r|maat|size|sold by|verzonden door"
+                    + "|bezorging|track\\s*(?:&|and|en)?\\s*trace|tracking\\s*(?:number|nummer)?|status)"
+                    // The colon is optional: plenty of shops write "Bestelnummer 1234567890" plain.
+                    + "\\s*(?::|\\s+[A-Z0-9][A-Z0-9-]{3,}\\s*$)",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Whole lines that are a shop's furniture rather than a product: the headings of the item table,
+     * the greeting, and the "sold by" line the marketplaces print above the thing you actually
+     * bought. These are matched as complete lines, so a product whose name contains one of the words
+     * survives.
+     */
+    private static final Set<String> FURNITURE = Set.of(
+            "artikel", "artikelen", "aantal", "hoeveelheid", "bezorging", "levering", "product", "producten",
+            "omschrijving", "beschrijving", "description", "item", "items", "qty", "qty.", "quantity", "price",
+            "prijs", "bedrag", "amount", "total", "totaal", "subtotal", "subtotaal", "vat", "btw", "verkoper",
+            "seller", "shipping", "delivery", "size", "maat", "kleur", "colour", "color", "model", "status",
+            "datum", "date", "goods", "the \"goods\"", "stuks", "gratis", "free", "n.v.t.", "notes",
+            "tracking number", "trackingnummer", "track & trace", "track and trace", "carrier", "vervoerder",
+            // A variant printed under the item is a property of it, not a name of its own.
+            "xxs", "xxl", "xxxl", "one size", "black", "white", "green", "blue", "red", "pink", "grey", "gray",
+            "beige", "brown", "yellow", "orange", "purple", "silver", "gold", "navy", "khaki", "zwart", "wit",
+            "groen", "blauw", "rood", "roze", "grijs", "bruin", "geel", "paars", "zilver", "goud");
+
+    /** Openers that mean the line is about the order or the reader, never about a product. */
+    private static final Pattern NOT_A_PRODUCT = Pattern.compile(
+            "^(?:hi|hey|hallo|hoi|beste|dear|geachte)\\b.{0,30}$"
+                    + "|^(?:placed|ordered|besteld|geplaatst)\\s+(?:on|op)\\b"
+                    + "|^(?:gekocht|besteld|geleverd|verzonden|verkocht)\\s+(?:bij|door|via)\\b"
+                    + "|^(?:sold|shipped|fulfilled|delivered)\\s+by\\b"
+                    + "|^(?:view|bekijk|volg|track|download|klik|click)\\b"
+                    // The marketplaces print the seller's shop name directly above the thing bought,
+                    // and a seller is always named "<something> Store" there.
+                    + "|^[\\p{L}0-9][\\p{L}0-9 &.'-]{0,24}\\s+store$",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The reassurances a shop prints beside its item list — the returns window, the free delivery,
+     * the invitation to follow the parcel. Matched as whole lines so a product keeps its words.
+     */
+    private static final Pattern PATTER = Pattern.compile(
+            "^(?:\\d+\\s+(?:dagen|days?|weken|weeks?|maanden|months?)\\b.*"
+                    + "|gratis\\b.*|free\\s+(?:delivery|shipping|returns?)\\b.*"
+                    + "|(?:incl|excl|inclusief|exclusief)\\b.*|meer\\s+info.*|more\\s+info.*"
+                    + "|naar\\s+je\\s+bestelling|to\\s+your\\s+order|op\\s+voorraad|in\\s+stock"
+                    + "|niet\\s+op\\s+voorraad|out\\s+of\\s+stock|let\\s+op\\b.*|note\\b.*)$",
+            Pattern.CASE_INSENSITIVE);
+
+    /** A date or a date and time standing alone, which is what an order line's metadata looks like. */
+    private static final Pattern DATE_LIKE = Pattern.compile(
+            "^\\s*(?:\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}"
+                    + "|\\p{L}{3,10}\\s+\\d{1,2},?\\s*\\d{4}|\\d{1,2}\\s+\\p{L}{3,10}\\s+\\d{4})"
+                    + "[,\\s]*(?:\\d{1,2}:\\d{2})?\\s*$",
+            Pattern.CASE_INSENSITIVE);
+
+    /** A Dutch postcode, i.e. the delivery address has started even without a heading to say so. */
+    private static final Pattern ADDRESS_LIKE = Pattern.compile("\\b\\d{4}\\s?[A-Z]{2}\\b");
+
+    /** The carriers turn up inside item tables as the delivery method for each line. */
+    private static final Set<String> CARRIER_WORDS = Set.of(
+            "postnl", "post nl", "dhl", "dhl express", "dpd", "ups", "gls", "fedex", "bpost", "homerr",
+            "budbee", "trunkrs", "aramex", "inpost", "cycloon", "dynalogic", "red je pakketje");
+
+    /**
+     * Amazon puts the product in the subject and nothing else does. Amazon has already abbreviated it
+     * with an ellipsis, which is fine — it is what Amazon shows you too.
+     */
+    private static final Pattern SUBJECT_QUOTED = Pattern.compile(
+            "^\\s*(?:ordered|shipped|dispatched|delivered|out for delivery|verzonden|bezorgd|besteld)\\s*:\\s*"
+                    + "(?:\\p{Nd}+\\s+)?[\"'‘“‹«]([^\"'’”›»]{3,90})",
+            Pattern.CASE_INSENSITIVE);
+
+    /** A link is written "name (https://…)" once the HTML has been flattened. */
+    private static final Pattern TRAILING_LINK = Pattern.compile("\\s*\\((?:https?://|www\\.)\\S*\\)\\s*$");
+
+    /** Shops append the quantity to the name: "Acme Desk Lamp × 1". */
+    private static final Pattern TRAILING_QUANTITY = Pattern.compile("\\s*[x×]\\s*\\d{1,3}\\s*$", Pattern.CASE_INSENSITIVE);
+
+    /** How many lines past the heading the item list can plausibly still be running. */
+    private static final int BLOCK_LINES = 40;
+
+    private ItemRules() {}
+
+    /**
+     * A short description of what was bought, or {@code null} when the email does not say clearly.
+     *
+     * @param subject the subject line, which only Amazon uses to name the product
+     * @param text the body, already flattened out of HTML
+     */
+    public static String find(String subject, String text) {
+        String fromSubject = fromSubject(subject);
+        if (fromSubject != null) {
+            return fromSubject;
+        }
+        List<String> items = itemsInBody(text);
+        if (items.isEmpty()) {
+            return null;
+        }
+        String first = items.get(0);
+        // The count is only worth printing when the rest of the block was as clean as the first line,
+        // so an implausibly long list is reported as a name alone rather than as a wrong number.
+        if (items.size() == 1 || items.size() > 8) {
+            return first;
+        }
+        return first + " +" + (items.size() - 1) + " more";
+    }
+
+    private static String fromSubject(String subject) {
+        if (subject == null) {
+            return null;
+        }
+        Matcher m = SUBJECT_QUOTED.matcher(subject);
+        return m.find() ? tidy(m.group(1)) : null;
+    }
+
+    /**
+     * The item names inside the block the shop prints them in. Only the first block is read: later
+     * ones are recommendations, and a recommendation is not something that is on its way.
+     */
+    private static List<String> itemsInBody(String text) {
+        List<String> items = new ArrayList<>();
+        if (text == null || text.isBlank()) {
+            return items;
+        }
+        String[] lines = text.split("\n");
+        int start = -1;
+        for (int i = 0; i < lines.length; i++) {
+            if (BLOCK_START.matcher(lines[i]).matches()) {
+                start = i + 1;
+                break;
+            }
+        }
+        if (start < 0) {
+            return items;
+        }
+        int limit = Math.min(lines.length, start + BLOCK_LINES);
+        for (int i = start; i < limit; i++) {
+            if (BLOCK_END.matcher(lines[i]).find()) {
+                break;
+            }
+            String candidate = tidy(lines[i]);
+            if (isProductName(candidate) && !containsIgnoringCase(items, candidate)) {
+                items.add(candidate);
+            }
+        }
+        return items;
+    }
+
+    private static boolean containsIgnoringCase(List<String> items, String candidate) {
+        return items.stream().anyMatch(existing -> existing.equalsIgnoreCase(candidate));
+    }
+
+    private static String tidy(String raw) {
+        String cleaned = TRAILING_LINK.matcher(raw).replaceAll("");
+        cleaned = TRAILING_QUANTITY.matcher(cleaned).replaceAll("");
+        cleaned = cleaned.replaceAll("^\\s*[-*•·—]\\s*", "");
+        cleaned = cleaned.replaceAll("\\s+", " ").trim();
+        // A name wrapped onto the next line leaves a bracket hanging open — "… Board Game (Blue".
+        // Cutting at the bracket reads better than showing half a parenthesis.
+        int open = cleaned.lastIndexOf('(');
+        if (open > 2 && cleaned.indexOf(')', open) < 0) {
+            cleaned = cleaned.substring(0, open).trim();
+        }
+        while (cleaned.endsWith(",") || cleaned.endsWith(";") || cleaned.endsWith("-")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 1).trim();
+        }
+        return cleaned;
+    }
+
+    private static boolean isProductName(String line) {
+        if (line.length() < 3 || line.length() > 90) {
+            return false;
+        }
+        if (line.chars().noneMatch(Character::isLetter)) {
+            return false;
+        }
+        String lower = line.toLowerCase(Locale.ROOT);
+        if (FURNITURE.contains(lower) || CARRIER_WORDS.contains(lower)) {
+            return false;
+        }
+        if (PRICE_ONLY.matcher(line).matches()
+                || QUANTITY.matcher(line).matches()
+                || DATE_LIKE.matcher(line).matches()
+                || ADDRESS_LIKE.matcher(line).find()
+                || LABELLED.matcher(line).find()
+                || PATTER.matcher(line).matches()
+                || NOT_A_PRODUCT.matcher(line).find()) {
+            return false;
+        }
+        // A price sitting on the same line as words is a specification or a total, not a name.
+        if (line.matches(".*[€$£]\\s*\\d.*")) {
+            return false;
+        }
+        // Product names are noun phrases. Anything written as a sentence to the reader is the shop
+        // talking, and the second person is the giveaway in both languages.
+        String padded = " " + lower + " ";
+        for (String word : SECOND_PERSON) {
+            if (padded.contains(" " + word + " ")) {
+                return false;
+            }
+        }
+        if (line.endsWith(".") || line.endsWith("!") || line.endsWith("?") || line.endsWith(":")) {
+            return false;
+        }
+        return countWords(line) <= 14;
+    }
+
+    private static final String[] SECOND_PERSON = {
+        "je", "jij", "jouw", "uw", "we", "wij", "you", "your", "our", "is", "are", "wordt", "heb", "hebt"
+    };
+
+    private static int countWords(String line) {
+        return line.trim().split("\\s+").length;
+    }
+}

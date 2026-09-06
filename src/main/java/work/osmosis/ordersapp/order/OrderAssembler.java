@@ -83,6 +83,7 @@ public class OrderAssembler {
                 joinOrderNumbers(facts.orderNumbers()),
                 joinTracking(facts.tracking()),
                 facts.total(),
+                facts.itemSummary(),
                 facts.delivery() == null ? null : facts.delivery().from(),
                 facts.delivery() == null ? null : facts.delivery().to(),
                 facts.stage());
@@ -196,7 +197,15 @@ public class OrderAssembler {
         ReceivedEmail shopEmail = belonging.stream().filter(e -> !e.isFromCarrier()).findFirst().orElse(belonging.get(0));
         order.setShopKey(shopEmail.getShopKey());
         order.setShopName(shopEmail.getShopName());
-        order.setTitle(shopEmail.getSubject());
+        // What was bought, taken from the earliest email that actually listed it — that is the
+        // confirmation, and the shipping updates that follow only ever say "your order". A subject
+        // line is never used as a fallback: "Your order is successful" is the shop talking about the
+        // order rather than naming anything, and a row that says it tells you less than a blank one.
+        order.setTitle(belonging.stream()
+                .map(ReceivedEmail::getItemSummary)
+                .filter(summary -> summary != null && !summary.isBlank())
+                .findFirst()
+                .orElse(null));
         order.setOrderNumber(firstOrderNumber(belonging));
         order.setTotal(latest(newestFirst, ReceivedEmail::getTotal));
 
