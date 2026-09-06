@@ -1,0 +1,7 @@
+rootProject.name = 'orders-app'
+
+// The shared single-sign-on wall and the shared /version endpoint, vendored as git submodules so
+// this repo builds standalone in CI. These are the two small libraries; the full crawler toolkit
+// (crawler-core) is for the crawlers and this is not one.
+include ':auth-core'
+include ':version-core'

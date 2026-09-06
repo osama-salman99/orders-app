@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: orders-app
+  datasource:
+    # TRACE_LEVEL_FILE=0: H2 otherwise writes unbounded stack traces to <db>.trace.db. Relative to
+    # the systemd WorkingDirectory (/opt/orders-app), so the history survives a redeploy — the
+    # deployer only swaps the jar.
+    url: jdbc:h2:file:./data/orders-db;TRACE_LEVEL_FILE=0;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  h2:
+    console:
+      enabled: false
+  servlet:
+    multipart:
+      # Not used for uploads; this only bounds a stray multipart POST.
+      max-file-size: 30MB
+      max-request-size: 30MB
+
+server:
+  port: 8250
+  # Behind Caddy on 127.0.0.1, same as every other service in the fleet.
+  address: 127.0.0.1
+  # Caddy terminates TLS and forwards X-Forwarded-*; honour them so the login redirect uses the
+  # external https scheme and host instead of http://127.0.0.1.
+  forward-headers-strategy: framework
+  # A forwarded email carrying a long HTML body arrives as one POST; the 8 KB default header cap is
+  # about headers, but a generous body limit is set on the ingest endpoint in code (25 MB).
+  tomcat:
+    max-http-form-post-size: 30MB
+    max-swallow-size: 30MB
+
+management:
+  server:
+    # Actuator on its own 127.0.0.1-only port, never proxied by Caddy. The vps-health deployer polls
+    # http://localhost:8251/actuator/health to decide rollback; on the main port the SSO chain's
+    # 302-to-login reads as healthy, which is how a broken deploy sticks.
+    port: 8251
+    address: 127.0.0.1
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+# Everything is behind the shared SSO wall except the one door mail comes through. A Cloudflare
+# Email Worker cannot sign in, so /ingest-email is public and guarded by a shared secret instead —
+# and CSRF is skipped there for the same reason: the caller is a worker, not a browser with a token.
+osmosis:
+  auth:
+    public-paths: /ingest-email
+    csrf-ignore-patterns: /ingest-email
+
+orders:
+  # Shared secret the Cloudflare worker sends as X-Ingest-Token. No default on purpose: with the
+  # secret missing the endpoint refuses mail outright rather than accepting it from anyone.
+  ingest-token: ${ORDERS_INGEST_TOKEN:}
+  # Verbatim copies of every message, relative to the working directory. This is the durable record
+  # the extraction rules are replayed against, so it outlives any jar.
+  archive-dir: ${ORDERS_ARCHIVE_DIR:./data/archive}
+  # Addresses belonging to the person forwarding. When mail arrives *from* one of these, the real
+  # retailer is named in a forward banner inside the body rather than in the From header.
+  self-addresses: ${ORDERS_SELF_ADDRESSES:}
+
+logging:
+  level:
+    work.osmosis.ordersapp: INFO

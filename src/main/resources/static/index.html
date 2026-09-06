@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orders</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <h1>Orders<span class="dot">.</span></h1>
+    <span class="tagline">everything on its way here</span>
+  </header>
+
+  <section class="card">
+    <span class="label">Collecting mail</span>
+    <h2>The postbox is open</h2>
+    <p>
+      Order emails forwarded to <code>orders@email.example.test</code> are being received and kept.
+      Every message is stored exactly as it arrived, so the reading of it can be improved later and
+      run again over everything already collected.
+    </p>
+    <p>
+      The timeline of orders, sorted by when each one is expected to arrive, is the next thing to be
+      built — once there is real mail here to build it against.
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="stat-row">
+      <div class="stat"><span class="n" id="total">–</span><span class="k">emails received</span></div>
+      <div class="stat"><span class="n" id="waiting">–</span><span class="k">not read yet</span></div>
+      <div class="stat"><span class="n" id="ignored">–</span><span class="k">set aside</span></div>
+      <div class="stat"><span class="n" id="failed">–</span><span class="k">unreadable</span></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    build <span id="version">@OSMOSIS_VERSION@</span>
+  </footer>
+
+</div>
+
+<script>
+  // The counts are the only live thing on this page for now, and a failure to load them should
+  // leave the dashes rather than an error the page cannot act on.
+  fetch('/api/stats', { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (s) {
+      if (!s) { return; }
+      document.getElementById('total').textContent = s.total;
+      document.getElementById('waiting').textContent = s.waiting;
+      document.getElementById('ignored').textContent = s.ignored;
+      document.getElementById('failed').textContent = s.failed;
+    })
+    .catch(function () { /* leave the dashes */ });
+</script>
+</body>
+</html>
