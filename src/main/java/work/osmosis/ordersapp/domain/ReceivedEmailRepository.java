@@ -14,4 +14,12 @@ public interface ReceivedEmailRepository extends JpaRepository<ReceivedEmail, Lo
 
     /** Everything the current generation of the rules has not read yet — the replay queue. */
     List<ReceivedEmail> findByExtractorVersionLessThan(int version);
+
+    /** The replay queue, a batch at a time, so a full re-read never loads the archive into memory. */
+    List<ReceivedEmail> findByExtractorVersionLessThanOrderByIdAsc(int version, org.springframework.data.domain.Pageable page);
+
+    long countByExtractorVersionLessThan(int version);
+
+    /** Every email that turned out to be about one order, oldest first — how an order is rebuilt. */
+    List<ReceivedEmail> findByOrderIdOrderBySentAtAscIdAsc(Long orderId);
 }

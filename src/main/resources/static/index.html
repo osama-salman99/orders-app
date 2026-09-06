@@ -15,48 +15,138 @@
     <span class="tagline">everything on its way here</span>
   </header>
 
-  <section class="card">
-    <span class="label">Collecting mail</span>
-    <h2>The postbox is open</h2>
-    <p>
-      Order emails forwarded to <code>orders@email.example.test</code> are being received and kept.
-      Every message is stored exactly as it arrived, so the reading of it can be improved later and
-      run again over everything already collected.
-    </p>
-    <p>
-      The timeline of orders, sorted by when each one is expected to arrive, is the next thing to be
-      built — once there is real mail here to build it against.
-    </p>
-  </section>
-
-  <section class="card">
-    <div class="stat-row">
-      <div class="stat"><span class="n" id="total">–</span><span class="k">emails received</span></div>
-      <div class="stat"><span class="n" id="waiting">–</span><span class="k">not read yet</span></div>
-      <div class="stat"><span class="n" id="ignored">–</span><span class="k">set aside</span></div>
-      <div class="stat"><span class="n" id="failed">–</span><span class="k">unreadable</span></div>
-    </div>
-  </section>
+  <div id="timeline" class="empty">Reading the post…</div>
 
   <footer class="foot">
+    <span id="counts"></span>
     build <span id="version">@OSMOSIS_VERSION@</span>
   </footer>
 
 </div>
 
 <script>
-  // The counts are the only live thing on this page for now, and a failure to load them should
-  // leave the dashes rather than an error the page cannot act on.
+(function () {
+  'use strict';
+
+  var DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var MONTH = ['January', 'February', 'March', 'April', 'May', 'June',
+               'July', 'August', 'September', 'October', 'November', 'December'];
+
+  function parseDay(iso) {
+    // Dates arrive as plain days with no time in them, and reading them as UTC instants would
+    // shift half the timeline by a day for anyone west of Greenwich.
+    var bits = iso.split('-');
+    return new Date(+bits[0], +bits[1] - 1, +bits[2]);
+  }
+
+  function dayLabel(iso) {
+    var d = parseDay(iso);
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+    var days = Math.round((d - today) / 86400000);
+    if (days === 0) { return 'Today'; }
+    if (days === 1) { return 'Tomorrow'; }
+    if (days === -1) { return 'Yesterday'; }
+    var label = DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH[d.getMonth()];
+    return d.getFullYear() === today.getFullYear() ? label : label + ' ' + d.getFullYear();
+  }
+
+  // Three states are all a glance needs: still coming, arrived, or it is not coming.
+  function moodOf(order) {
+    if (order.stage === 'DELIVERED') { return 'is-done'; }
+    if (order.stage === 'RETURNED' || order.stage === 'CANCELLED') { return 'is-stopped'; }
+    if (order.stage === 'SHIPPED' || order.stage === 'OUT_FOR_DELIVERY') { return 'is-moving'; }
+    return '';
+  }
+
+  function text(tag, className, value) {
+    var el = document.createElement(tag);
+    if (className) { el.className = className; }
+    if (value !== undefined && value !== null) { el.textContent = value; }
+    return el;
+  }
+
+  function entryOf(order) {
+    var mood = moodOf(order);
+    var a = document.createElement('a');
+    a.className = 'entry ' + mood;
+    a.href = '/order.html?id=' + order.id;
+
+    var line1 = text('div', 'line1');
+    line1.appendChild(text('span', 'shop', order.shop || 'Unknown shop'));
+    line1.appendChild(text('span', 'pill ' + mood, order.stageLabel));
+    if (order.total) { line1.appendChild(text('span', 'amount', order.total)); }
+    a.appendChild(line1);
+
+    if (order.title) { a.appendChild(text('p', 'what', order.title)); }
+
+    var meta = [];
+    if (order.orderNumber) { meta.push(order.orderNumber); }
+    if (order.parcels.length === 1) { meta.push('1 parcel'); }
+    if (order.parcels.length > 1) { meta.push(order.parcels.length + ' parcels'); }
+    // An expected day that nobody stated is a guess from the last email about it, and saying so
+    // is the difference between a promise and an estimate.
+    if (order.dateAssumed) { meta.push('no delivery date given'); }
+    if (order.emailCount > 1) { meta.push(order.emailCount + ' emails'); }
+    if (meta.length) { a.appendChild(text('div', 'meta', meta.join('  ·  '))); }
+    return a;
+  }
+
+  function render(orders) {
+    var host = document.getElementById('timeline');
+    host.textContent = '';
+    if (!orders.length) {
+      host.className = 'empty';
+      host.textContent = 'Nothing has arrived yet. Orders appear here as their emails come in.';
+      return;
+    }
+    host.className = 'timeline';
+
+    var todayIso = (function () {
+      var d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+             + '-' + String(d.getDate()).padStart(2, '0');
+    })();
+
+    var lastDay = null;
+    var nowMarkPlaced = false;
+    orders.forEach(function (order) {
+      // Everything below this line is still to come. The list is already in date order, so the
+      // marker belongs at the first order that is not in the past.
+      if (!nowMarkPlaced && order.sortDate >= todayIso) {
+        nowMarkPlaced = true;
+        host.appendChild(text('div', 'nowmark', 'from here on'));
+      }
+      if (order.sortDate !== lastDay) {
+        lastDay = order.sortDate;
+        host.appendChild(text('div', 'daymark', dayLabel(order.sortDate)));
+      }
+      host.appendChild(entryOf(order));
+    });
+
+    // The newest is at the bottom, so that is where the page starts. Jumping without animation:
+    // this is the resting position, not somewhere the reader was taken.
+    window.scrollTo(0, document.body.scrollHeight);
+  }
+
+  fetch('/api/orders', { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+    .then(render)
+    .catch(function () {
+      var host = document.getElementById('timeline');
+      host.className = 'empty';
+      host.textContent = 'The list of orders could not be loaded.';
+    });
+
   fetch('/api/stats', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (s) {
       if (!s) { return; }
-      document.getElementById('total').textContent = s.total;
-      document.getElementById('waiting').textContent = s.waiting;
-      document.getElementById('ignored').textContent = s.ignored;
-      document.getElementById('failed').textContent = s.failed;
+      document.getElementById('counts').textContent =
+        s.total + ' emails read, ' + s.ignored + ' set aside  ·  ';
     })
-    .catch(function () { /* leave the dashes */ });
+    .catch(function () { /* the build tag alone is fine */ });
+})();
 </script>
 </body>
 </html>

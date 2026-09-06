@@ -2,6 +2,7 @@ package work.osmosis.ordersapp;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * orders.example.test — a delivery timeline built out of forwarded order email.
@@ -16,10 +17,12 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * — plenty of what arrives will not be an order at all, so classification is part of the pipeline
  * rather than an assumption about the inbox.
  *
- * <p>Every page is behind the shared SSO wall from crawler-core (default-deny). The single
+ * <p>Every page is behind the shared SSO wall from auth-core (default-deny). The single
  * exception is the ingest endpoint, which is machine-to-machine and carries its own shared secret.
  */
 @SpringBootApplication
+// The rules re-read the archive on a timer; see ExtractionRunner for why that is the design.
+@EnableScheduling
 public class OrdersAppApplication {
     public static void main(String[] args) {
         SpringApplication.run(OrdersAppApplication.class, args);

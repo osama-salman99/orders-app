@@ -1,0 +1,266 @@
+package work.osmosis.ordersapp.extract;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Works out who sent an email, from its address alone.
+ *
+ * <p>Shops send from a scatter of subdomains — IKEA alone uses {@code ikea.com},
+ * {@code order.email.ikea.com}, {@code cm.order.email.ikea.com} and {@code ikea-abroad.example} — and two shops
+ * occasionally share one bulk-mail provider's domain. Collapsing all of that to a single stable name
+ * per shop matters more than it looks: the shop's name is half of an order's identity, because order
+ * numbers are only unique within a shop. One shop's {@code 1234567890} and another shop's
+ * {@code 1234567890} must never be taken for the same order.
+ *
+ * <p>Carriers are recognised separately. Their emails carry a tracking number but almost never an
+ * order number, and the shop they are delivering for is usually not named at all — so they are only
+ * ever joined onto an order through the tracking number.
+ */
+public final class Senders {
+
+    /** A recognised sender: a stable key, a name to show, and whether it delivers or sells. */
+    public record Sender(String key, String name, boolean carrier) {}
+
+    /**
+     * Domain endings mapped to the shop they belong to. Matched as suffixes, so one entry covers
+     * every subdomain a shop sends from. Longest match wins, which is how a shop that sends through
+     * a shared provider can still be told apart.
+     */
+    private static final Map<String, String> SHOPS = Map.ofEntries(
+            Map.entry("coolblue.nl", "Coolblue"),
+            Map.entry("coolblue.eu", "Coolblue"),
+            Map.entry("bol.com", "bol"),
+            Map.entry("ikea.com", "IKEA"),
+            Map.entry("ikea-abroad.example", "IKEA Abroad"),
+            Map.entry("amazon.nl", "Amazon"),
+            Map.entry("amazon.de", "Amazon"),
+            Map.entry("amazon.com", "Amazon"),
+            Map.entry("shop-fashion.example", "Fashion & Co"),
+            Map.entry("shop-fashion-intl.example", "Fashion & Co"),
+            Map.entry("meals.example", "Mealbox"),
+            Map.entry("temu.com", "Temu"),
+            Map.entry("gadgetworld.example", "Gadgetworld"),
+            Map.entry("keys.example", "Keyshop"),
+            Map.entry("skins.example", "Skinshop"),
+            Map.entry("decathlon.com", "Decathlon"),
+            Map.entry("decathlon.nl", "Decathlon"),
+            Map.entry("beauty.example", "Beautyshop"),
+            Map.entry("market.example", "Marketplace"),
+            Map.entry("market-uk.example", "Marketplace"),
+            Map.entry("trimshop.example", "Trimshop"),
+            Map.entry("bedshop.example", "Bedshop"),
+            Map.entry("suits.example", "Suitshop"),
+            Map.entry("gamebox.example", "Gamebox"),
+            Map.entry("handyman.example", "Handyman"),
+            Map.entry("artshop.example", "Artshop"),
+            Map.entry("pcshop.example", "PC Shop"),
+            Map.entry("books.example", "Bookshop"),
+            Map.entry("plantshop.example", "Plantshop"),
+            Map.entry("lamps.example", "Lampshop"),
+            Map.entry("games.example", "Gameshop"),
+            Map.entry("cornershop.example", "Corner Shop"),
+            Map.entry("smarthome.example", "Smart Home"),
+            Map.entry("diy.example", "DIY Store"),
+            Map.entry("run.example", "Runshop"),
+            Map.entry("outlet.example", "Outlet Lounge"),
+            Map.entry("bricks.example", "Brickshop"),
+            Map.entry("freshmarket.example", "Fresh Market"),
+            Map.entry("quickmart.example", "Quickmart"),
+            Map.entry("mall.example", "Mall Shop"),
+            Map.entry("phones.example", "Phone Shop"),
+            Map.entry("hats.example", "Hatshop"),
+            Map.entry("jewels.example", "Jewel Shop"),
+            Map.entry("gameaccount.example", "Block Game"));
+
+    /** Domain endings belonging to a delivery company rather than a shop. */
+    private static final Map<String, String> CARRIERS = Map.ofEntries(
+            Map.entry("postnl.nl", "PostNL"),
+            Map.entry("dhl.com", "DHL"),
+            Map.entry("dhlecommerce.nl", "DHL"),
+            Map.entry("dhlparcel.nl", "DHL"),
+            Map.entry("ups.com", "UPS"),
+            Map.entry("dpd.nl", "DPD"),
+            Map.entry("dpd.com", "DPD"),
+            Map.entry("aramex.com", "Aramex"),
+            Map.entry("parcelpost.example", "Parcel Post"),
+            Map.entry("lockers.example", "Parcel Lockers"),
+            Map.entry("forwarder.example", "Parcel Forwarder"));
+
+    /**
+     * Senders whose mail is never about a parcel, however much it looks like it. Hosting invoices
+     * and game platforms are the bulk of it — they have order numbers, totals and even "your order
+     * has shipped" wording, and nothing ever arrives at the door.
+     */
+    private static final Set<String> NEVER_ORDERS = Set.of(
+            "hosting.example",
+            "hosting-ca.example",
+            "hosting-ie.example",
+            "hosting-com.example",
+            "cloud.example",
+            "steampowered.com",
+            "games-online.example",
+            "trustpilotmail.com",
+            "payments.example",
+            "cardpay.example",
+            "tills.example",
+            "invoices.example",
+            "brands.example",
+            "rewards.example",
+            "shopifyemail.com",
+            "sportsretail.example",
+            "paylater.example");
+
+    /**
+     * Consumer mail providers. A shop never sends an order confirmation from one, so an email still
+     * appearing to come from one after forwarding has been unwrapped is either the user's own
+     * correspondence with a shop or a forward whose original could not be recovered.
+     */
+    private static final Set<String> PERSONAL_MAILBOXES = Set.of(
+            "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com",
+            "yahoo.com", "icloud.com", "me.com", "protonmail.com", "proton.me");
+
+    private Senders() {}
+
+    /** True when the address belongs to a person's own mailbox rather than to a shop or carrier. */
+    public static boolean isPersonalMailbox(String address) {
+        String domain = domainOf(address);
+        return !domain.isEmpty() && PERSONAL_MAILBOXES.contains(registeredDomain(domain));
+    }
+
+    /**
+     * Identifies the sender of an address. Falls back to the registered domain with its first letter
+     * capitalised, so an unrecognised shop still gets a stable identity and a passable name rather
+     * than being dropped — the whole point is that a shop nobody has taught the rules about still
+     * produces a usable order.
+     */
+    public static Sender identify(String address) {
+        String domain = domainOf(address);
+        if (domain.isEmpty()) {
+            return new Sender("unknown", "Unknown", false);
+        }
+        String carrier = longestSuffixMatch(domain, CARRIERS);
+        if (carrier != null) {
+            return new Sender(carrier.toLowerCase(Locale.ROOT).replace(" ", "-"), carrier, true);
+        }
+        String shop = longestSuffixMatch(domain, SHOPS);
+        if (shop != null) {
+            return new Sender(shop.toLowerCase(Locale.ROOT).replace(" ", "-").replace(".", ""), shop, false);
+        }
+        String registered = registeredDomain(domain);
+        String label = registered.contains(".") ? registered.substring(0, registered.indexOf('.')) : registered;
+        String name = label.isEmpty() ? registered : Character.toUpperCase(label.charAt(0)) + label.substring(1);
+        return new Sender(registered, name, false);
+    }
+
+    /**
+     * The shop a delivery company names in its subject line, if it names one.
+     *
+     * <p>Carriers deliver for shops they otherwise say nothing about, so an order made only of
+     * carrier mail — which happens whenever the shop's own confirmation was never forwarded —
+     * would show up as "PostNL" rather than as the thing that was bought. The subject is the one
+     * place the shop is reliably written: "Afgeleverd: je pakket van DECATHLON.NL", "Jouw
+     * Coolblue-pakket is onderweg".
+     *
+     * <p>This is for display only and never becomes part of an order's identity. A shop's name is
+     * far too weak a thing to merge two orders on.
+     */
+    public static String shopNamedInCarrierSubject(String subject) {
+        if (subject == null) {
+            return null;
+        }
+        for (Pattern pattern : CARRIER_SUBJECT_SHOP) {
+            Matcher m = pattern.matcher(subject);
+            if (m.find()) {
+                String named = tidyShopName(m.group(1));
+                if (!named.isEmpty()) {
+                    return named;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static final List<Pattern> CARRIER_SUBJECT_SHOP = List.of(
+            Pattern.compile("pakket van ([\\p{L}0-9&.'\\- ]{2,30}?)\\s*(?:$|[,.!:])", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\b([\\p{L}0-9&.']{2,30})-pakket\\b", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("(?:parcel|package|shipment|delivery) from ([\\p{L}0-9&.'\\- ]{2,30}?)\\s*(?:$|[,.!:])",
+                    Pattern.CASE_INSENSITIVE));
+
+    /**
+     * Turns what the subject wrote into the name the shop is otherwise known by, so "DECATHLON.NL"
+     * and "decathlon" both read as "Decathlon" and land on the same shop as its own emails do.
+     */
+    private static String tidyShopName(String raw) {
+        String cleaned = raw.trim().replaceAll("(?i)\\.(nl|com|de|eu|be)$", "").trim();
+        if (cleaned.isEmpty()) {
+            return "";
+        }
+        for (String known : SHOPS.values()) {
+            if (known.equalsIgnoreCase(cleaned)) {
+                return known;
+            }
+        }
+        return Character.toUpperCase(cleaned.charAt(0)) + cleaned.substring(1).toLowerCase(Locale.ROOT);
+    }
+
+    /** True when this sender's mail should never be treated as an order, whatever it says. */
+    public static boolean neverOrders(String address) {
+        String domain = domainOf(address);
+        return !domain.isEmpty() && longestSuffixMatch(domain, keysAsMap(NEVER_ORDERS)) != null;
+    }
+
+    /** The bare domain of an address, lower-cased, or an empty string if there isn't one. */
+    static String domainOf(String address) {
+        if (address == null) {
+            return "";
+        }
+        int at = address.lastIndexOf('@');
+        String domain = at >= 0 ? address.substring(at + 1) : address;
+        domain = domain.trim().toLowerCase(Locale.ROOT);
+        if (domain.endsWith(">")) {
+            domain = domain.substring(0, domain.length() - 1);
+        }
+        return domain.replaceAll("[^a-z0-9.-]", "");
+    }
+
+    /**
+     * The domain a person would name the site by: normally the last two labels, but three for the
+     * handful of country registries that sell under a second level, such as {@code .co.uk}.
+     */
+    static String registeredDomain(String domain) {
+        String[] parts = domain.split("\\.");
+        if (parts.length <= 2) {
+            return domain;
+        }
+        String secondLast = parts[parts.length - 2];
+        boolean twoPartSuffix = Set.of("co", "com", "org", "net", "ac", "gov").contains(secondLast)
+                && parts[parts.length - 1].length() == 2;
+        int take = twoPartSuffix ? 3 : 2;
+        return String.join(".", java.util.Arrays.copyOfRange(parts, parts.length - take, parts.length));
+    }
+
+    /**
+     * Matches the longest entry that the domain ends with, on a label boundary — so
+     * {@code notikea.com} never matches {@code ikea.com}.
+     */
+    private static String longestSuffixMatch(String domain, Map<String, String> table) {
+        String bestKey = null;
+        for (String candidate : table.keySet()) {
+            if (domain.equals(candidate) || domain.endsWith("." + candidate)) {
+                if (bestKey == null || candidate.length() > bestKey.length()) {
+                    bestKey = candidate;
+                }
+            }
+        }
+        return bestKey == null ? null : table.get(bestKey);
+    }
+
+    private static Map<String, String> keysAsMap(Set<String> keys) {
+        return keys.stream().collect(java.util.stream.Collectors.toMap(k -> k, k -> k));
+    }
+}

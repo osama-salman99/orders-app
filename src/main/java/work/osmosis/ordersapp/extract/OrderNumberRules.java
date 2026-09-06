@@ -1,0 +1,131 @@
+package work.osmosis.ordersapp.extract;
+
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Finds the shop's own reference for an order.
+ *
+ * <p>This is the spine of an order's identity: unlike a tracking number it exists from the
+ * confirmation email onwards, and it survives every later message about the same purchase. It is
+ * only unique within one shop, though — this mailbox holds several shops whose numbers are just a
+ * short run of digits, and one Shopify-built shop numbers its orders {@code #1001} — so it is never
+ * used on its own, always paired with the sender.
+ *
+ * <p>There is no useful shape to match: the corpus has {@code H3338O8AQ2}, {@code 1234567890},
+ * {@code KNSUS2345678901}, {@code AB1CD2EF3GH4-X}, {@code THU34567890}, {@code ULIBSH-45678} and
+ * {@code 138-5678901-6789012}. So nothing is matched by shape alone — a candidate is only taken when
+ * a word like "order number" or "bestelnummer" introduces it, or when it is written with a hash in a
+ * subject line, which shops only do for order numbers.
+ */
+public final class OrderNumberRules {
+
+    private static final Pattern ANCHORED = Pattern.compile(
+            "(?:order\\s*(?:number|no\\.?|nr\\.?|id|#)|ordernummer|bestelnummer|bestelling(?:snummer)?"
+                    + "|confirmation\\s*number|web\\s*order|purchase\\s*(?:number|no)|referentie"
+                    + "|reference\\s*(?:number|no)?|factuurnummer|invoice\\s*(?:number|no))"
+                    + "[^\\p{Alnum}\\n]{0,12}#?\\s*([A-Z0-9][A-Z0-9-]{3,28})",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * A hash followed by digits. Shops write order numbers this way and almost nothing else — with
+     * one exception that cost real accuracy here: an HTML numeric entity looks identical. Marketing
+     * email is padded with hundreds of {@code &#8204;} zero-width characters to stretch the preview
+     * line, and reading those as order numbers welded every one of a shop's orders into a single
+     * one. Hence the refusal to match a hash that follows an ampersand.
+     */
+    private static final Pattern HASHED =
+            Pattern.compile("(?<!&)#\\s?([0-9][0-9A-Z-]{2,26})", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The order number as a link's own query parameter, which is the one place in an email where it
+     * is labelled unambiguously by the shop itself. The separator is written both ways because a
+     * link that has been through a click tracker arrives with its "=" percent-encoded as {@code %3D}
+     * — left alone, that turns IKEA's {@code orderId=1234567890} into the order number
+     * "3D1234567890" and every such email claims an order of its own.
+     */
+    private static final Pattern IN_LINK = Pattern.compile(
+            "(?:orderno|orderid|ordernumber|order_number|ordernummer|bestelnummer|bestelnr)"
+                    + "(?:=|%3D)([A-Z0-9][A-Z0-9-]{3,27})",
+            Pattern.CASE_INSENSITIVE);
+
+    private OrderNumberRules() {}
+
+    /**
+     * The order numbers the text can be trusted to contain.
+     *
+     * @param subject the email's subject line, searched for the hash form as well as the body
+     * @param text the flattened body
+     * @param tracking numbers already recognised as parcel numbers, which must not be taken for
+     *     order numbers as well — several shops introduce their tracking number with the word
+     *     "reference"
+     */
+    public static Set<String> find(String subject, String text, Set<TrackingNumber> tracking) {
+        Set<String> found = new LinkedHashSet<>();
+        Set<String> parcelNumbers = new LinkedHashSet<>();
+        tracking.forEach(t -> parcelNumbers.add(t.number()));
+
+        // Links are read by parameter name; everywhere else they are blanked out first, because the
+        // words around a link describe the page it opens, not the number buried in its address.
+        String prose = Text.withoutLinks(text);
+
+        collect(IN_LINK, text, found, parcelNumbers);
+        collect(ANCHORED, subject, found, parcelNumbers);
+        collect(ANCHORED, prose, found, parcelNumbers);
+        collect(HASHED, subject, found, parcelNumbers);
+        // In a body, only look for the hash form near the top: shops repeat "#12345" in footers and
+        // unrelated recommendations further down.
+        collect(HASHED, head(prose), found, parcelNumbers);
+        return found;
+    }
+
+    private static void collect(Pattern pattern, String where, Set<String> into, Set<String> parcelNumbers) {
+        if (where == null || where.isBlank()) {
+            return;
+        }
+        Matcher m = pattern.matcher(where);
+        while (m.find()) {
+            String candidate = clean(m.group(1));
+            if (plausible(candidate) && !parcelNumbers.contains(candidate)) {
+                into.add(candidate);
+            }
+        }
+    }
+
+    private static String head(String text) {
+        return text == null ? "" : text.substring(0, Math.min(text.length(), 2500));
+    }
+
+    private static String clean(String raw) {
+        String candidate = raw.toUpperCase(Locale.ROOT).trim();
+        while (candidate.endsWith("-") || candidate.endsWith(".")) {
+            candidate = candidate.substring(0, candidate.length() - 1);
+        }
+        return candidate;
+    }
+
+    /**
+     * Rejects what an introducing word can drag in by accident. Years, dates and prices are the
+     * common ones; so is a word with no digit in it at all, which is usually the sentence carrying
+     * on ("your order number will follow shortly").
+     */
+    private static boolean plausible(String candidate) {
+        if (candidate.length() < 4 || candidate.length() > 28) {
+            return false;
+        }
+        if (candidate.chars().noneMatch(Character::isDigit)) {
+            return false;
+        }
+        // A bare four-digit number is far more likely to be a year than an order.
+        if (candidate.matches("(19|20)\\d{2}")) {
+            return false;
+        }
+        if (Text.isMachineNoise(candidate)) {
+            return false;
+        }
+        return !candidate.matches("\\d{1,2}-\\d{1,2}(-\\d{2,4})?");
+    }
+}

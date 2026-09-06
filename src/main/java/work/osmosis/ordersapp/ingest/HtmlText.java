@@ -61,16 +61,29 @@ final class HtmlText {
     }
 
     /**
-     * Squeezes runs of blank lines and trailing spaces. Retailer HTML generates enormous amounts of
-     * vertical whitespace, and left alone it pushes the real content out of any excerpt.
+     * Squeezes runs of blank lines and trailing spaces, and removes the invisible characters that
+     * retailer mail is padded with. Retailer HTML generates enormous amounts of vertical whitespace,
+     * and left alone it pushes the real content out of any excerpt.
      */
     static String collapse(String text) {
         if (text == null) {
             return "";
         }
-        // Retailer HTML is full of &nbsp;, which String.strip() does not treat as whitespace and
-        // which would otherwise survive into the middle of every extracted value.
-        String[] lines = text.replace('\u00A0', ' ').split("\n");
+        // Two kinds of invisible character have to go before anything reads this.
+        //
+        // The first is &nbsp;, which String.strip() does not treat as whitespace and which would
+        // otherwise survive into the middle of every extracted value.
+        //
+        // The second is subtler and did real damage: the plain-text half of a marketing email is
+        // padded with hundreds of raw "&#8204;" entities — zero-width non-joiners, used to stretch
+        // the preview line an inbox shows. Nothing decodes them on that path, so the rules saw the
+        // literal text "#8204" over and over and read it as an order number, which merged every
+        // order from that shop into one. Decoding them first turns them back into the invisible
+        // characters they are, and stripping those leaves nothing behind to misread.
+        String decoded = org.jsoup.parser.Parser.unescapeEntities(text, false)
+                .replace('\u00A0', ' ')
+                .replaceAll("[\u200B-\u200F\uFEFF\u2060]", "");
+        String[] lines = decoded.split("\n");
         StringBuilder out = new StringBuilder();
         int blanks = 0;
         for (String raw : lines) {

@@ -11,6 +11,8 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
+import work.osmosis.ordersapp.extract.Stage;
 
 /**
  * One email as it arrived, after the forwarding wrapper has been peeled off but before anyone has
@@ -89,6 +91,47 @@ public class ReceivedEmail {
 
     /** Generation of the extraction rules that last read this email. */
     private int extractorVersion;
+
+    /**
+     * The order this email turned out to be about, once the rules had read it.
+     *
+     * <p>Several emails point at one order — a confirmation, a shipping notice, the carrier's
+     * update. Which order that is can change when the rules improve, so this is a conclusion and
+     * never an input: rebuilding it from scratch is always allowed.
+     */
+    private Long orderId;
+
+    // Below: what the rules made of this one email, kept so an order can be rebuilt from its emails
+    // without opening the archive again. Every one of them may be empty; most emails say only a
+    // couple of these things.
+
+    @Column(length = 120)
+    private String shopKey;
+
+    @Column(length = 200)
+    private String shopName;
+
+    /** True when a delivery company sent this rather than a shop. */
+    private boolean fromCarrier;
+
+    /** Order numbers found, separated by spaces. Rarely more than one. */
+    @Column(length = 500)
+    private String orderNumbers;
+
+    /** Parcel numbers found, written {@code carrier:number} and separated by spaces. */
+    @Column(length = 500)
+    private String trackingNumbers;
+
+    @Column(length = 40)
+    private String total;
+
+    private LocalDate expectedFrom;
+
+    private LocalDate expectedTo;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private Stage stage = Stage.UNKNOWN;
 
     protected ReceivedEmail() {
         // for JPA
@@ -170,6 +213,72 @@ public class ReceivedEmail {
         this.extractorVersion = extractorVersion;
     }
 
+    public Long getOrderId() {
+        return orderId;
+    }
+
+    public void setOrderId(Long orderId) {
+        this.orderId = orderId;
+    }
+
+    public String getShopKey() {
+        return shopKey;
+    }
+
+    public String getShopName() {
+        return shopName;
+    }
+
+    public boolean isFromCarrier() {
+        return fromCarrier;
+    }
+
+    public String getOrderNumbers() {
+        return orderNumbers;
+    }
+
+    public String getTrackingNumbers() {
+        return trackingNumbers;
+    }
+
+    public String getTotal() {
+        return total;
+    }
+
+    public LocalDate getExpectedFrom() {
+        return expectedFrom;
+    }
+
+    public LocalDate getExpectedTo() {
+        return expectedTo;
+    }
+
+    public Stage getStage() {
+        return stage;
+    }
+
+    /** Records what one run of the rules made of this email, replacing whatever a previous run said. */
+    public void setExtracted(
+            String shopKey,
+            String shopName,
+            boolean fromCarrier,
+            String orderNumbers,
+            String trackingNumbers,
+            String total,
+            LocalDate expectedFrom,
+            LocalDate expectedTo,
+            Stage stage) {
+        this.shopKey = shopKey;
+        this.shopName = shopName;
+        this.fromCarrier = fromCarrier;
+        this.orderNumbers = orderNumbers;
+        this.trackingNumbers = trackingNumbers;
+        this.total = total;
+        this.expectedFrom = expectedFrom;
+        this.expectedTo = expectedTo;
+        this.stage = stage == null ? Stage.UNKNOWN : stage;
+    }
+
     /** A later copy of the same message replaces what we hold: the most recent send wins. */
     public void refreshFrom(
             String subject,
@@ -189,5 +298,8 @@ public class ReceivedEmail {
         this.status = Status.NEW;
         this.statusReason = null;
         this.extractorVersion = 0;
+        // The conclusions drawn from the previous copy no longer apply to these bytes.
+        setExtracted(null, null, false, null, null, null, null, null, Stage.UNKNOWN);
+        this.orderId = null;
     }
 }
