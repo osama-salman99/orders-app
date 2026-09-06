@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -35,10 +36,15 @@ public class OrdersController {
 
     private final OrderRepository orders;
     private final ReceivedEmailRepository emails;
+    private final String deliveryPostcode;
 
-    public OrdersController(OrderRepository orders, ReceivedEmailRepository emails) {
+    public OrdersController(
+            OrderRepository orders,
+            ReceivedEmailRepository emails,
+            @Value("${orders.delivery-postcode:}") String deliveryPostcode) {
         this.orders = orders;
         this.emails = emails;
+        this.deliveryPostcode = deliveryPostcode;
     }
 
     /**
@@ -226,7 +232,8 @@ public class OrdersController {
         }
         List<Parcel> parcels = new ArrayList<>();
         carrierByNumber.forEach((number, carrier) ->
-                parcels.add(new Parcel(carrier, number, new TrackingNumber(carrier, number).trackingUrl())));
+                parcels.add(new Parcel(
+                        carrier, number, new TrackingNumber(carrier, number).trackingUrl(deliveryPostcode))));
         return parcels;
     }
 }

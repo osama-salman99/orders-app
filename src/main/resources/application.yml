@@ -60,6 +60,10 @@ orders:
   # Verbatim copies of every message, relative to the working directory. This is the durable record
   # the extraction rules are replayed against, so it outlives any jar.
   archive-dir: ${ORDERS_ARCHIVE_DIR:./data/archive}
+  # Where the parcels go. PostNL's tracking page refuses a barcode on its own and asks for the
+  # delivery postcode, so it has to be part of the link; every other carrier ignores it. Left blank
+  # the links still work for the others and PostNL simply asks for the postcode as it does today.
+  delivery-postcode: ${ORDERS_DELIVERY_POSTCODE:}
   # Addresses belonging to the person forwarding. When mail arrives *from* one of these, the real
   # retailer is named in a forward banner inside the body rather than in the From header.
   self-addresses: ${ORDERS_SELF_ADDRESSES:}

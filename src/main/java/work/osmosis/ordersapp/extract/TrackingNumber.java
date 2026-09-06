@@ -16,8 +16,26 @@ public record TrackingNumber(String carrier, String number) implements Comparabl
 
     /** Where a person can go to look this parcel up, or null when the carrier has no known page. */
     public String trackingUrl() {
+        return trackingUrl(null);
+    }
+
+    /**
+     * The same, for someone whose delivery postcode is known.
+     *
+     * <p>PostNL will not show a parcel from its barcode alone — its page answers "the opened link
+     * does not contain a (valid) postal code" and makes you type one in. The postcode goes in the
+     * address itself, as {@code <barcode>-<country>-<postcode>}. Every other carrier here is happy
+     * with the number on its own, so the postcode is ignored for them.
+     *
+     * @param postcode the delivery postcode, spaces and case not important; null or blank is fine
+     *                 and simply gives the plain link back
+     */
+    public String trackingUrl(String postcode) {
+        String tidy = postcode == null ? "" : postcode.replaceAll("\\s+", "").toUpperCase();
         return switch (carrier) {
-            case "PostNL" -> "https://jouw.postnl.nl/track-and-trace/" + number;
+            case "PostNL" -> tidy.isEmpty()
+                    ? "https://jouw.postnl.nl/track-and-trace/" + number
+                    : "https://jouw.postnl.nl/track-and-trace/" + number + "-NL-" + tidy;
             case "DHL" -> "https://www.dhl.com/nl-nl/home/tracking.html?tracking-id=" + number;
             case "UPS" -> "https://www.ups.com/track?tracknum=" + number;
             case "DPD" -> "https://tracking.dpd.de/status/nl_NL/parcel/" + number;

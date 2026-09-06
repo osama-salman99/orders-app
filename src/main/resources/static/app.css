@@ -2,26 +2,32 @@
  * The fleet's dark instrument-panel look, in this service's colour.
  *
  * Every example.test service has one accent hue and this one is kraft — the tan of a cardboard
- * shipping box, which is what the app is about. Everything else is the shared grammar: a near-black
+ * shipping box, which is what the app is about. Everything else is the shared grammar: a dark
  * ground, cards that are barely-lighter panels with a hairline border, and the accent used only to
  * say something, never for decoration.
+ *
+ * The ground used to be a near-black with only a trace of warmth in it (#0d0c0a) and the accent a
+ * dusty tan. Together they read as gloomy rather than as packaging. Both have moved along the same
+ * cardboard scale instead of off it: the ground is now the deep brown of a box in shadow and the
+ * accent the lighter kraft of the same box in the light, which is a warmer page at the same
+ * contrast. Every figure below still clears 4.5:1 over the panel it sits on.
  */
 
 :root {
-    --bg: #0d0c0a;
-    --bg-soft: #14120f;
-    --panel: #1a1713;
-    --panel-hi: #221d17;
-    --line: #2c261e;
+    --bg: #17120c;
+    --bg-soft: #1f1811;
+    --panel: #271e15;
+    --panel-hi: #33271a;
+    --line: #453520;
 
-    --text: #f0e9df;
-    --text-dim: #b3a795;
-    /* #8a7f70 on --panel clears 4.5:1; anything fainter fails over these warm greys. */
-    --text-faint: #8a7f70;
+    --text: #f7efe3;
+    --text-dim: #cbb79c;
+    /* #a08f77 on --panel clears 4.5:1; anything fainter fails over these warm browns. */
+    --text-faint: #a08f77;
 
-    --accent: #c8a06a;
-    --accent-soft: #8a6b42;
-    --accent-glow: rgba(200, 160, 106, 0.16);
+    --accent: #e0a95f;
+    --accent-soft: #b07f3f;
+    --accent-glow: rgba(224, 169, 95, 0.18);
 
     --ok: #7fbf8f;
     --warn: #d8a657;
@@ -62,8 +68,8 @@ body::before {
     z-index: -1;
     pointer-events: none;
     background:
-        radial-gradient(38vmax 38vmax at 18% 12%, rgba(200, 160, 106, 0.10), transparent 60%),
-        radial-gradient(30vmax 30vmax at 84% 78%, rgba(138, 107, 66, 0.09), transparent 62%);
+        radial-gradient(38vmax 38vmax at 18% 12%, rgba(224, 169, 95, 0.11), transparent 60%),
+        radial-gradient(30vmax 30vmax at 84% 78%, rgba(176, 127, 63, 0.10), transparent 62%);
 }
 
 .wrap {
@@ -279,7 +285,6 @@ footer.foot {
     transition: border-color 0.15s ease, transform 0.15s ease;
 }
 
-.entry:hover,
 .entry:focus-visible {
     border-color: var(--accent-soft);
     transform: translateX(2px);
@@ -391,10 +396,6 @@ footer.foot {
     font-size: 0.9rem;
 }
 
-.back:hover {
-    color: var(--accent);
-}
-
 .facts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -437,10 +438,6 @@ footer.foot {
     color: var(--accent);
     text-decoration: none;
     margin-left: auto;
-}
-
-.parcel a:hover {
-    text-decoration: underline;
 }
 
 .mail {
@@ -600,7 +597,6 @@ footer.foot {
     cursor: pointer;
 }
 
-.ghost:hover,
 .ghost:focus-visible {
     color: var(--accent);
     border-color: var(--accent-soft);
@@ -675,7 +671,6 @@ footer.foot {
     transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
-.mark:hover,
 .mark:focus-visible {
     color: var(--ok);
     border-color: var(--ok);
@@ -683,7 +678,6 @@ footer.foot {
 }
 
 /* Undoing is not the same act as ticking off, and should not look like it. */
-.mark.is-undo:hover,
 .mark.is-undo:focus-visible {
     color: var(--text-dim);
     border-color: var(--text-faint);
@@ -790,4 +784,46 @@ footer.foot {
 .mark-note {
     font-size: 0.85rem;
     color: var(--text-faint);
+}
+
+/*
+ * Hover styling, kept away from touch screens.
+ *
+ * A phone has no pointer to move away, so it leaves the last thing tapped stuck in its hover
+ * state until something else is tapped — a button that stays lit long after it was pressed.
+ * Everything below is decoration for a real pointer; the keyboard's :focus-visible styling
+ * lives with each component above and applies everywhere.
+ */
+@media (hover: hover) and (pointer: fine) {
+    .entry:hover {
+        border-color: var(--accent-soft);
+        transform: translateX(2px);
+        outline: none;
+    }
+
+    .back:hover {
+        color: var(--accent);
+    }
+
+    .parcel a:hover {
+        text-decoration: underline;
+    }
+
+    .ghost:hover {
+        color: var(--accent);
+        border-color: var(--accent-soft);
+        background: var(--accent-glow);
+    }
+
+    .mark:hover {
+        color: var(--ok);
+        border-color: var(--ok);
+        background: rgba(122, 158, 122, 0.12);
+    }
+
+    .mark.is-undo:hover {
+        color: var(--text-dim);
+        border-color: var(--text-faint);
+        background: transparent;
+    }
 }
