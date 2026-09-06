@@ -90,6 +90,7 @@ public class ReceivedEmail {
     private String statusReason;
 
     /** Generation of the extraction rules that last read this email. */
+    @Column(nullable = false, columnDefinition = "integer default 0")
     private int extractorVersion;
 
     /**
@@ -111,7 +112,18 @@ public class ReceivedEmail {
     @Column(length = 200)
     private String shopName;
 
-    /** True when a delivery company sent this rather than a shop. */
+    /**
+     * True when a delivery company sent this rather than a shop.
+     *
+     * <p>The default is spelled out in the column itself, and that is not decoration. A plain Java
+     * {@code boolean} can never be empty, so the schema is generated as "not null" with nothing to
+     * fall back on — which is fine on an empty table and fatal on a full one. Adding the column to a
+     * table that already has rows means giving every one of them a value, and without a default
+     * there is none, so the change is rejected and the column simply never appears. The application
+     * then starts perfectly and fails on every query afterwards. Any column added here from now on
+     * needs the same treatment.
+     */
+    @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean fromCarrier;
 
     /** Order numbers found, separated by spaces. Rarely more than one. */

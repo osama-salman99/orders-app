@@ -58,13 +58,21 @@ public class Order {
     @Column(length = 30)
     private Stage stage = Stage.UNKNOWN;
 
-    /** True when the delivery day was inferred from the email's own date rather than stated. */
+    /**
+     * True when the delivery day was inferred from the email's own date rather than stated.
+     *
+     * <p>Spelled out with a default for the same reason as {@code ReceivedEmail.fromCarrier}: a
+     * column that can never be empty cannot be added to a table that already has rows unless it says
+     * what those rows should get.
+     */
+    @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean deliveryDateAssumed;
 
     private Instant firstEmailAt;
 
     private Instant lastEmailAt;
 
+    @Column(nullable = false, columnDefinition = "integer default 0")
     private int emailCount;
 
     /** The subject of the email that best describes the order — usually the confirmation. */
