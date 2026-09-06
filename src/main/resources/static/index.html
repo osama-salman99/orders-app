@@ -10,29 +10,44 @@
 <body>
 <div class="wrap">
 
-  <header class="top">
-    <h1>Orders<span class="dot">.</span></h1>
-    <span class="tagline">everything on its way here</span>
-  </header>
+  <!-- Both views live in this one document. Opening an order swaps which of them is shown; nothing
+       is ever fetched again that the page already has, so there is no white flash in between. -->
+  <div id="listview">
 
-  <!-- Sticky, and that is the whole point of it. The timeline rests at the bottom, so anything
-       parked at the top of the document is somewhere the reader never is. -->
-  <div id="bar" class="bar" hidden>
-    <div id="summary" class="summary"></div>
-    <div class="controls">
-      <button id="olderbtn" class="ghost" type="button" hidden></button>
-      <input id="filter" type="search" placeholder="Find a shop, an item or a number" autocomplete="off"
-             spellcheck="false" aria-label="Filter the orders">
-      <span id="filtercount" class="filtercount"></span>
-      <button id="todaybtn" class="ghost" type="button">today</button>
+    <header class="top">
+      <h1>Orders<span class="dot">.</span></h1>
+      <span class="tagline">everything on its way here</span>
+    </header>
+
+    <!-- Sticky, and that is the whole point of it. The timeline rests at the bottom, so anything
+         parked at the top of the document is somewhere the reader never is. -->
+    <div id="bar" class="bar" hidden>
+      <div id="summary" class="summary"></div>
+      <div class="controls">
+        <button id="olderbtn" class="ghost" type="button" hidden></button>
+        <input id="filter" type="search" placeholder="Find a shop, an item or a number" autocomplete="off"
+               spellcheck="false" aria-label="Filter the orders">
+        <span id="filtercount" class="filtercount"></span>
+        <button id="todaybtn" class="ghost" type="button">today</button>
+      </div>
     </div>
+
+    <div id="timeline" class="empty">Reading the post…</div>
+
+    <footer class="foot">
+      <span id="counts"></span>
+    </footer>
+
   </div>
 
-  <div id="timeline" class="empty">Reading the post…</div>
-
-  <footer class="foot">
-    <span id="counts"></span>
-  </footer>
+  <div id="detailview" hidden>
+    <a class="back" id="backlink" href="/">← all orders</a>
+    <header class="top">
+      <h1 id="shop">Order<span class="dot">.</span></h1>
+      <span class="tagline" id="stage"></span>
+    </header>
+    <div id="detailbody"></div>
+  </div>
 
 </div>
 
@@ -85,6 +100,17 @@
     return d.getFullYear() === new Date().getFullYear() ? label : label + ' ' + d.getFullYear();
   }
 
+  function dayText(iso) {
+    var d = parseDay(iso);
+    return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH[d.getMonth()] + ' ' + d.getFullYear();
+  }
+
+  function whenText(iso) {
+    var d = new Date(iso);
+    return d.getDate() + ' ' + MONTH[d.getMonth()] + ' ' + d.getFullYear() + ', '
+           + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
   function dueDay(order) {
     return order.expectedTo || order.expectedFrom;
   }
@@ -126,6 +152,8 @@
     return el;
   }
 
+  // ---- the timeline ---------------------------------------------------------------------------
+
   function entryOf(order) {
     var mood = moodOf(order);
     var late = isLate(order);
@@ -135,7 +163,16 @@
 
     var a = document.createElement('a');
     a.className = 'entrylink';
-    a.href = '/order.html?id=' + order.id;
+    // A real address, even though the click is handled here: it makes the row openable in a new tab
+    // and keeps the browser's own link behaviour intact.
+    a.href = '/orders/' + order.id;
+    a.addEventListener('click', function (event) {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      openOrder(order.id, true);
+    });
 
     var line1 = text('div', 'line1');
     line1.appendChild(text('span', 'shop', order.shop || 'Unknown shop'));
@@ -290,6 +327,283 @@
     }
   }
 
+  // ---- one order in full ----------------------------------------------------------------------
+
+  function card(labelText, headingText) {
+    var section = text('section', 'card');
+    if (labelText) { section.appendChild(text('span', 'label', labelText)); }
+    if (headingText) { section.appendChild(text('h2', null, headingText)); }
+    return section;
+  }
+
+  function fact(key, value) {
+    var wrapper = text('div', 'fact');
+    wrapper.appendChild(text('span', 'k', key));
+    wrapper.appendChild(text('span', 'v', value));
+    return wrapper;
+  }
+
+  function expectedText(order) {
+    if (!order.expectedFrom) { return 'Not stated'; }
+    if (order.expectedTo && order.expectedTo !== order.expectedFrom) {
+      return dayText(order.expectedFrom) + ' – ' + dayText(order.expectedTo);
+    }
+    return dayText(order.expectedFrom);
+  }
+
+  function markControl(order) {
+    var wrapper = text('div', 'mark-row');
+    var button = text('button', 'mark' + (order.markedDelivered ? ' is-undo' : ''),
+        order.markedDelivered ? 'Not delivered after all' : 'Mark as delivered');
+    button.type = 'button';
+    var note = text('span', 'mark-note', order.markedDelivered
+        ? 'You marked this as arrived.'
+        : 'No shop has confirmed this arrived.');
+    button.addEventListener('click', function () {
+      button.disabled = true;
+      sendMark(order, !order.markedDelivered, false)
+        .then(function (updated) {
+          // The wording and the colour of the heading both follow from this, so the whole view is
+          // drawn again from the answer the server gave — and the timeline behind it is told too.
+          remember(updated);
+          renderDetail(updated, emailsOf(updated.id));
+        })
+        .catch(function () {
+          button.disabled = false;
+          note.textContent = 'That did not save. Try again?';
+        });
+    });
+    wrapper.appendChild(button);
+    wrapper.appendChild(note);
+    return wrapper;
+  }
+
+  /**
+   * Draws an order in full. The emails are passed separately because the timeline already knows
+   * everything else about it: the page can be complete except for its history the instant a row is
+   * clicked, and the history drops in when it arrives.
+   */
+  function renderDetail(order, emails) {
+    var host = document.getElementById('detailbody');
+    host.textContent = '';
+    host.className = '';
+
+    document.title = (order.shop || 'Order') + ' – Orders';
+    document.getElementById('shop').textContent = order.shop || 'Unknown shop';
+    var stageLine = document.getElementById('stage');
+    stageLine.textContent = order.stageLabel;
+    // The heading carries the state, so it is coloured the same way the timeline dot is.
+    var mood = moodOf(order);
+    stageLine.className = mood ? 'pill ' + mood : 'tagline';
+
+    var summary = card(null, order.title || 'Order');
+    var facts = text('div', 'facts');
+    facts.appendChild(fact('Expected', expectedText(order)));
+    if (order.orderNumber) { facts.appendChild(fact('Order number', order.orderNumber)); }
+    if (order.total) { facts.appendChild(fact('Total', order.total)); }
+    facts.appendChild(fact('Emails', String(order.emailCount)));
+    summary.appendChild(facts);
+    if (order.dateAssumed) {
+      summary.appendChild(text('p', null,
+        'No delivery date was ever stated, so this sits on the timeline by the date of its most '
+        + 'recent email.'));
+    }
+    if (order.quiet) {
+      summary.appendChild(text('p', null,
+        'Nothing has been heard about this one in over a month. Many shops simply stop writing once '
+        + 'a parcel is delivered, so it may well have arrived — but nothing here knows that, and it '
+        + 'stays on the list until you say so.'));
+    }
+    // A shop's own confirmation is a fact and not something to argue with from this page; the
+    // reader's own is a note they are free to take back.
+    if (!order.stageFinished) {
+      summary.appendChild(markControl(order));
+    }
+    host.appendChild(summary);
+
+    if (order.parcels.length) {
+      var parcels = card(null, order.parcels.length === 1 ? 'The parcel' : 'The parcels');
+      order.parcels.forEach(function (parcel) {
+        var row = text('div', 'parcel');
+        row.appendChild(text('span', 'pill', parcel.carrier || 'Carrier unknown'));
+        row.appendChild(text('span', 'num', parcel.number));
+        if (parcel.url) {
+          var link = text('a', null, 'follow it');
+          link.href = parcel.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          row.appendChild(link);
+        }
+        parcels.appendChild(row);
+      });
+      host.appendChild(parcels);
+    }
+
+    var story = card(null, 'What the emails said');
+    if (emails) {
+      emails.forEach(function (email) {
+        var row = text('div', 'mail');
+        var when = text('div', 'when');
+        when.textContent = (email.sentAt ? whenText(email.sentAt) : 'date unknown')
+                           + '  ·  ' + (email.sender || 'unknown sender');
+        row.appendChild(when);
+        row.appendChild(text('div', 'subj', email.subject || '(no subject)'));
+        story.appendChild(row);
+      });
+    } else {
+      // Still on its way from the server. Standing in a row of the right shape for each email keeps
+      // the page from jumping about when they land.
+      for (var i = 0; i < Math.max(1, order.emailCount); i++) {
+        var blank = text('div', 'mail is-waiting');
+        blank.appendChild(text('div', 'skel skel-when'));
+        blank.appendChild(text('div', 'skel skel-subj'));
+        story.appendChild(blank);
+      }
+    }
+    host.appendChild(story);
+  }
+
+  // ---- moving between the two -----------------------------------------------------------------
+
+  var MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? null : true;
+  var listView = document.getElementById('listview');
+  var detailView = document.getElementById('detailview');
+  var openId = null;          // the order being shown, or null on the timeline
+  var listY = 0;              // where the timeline was left
+  var listFromBottom = 0;     // ...and how far that was from its end, which survives rows folding away
+  var listDirty = false;      // something changed underneath while an order was open
+  var cameFromList = false;   // whether the timeline is a step back in the browser's own history
+  var listAtRest = true;      // the timeline has never been left, so it wants its resting place
+  var emailCache = {};        // the mail belonging to each order, once fetched
+
+  function emailsOf(id) {
+    return emailCache[id] || null;
+  }
+
+  /** Slides a view in. Only the incoming one moves: the sticky bar must not sit on a moving layer. */
+  function slide(elements, direction) {
+    if (!MOTION) { return; }
+    elements.forEach(function (el) {
+      if (!el) { return; }
+      var name = direction === 'forward' ? 'slide-from-right' : 'slide-from-left';
+      el.classList.remove('slide-from-right', 'slide-from-left');
+      // Reading the layout in between is what makes a second click restart the animation rather
+      // than be ignored as a class that is already there.
+      void el.offsetWidth;
+      el.classList.add(name);
+      el.addEventListener('animationend', function done() {
+        el.classList.remove(name);
+        el.removeEventListener('animationend', done);
+      });
+    });
+  }
+
+  function rowFor(id) {
+    return all.filter(function (o) { return o.id === id; })[0] || null;
+  }
+
+  /** Keeps the timeline's copy of an order in step with an answer from the server. */
+  function remember(updated) {
+    var at = all.findIndex(function (o) { return o.id === updated.id; });
+    if (at >= 0) {
+      all[at] = updated;
+      listDirty = true;
+    }
+  }
+
+  function openOrder(id, push) {
+    var known = rowFor(id);
+    if (openId === null && !listView.hidden) {
+      listY = window.scrollY;
+      listFromBottom = document.body.scrollHeight - window.scrollY;
+      listAtRest = false;
+    }
+    openId = id;
+
+    if (known) {
+      renderDetail(known, emailsOf(id));
+    } else {
+      // Straight to an order's own address, before the timeline has been read.
+      document.getElementById('detailbody').className = 'empty';
+      document.getElementById('detailbody').textContent = 'Looking it up…';
+    }
+
+    listView.hidden = true;
+    detailView.hidden = false;
+    window.scrollTo(0, 0);
+    slide([detailView], 'forward');
+
+    if (push) {
+      history.pushState({ order: id }, '', '/orders/' + id);
+      cameFromList = true;
+    }
+
+    // Always ask, even with a copy in hand: the emails may have moved on since the list was read.
+    fetch('/api/orders/' + encodeURIComponent(id), { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (detail) {
+        if (openId !== id) { return; }   // the reader has moved on already
+        emailCache[id] = detail.emails;
+        remember(detail.order);
+        renderDetail(detail.order, detail.emails);
+      })
+      .catch(function (status) {
+        if (openId !== id || rowFor(id)) { return; }
+        var host = document.getElementById('detailbody');
+        host.className = 'empty';
+        host.textContent = status === 404 ? 'There is no such order.' : 'This order could not be loaded.';
+      });
+  }
+
+  function showList(push) {
+    openId = null;
+    cameFromList = false;
+    detailView.hidden = true;
+    listView.hidden = false;
+    document.title = 'Orders';
+
+    var changed = listDirty;
+    if (changed) {
+      listDirty = false;
+      renderSummary();
+      renderOlderButton();
+      render('keep');
+    }
+
+    if (listAtRest) {
+      // The timeline was never actually left, so there is nowhere to go back to: the end of it is
+      // where it belongs. This is the way in for a reader who opened an order's own address, whose
+      // height could not be measured while it sat hidden behind that order.
+      listAtRest = false;
+      window.scrollTo(0, document.body.scrollHeight);
+    } else if (changed) {
+      // A row folding away shortens the page, so the distance to the end is the honest thing to keep.
+      window.scrollTo(0, Math.max(0, document.body.scrollHeight - listFromBottom));
+    } else {
+      window.scrollTo(0, listY);
+    }
+    slide([document.getElementById('timeline')], 'back');
+    if (push) { history.pushState({ order: null }, '', '/'); }
+  }
+
+  document.getElementById('backlink').addEventListener('click', function (event) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    // Stepping back rather than adding to the history, so that leaving an order does not then take
+    // two presses of the browser's own back button. Only when the timeline is genuinely behind this
+    // one, though: a reader who arrived straight at an order's address would otherwise be sent off
+    // the site altogether.
+    if (cameFromList) { history.back(); } else { showList(true); }
+  });
+
+  window.addEventListener('popstate', function (event) {
+    var wanted = event.state && event.state.order ? event.state.order : null;
+    if (wanted) { openOrder(wanted, false); } else { showList(false); }
+  });
+
   // ---- saying an order arrived -------------------------------------------------------------
 
   var csrf = null;
@@ -322,8 +636,8 @@
     button.disabled = true;
     sendMark(order, delivered, false)
       .then(function (updated) {
-        var at = all.findIndex(function (o) { return o.id === updated.id; });
-        if (at >= 0) { all[at] = updated; }
+        remember(updated);
+        listDirty = false;
         renderSummary();
         renderOlderButton();
         keepingPlace(function () { render('keep'); });
@@ -337,6 +651,23 @@
 
   // ---- loading ------------------------------------------------------------------------------
 
+  /** The order asked for by the address bar, if the page was opened on one. */
+  function idInAddress() {
+    var match = window.location.pathname.match(/^\/orders\/(\d+)$/);
+    if (match) { return +match[1]; }
+    var legacy = new URLSearchParams(window.location.search).get('id');
+    return legacy ? +legacy : null;
+  }
+
+  if ('scrollRestoration' in history) {
+    // The page decides where it rests — at the end of the timeline, or the top of an order.
+    history.scrollRestoration = 'manual';
+  }
+
+  var wanted = idInAddress();
+  history.replaceState({ order: wanted }, '', wanted ? '/orders/' + wanted : window.location.pathname);
+  if (wanted) { openOrder(wanted, false); }
+
   fetch('/api/orders', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
     .then(function (orders) {
@@ -345,6 +676,12 @@
       renderSummary();
       renderOlderButton();
       render('bottom');
+      if (openId !== null) {
+        // Drawn underneath an order that is already open. Its height means nothing while it is
+        // hidden, so it is left wanting its resting place rather than a measurement.
+        listAtRest = true;
+        window.scrollTo(0, 0);
+      }
     })
     .catch(function () {
       var host = document.getElementById('timeline');
