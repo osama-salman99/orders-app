@@ -5,12 +5,24 @@ spring:
     # TRACE_LEVEL_FILE=0: H2 otherwise writes unbounded stack traces to <db>.trace.db. Relative to
     # the systemd WorkingDirectory (/opt/orders-app), so the history survives a redeploy — the
     # deployer only swaps the jar.
-    url: jdbc:h2:file:./data/orders-db;TRACE_LEVEL_FILE=0;DB_CLOSE_ON_EXIT=FALSE
+    # retry: is H2's own file access mode that reopens the file instead of giving up when a thread
+    # writing to it is interrupted. Java closes a file channel outright when the thread using it is
+    # interrupted, which during a write leaves the store half-finished; this makes that survivable.
+    url: jdbc:h2:retry:./data/orders-db;TRACE_LEVEL_FILE=0;DB_CLOSE_ON_EXIT=FALSE
     driver-class-name: org.h2.Driver
   jpa:
     hibernate:
       ddl-auto: update
     open-in-view: false
+  task:
+    scheduling:
+      shutdown:
+        # Never cut the archive re-reader off mid-write. Without this Spring interrupts the thread
+        # that reads the mail, and an interrupt while it is writing closes the database's file
+        # underneath it. The reader is asked to stop earlier in the shutdown and finishes the email
+        # in hand in milliseconds, so in practice there is nothing left to wait for by this point.
+        await-termination: true
+        await-termination-period: 45s
   h2:
     console:
       enabled: false
@@ -60,6 +72,9 @@ orders:
   # Verbatim copies of every message, relative to the working directory. This is the durable record
   # the extraction rules are replayed against, so it outlives any jar.
   archive-dir: ${ORDERS_ARCHIVE_DIR:./data/archive}
+  # Where a copy of the database is put before the rules are replayed over the whole archive, which
+  # is the one routine operation that rewrites nearly every row. The three most recent are kept.
+  backup-dir: ${ORDERS_BACKUP_DIR:./data/backups}
   # Where the parcels go. PostNL's tracking page refuses a barcode on its own and asks for the
   # delivery postcode, so it has to be part of the link; every other carrier ignores it. Left blank
   # the links still work for the others and PostNL simply asks for the postcode as it does today.
