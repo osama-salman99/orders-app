@@ -513,78 +513,49 @@ footer.foot {
 }
 
 /*
- * The answer strip.
- *
- * Six years of orders sit below this, and almost none of them are a question anyone still has. What
- * a person opens the page for is the next few days: how much is coming, when the first of it lands,
- * and whether anything has slipped past the day it was promised. That belongs above the fold and
- * above the timeline, said in as few words as it takes.
- */
-/*
- * The bar holding all of that stays with the reader, and it has to.
+ * The bar of controls, which stays with the reader because it has to.
  *
  * The timeline's resting position is the bottom, so anything left at the top of the document is
- * somewhere nobody ever looks — including the one control that reveals six years of history. An
- * opaque background rather than a blurred one: a translucent sticky layer over a long scrolling
- * list is the classic way to make a page stutter on a phone.
+ * somewhere nobody ever looks — including the one control that brings back everything already
+ * finished with. Nothing lives here but the three things that change what the list shows: figures
+ * about the collection were tried here and were in the way on every screen, so they moved to a page
+ * of their own. An opaque background rather than a blurred one: a translucent sticky layer over a
+ * long scrolling list is the classic way to make a page stutter on a phone.
  */
 .bar {
     position: sticky;
     top: 0;
     z-index: 5;
     margin: 4px 0 22px;
-    padding: 14px 0 12px;
+    padding: 12px 0;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
-}
-
-.summary {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px 26px;
-    padding: 14px 18px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
 }
 
 .controls {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-top: 10px;
 }
 
-.summary .nothing {
-    margin: 0;
-    color: var(--text-dim);
-}
-
-.stat {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.statvalue {
-    font-size: 1.5rem;
-    font-weight: 700;
-    line-height: 1.1;
-    color: var(--accent);
-    font-variant-numeric: tabular-nums;
-}
-
-.statlabel {
-    font-size: 0.82rem;
+/* Quiet navigation that is not part of the list: away to the numbers, and back again. */
+.sidelink {
     color: var(--text-faint);
+    font-size: 0.85rem;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
 }
 
-.stat.is-late .statvalue {
-    color: var(--bad);
+header.top .sidelink {
+    margin-left: auto;
 }
 
-/* The quiet controls: reveal the history, and jump back to the part of the list still to come. */
+.sidelink:focus-visible {
+    color: var(--accent);
+    border-bottom-color: var(--accent-soft);
+}
+
+/* The quiet controls: bring back what is finished with, and jump to the part still to come. */
 .ghost {
     font: inherit;
     font-size: 0.85rem;
@@ -710,7 +681,6 @@ footer.foot {
 
     .controls {
         flex-wrap: wrap;
-        margin-top: 8px;
     }
 
     .controls input {
@@ -719,31 +689,25 @@ footer.foot {
     }
 
     /*
-     * The answer strip is stuck to the top of a phone screen for as long as the reader is on the
-     * page, so what it costs in height it takes from the list itself. Stacked big-number-over-label
-     * it ran to a third of the screen; each figure set beside its own words instead says exactly the
-     * same three things in three short lines, and gives most of that height back to the orders.
+     * The bar is stuck to the top of a phone screen for as long as the reader is on the page, so
+     * every pixel of it is a pixel the list does not get. Two short rows is all it needs now: the
+     * search box, then the two buttons under it.
      */
     .bar {
         padding: 10px 0;
         margin-bottom: 16px;
     }
 
-    .summary {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 4px;
-        padding: 10px 14px;
+    .figures {
+        gap: 14px 20px;
     }
 
-    .stat {
-        flex-direction: row;
-        align-items: baseline;
-        gap: 7px;
+    .figvalue {
+        font-size: 1.3rem;
     }
 
-    .statvalue {
-        font-size: 1.05rem;
+    .barname {
+        flex-basis: 96px;
     }
 }
 
@@ -825,5 +789,164 @@ footer.foot {
         color: var(--text-dim);
         border-color: var(--text-faint);
         background: transparent;
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * The numbers.
+ *
+ * A page rather than a strip. The figures are worth reading once in a while and worth carrying
+ * around never, so they sit behind a link instead of on top of the list. Same cards, same warm
+ * kraft as everything else here: a page of counts about things that mostly went fine should not
+ * look like a fault report, so red is kept for the one figure that genuinely means something is
+ * wrong, and everything else is simply written down.
+ * ------------------------------------------------------------------------- */
+
+.figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px 34px;
+}
+
+.figure {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.figvalue {
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+}
+
+.figlabel {
+    font-size: 0.82rem;
+    color: var(--text-faint);
+}
+
+.figure.is-good .figvalue {
+    color: var(--ok);
+}
+
+/* The one figure on the page that means something needs doing. */
+.figure.is-late .figvalue {
+    color: var(--bad);
+}
+
+/* A remark under the figures, saying what they do and do not cover. */
+.stats .aside {
+    margin: 14px 0 0;
+    font-size: 0.85rem;
+    color: var(--text-faint);
+}
+
+.stats .card .figures + .aside {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+}
+
+/*
+ * A count as a bar. No axis and no gridlines: the only question these answer is which is bigger and
+ * roughly by how much, and a bar answers that on its own.
+ */
+.barrow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 0;
+}
+
+.barname {
+    flex: 0 0 auto;
+    flex-basis: 132px;
+    font-size: 0.9rem;
+    color: var(--text-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bartrack {
+    flex: 1;
+    min-width: 0;
+    height: 9px;
+    border-radius: 999px;
+    background: var(--bg-soft);
+    overflow: hidden;
+}
+
+.barfill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent-soft), var(--accent));
+}
+
+.barcount {
+    flex: 0 0 auto;
+    min-width: 2.2em;
+    text-align: right;
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Reaching the end of the outstanding orders is the good outcome, so it is written as one. The
+ * first line carries the accent; nothing here is grey-on-grey, which is what "no results" pages
+ * usually look like and what makes them read as a failure rather than as an answer.
+ */
+.allclear {
+    text-align: left;
+}
+
+.allclear p {
+    margin: 0 0 8px;
+}
+
+.allclear p:last-child {
+    margin-bottom: 0;
+}
+
+.allclear-line {
+    color: var(--accent);
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+/*
+ * The completed orders arriving and leaving.
+ *
+ * Forty rows appearing in one frame reads as the page having jumped rather than as an answer to
+ * what was just pressed, so they rise into place a beat apart. Short, small, and only on the rows
+ * that actually changed — the rest of the list must not move at all, or the reveal turns into a
+ * relayout the reader has to re-find their place in.
+ */
+@keyframes settled-in {
+    from { opacity: 0; transform: translateY(7px); }
+    to   { opacity: 1; transform: none; }
+}
+
+.entry.arriving {
+    animation: settled-in 0.26s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.entry.leaving {
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .entry.arriving,
+    .entry.leaving {
+        animation: none;
+        transition: none;
+        opacity: 1;
+        transform: none;
     }
 }

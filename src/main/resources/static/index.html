@@ -17,14 +17,16 @@
     <header class="top">
       <h1>Orders<span class="dot">.</span></h1>
       <span class="tagline">everything on its way here</span>
+      <a class="sidelink" href="/stats" data-stats>the numbers</a>
     </header>
 
-    <!-- Sticky, and that is the whole point of it. The timeline rests at the bottom, so anything
-         parked at the top of the document is somewhere the reader never is. -->
+    <!-- Sticky, and that is the whole point of it: the timeline rests at the bottom, so anything
+         parked at the top of the document is somewhere the reader never is. Only the three controls
+         that change what the list shows live here. Figures about the collection are interesting
+         once and in the way every time after that, so they have a page of their own. -->
     <div id="bar" class="bar" hidden>
-      <div id="summary" class="summary"></div>
       <div class="controls">
-        <button id="olderbtn" class="ghost" type="button" hidden></button>
+        <button id="donebtn" class="ghost" type="button" hidden></button>
         <input id="filter" type="search" placeholder="Find a shop, an item or a number" autocomplete="off"
                spellcheck="false" aria-label="Filter the orders">
         <span id="filtercount" class="filtercount"></span>
@@ -35,7 +37,7 @@
     <div id="timeline" class="empty">Reading the post…</div>
 
     <footer class="foot">
-      <span id="counts"></span>
+      <a class="sidelink" href="/stats" data-stats>the numbers →</a>
     </footer>
 
   </div>
@@ -47,6 +49,15 @@
       <span class="tagline" id="stage"></span>
     </header>
     <div id="detailbody"></div>
+  </div>
+
+  <div id="statsview" hidden>
+    <a class="back" id="statsback" href="/">← all orders</a>
+    <header class="top">
+      <h1>The numbers<span class="dot">.</span></h1>
+      <span class="tagline">what the post adds up to</span>
+    </header>
+    <div id="statsbody" class="empty">Adding it up…</div>
   </div>
 
 </div>
@@ -69,7 +80,8 @@
   var LATE_WINDOW_DAYS = 30;
 
   var all = [];
-  var showOlder = false;
+  var showDone = false;
+  var mailStats = null;
   var todayIso = isoOf(new Date());
 
   function isoOf(d) {
@@ -116,13 +128,13 @@
   }
 
   /**
-   * Whether an order has been folded away into the history.
+   * Whether an order is finished with — arrived, sent back, or called off.
    *
-   * <p>Only ever true because it arrived — a shop said so, or the reader ticked it off. Age alone
-   * never hides anything: an order from 2021 that was never confirmed is still an open question,
-   * and answering it is the reader's to do, not the page's to assume.
+   * <p>The list only ever shows what is still outstanding, and this is what decides that. It is
+   * never true just because an order is old: one from 2021 that nobody ever confirmed is still an
+   * open question, and answering it is the reader's to do rather than the page's to assume.
    */
-  function isOver(order) {
+  function isDone(order) {
     return order.finished;
   }
 
@@ -159,7 +171,9 @@
     var late = isLate(order);
     // A row is a link with a button beside it, not a link containing one: a button inside an anchor
     // is neither valid nor operable by keyboard.
-    var row = text('div', 'entry ' + mood + (late ? ' is-late' : ''));
+    // is-settled is not decoration: it is the handle the reveal animation reaches for, so that
+    // pressing "Completed" brings its rows in rather than making them appear all at once.
+    var row = text('div', 'entry ' + mood + (late ? ' is-late' : '') + (isDone(order) ? ' is-settled' : ''));
 
     var a = document.createElement('a');
     a.className = 'entrylink';
@@ -202,48 +216,11 @@
       button.type = 'button';
       button.title = order.markedDelivered
           ? 'Put this back among the outstanding orders'
-          : 'Say this one arrived, and fold it away with the older orders';
+          : 'Say this one arrived, and file it away with the completed ones';
       button.addEventListener('click', function () { setDelivered(order, !order.markedDelivered, button); });
       row.appendChild(button);
     }
     return row;
-  }
-
-  /**
-   * The one line the page exists to answer: is anything outstanding, when is the next one due, and
-   * has anything slipped.
-   */
-  function renderSummary() {
-    var host = document.getElementById('summary');
-    var open = all.filter(function (o) { return !isOver(o); });
-    var late = all.filter(isLate);
-    var next = open
-      .filter(function (o) { return !o.dateAssumed && dueDay(o) && dueDay(o) >= todayIso; })
-      .sort(function (a, b) { return dueDay(a) < dueDay(b) ? -1 : 1; })[0];
-
-    host.textContent = '';
-
-    if (!open.length) {
-      host.appendChild(text('p', 'nothing', 'Everything has arrived. ' + all.length + ' orders on record.'));
-      return;
-    }
-
-    host.appendChild(stat(String(open.length), 'not yet delivered'));
-    if (next) {
-      host.appendChild(stat(dayLabel(dueDay(next)), 'next, from ' + (next.shop || 'an unknown shop')));
-    }
-    if (late.length) {
-      var overdue = stat(String(late.length), late.length === 1 ? 'past its date' : 'past their date');
-      overdue.className = 'stat is-late';
-      host.appendChild(overdue);
-    }
-  }
-
-  function stat(value, label) {
-    var box = text('div', 'stat');
-    box.appendChild(text('span', 'statvalue', value));
-    box.appendChild(text('span', 'statlabel', label));
-    return box;
   }
 
   function scrollToNow() {
@@ -267,22 +244,29 @@
     window.scrollTo(0, Math.max(0, document.body.scrollHeight - fromBottom));
   }
 
-  function renderOlderButton() {
-    var button = document.getElementById('olderbtn');
-    var hidden = all.filter(isOver).length;
-    button.hidden = hidden === 0;
-    button.textContent = showOlder
-      ? 'Hide older orders'
-      : 'Older orders (' + hidden + ')';
-    button.setAttribute('aria-expanded', showOlder ? 'true' : 'false');
-    button.className = 'ghost' + (showOlder ? ' is-on' : '');
+  /**
+   * The one control that changes what the list is: outstanding orders only, or everything.
+   *
+   * <p>It says how many are being kept back rather than making the reader guess, and it holds itself
+   * lit while they are showing, so the state of the list is readable without counting rows.
+   */
+  function renderDoneButton() {
+    var button = document.getElementById('donebtn');
+    var done = all.filter(isDone).length;
+    button.hidden = done === 0;
+    button.textContent = showDone ? 'Hide completed' : 'Completed (' + done + ')';
+    button.title = showDone
+      ? 'Show only what is still on its way'
+      : 'Also show the ' + done + ' that arrived, went back, or were called off';
+    button.setAttribute('aria-expanded', showDone ? 'true' : 'false');
+    button.className = 'ghost' + (showDone ? ' is-on' : '');
   }
 
   function render(anchor) {
     var host = document.getElementById('timeline');
     var needle = document.getElementById('filter').value.trim().toLowerCase();
     var orders = all.filter(function (o) {
-      return (showOlder || !isOver(o)) && matches(o, needle);
+      return (showDone || !isDone(o)) && matches(o, needle);
     });
 
     document.getElementById('filtercount').textContent =
@@ -295,10 +279,19 @@
       return;
     }
     if (!orders.length) {
-      host.className = 'empty';
-      host.textContent = needle
-        ? 'No order matches that.'
-        : 'Nothing is outstanding. Everything on record has arrived.';
+      host.className = 'empty allclear';
+      host.textContent = '';
+      if (needle) {
+        host.appendChild(text('p', null, 'Nothing here matches that.'));
+      } else {
+        // Reaching the end of the list is the good outcome, and it should read like one. The button
+        // that brings the rest back is named rather than pointed at, because it is a few
+        // centimetres above this line and hunting for it is the only thing left to get wrong.
+        host.appendChild(text('p', 'allclear-line', 'Nothing is on its way.'));
+        host.appendChild(text('p', null, all.length
+            ? 'All ' + all.length + ' orders on record are done with. "Completed" up there brings them back.'
+            : 'Orders will appear here as their emails come in.'));
+      }
       return;
     }
     host.className = 'timeline';
@@ -349,6 +342,34 @@
       }
       window.scrollTo(0, Math.max(0, restAt));
     }
+  }
+
+  /**
+   * The completed orders arriving, one just after another.
+   *
+   * <p>Forty rows appearing in the same instant reads as the page having jumped rather than as an
+   * answer to what was just pressed. A short rise, staggered a little and capped so the last row
+   * never waits, and the eye follows the change instead of hunting for it. The stagger is capped at
+   * ten steps because beyond that it stops being a flourish and starts being a wait.
+   */
+  function revealSettled() {
+    if (!MOTION) { return; }
+    var rows = document.querySelectorAll('#timeline .entry.is-settled');
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].style.animationDelay = Math.min(i, 10) * 22 + 'ms';
+      rows[i].classList.add('arriving');
+    }
+  }
+
+  /** The same in reverse: they fade before they go, so the list does not simply lurch shorter. */
+  function hideSettled(andThen) {
+    var rows = document.querySelectorAll('#timeline .entry.is-settled');
+    if (!MOTION || !rows.length) {
+      andThen();
+      return;
+    }
+    for (var i = 0; i < rows.length; i++) { rows[i].classList.add('leaving'); }
+    window.setTimeout(andThen, 140);
   }
 
   // ---- one order in full ----------------------------------------------------------------------
@@ -487,13 +508,201 @@
     host.appendChild(story);
   }
 
-  // ---- moving between the two -----------------------------------------------------------------
+  // ---- the numbers ----------------------------------------------------------------------------
+
+  /**
+   * Everything countable about the collection, on a page of its own.
+   *
+   * <p>It used to live in a strip above the timeline, which meant carrying six years of arithmetic
+   * around at the top of every screen in order to answer a question asked roughly once. The list is
+   * for what is coming; this is for what it all adds up to.
+   */
+
+  /**
+   * A price as a number, when the price was written in euros and can be read without guessing.
+   *
+   * <p>Amounts come out of the mail as whatever the shop printed, so this is deliberately timid: no
+   * currency symbol it recognises means no number, and a total nobody can be sure of is left out of
+   * the sum rather than folded into it. The page says how many orders the figure covers for exactly
+   * that reason.
+   */
+  function euros(value) {
+    if (!value || (value.indexOf('€') < 0 && !/eur/i.test(value))) { return null; }
+    var digits = value.replace(/\s/g, '').match(/\d[\d.,]*/);
+    if (!digits) { return null; }
+    var n = digits[0];
+    // 1.234,56 and 1,234.56 are the same amount written two ways; whichever separator has exactly
+    // two digits after it is the decimal point, and every other one is grouping.
+    if (/[.,]\d{2}$/.test(n)) {
+      n = n.slice(0, n.length - 3).replace(/[.,]/g, '') + '.' + n.slice(n.length - 2);
+    } else {
+      n = n.replace(/[.,]/g, '');
+    }
+    var amount = parseFloat(n);
+    return isFinite(amount) ? amount : null;
+  }
+
+  /** Written the Dutch way, which is how every one of these amounts arrived. */
+  function money(amount) {
+    var whole = Math.floor(amount);
+    var cents = Math.round((amount - whole) * 100);
+    if (cents === 100) { whole += 1; cents = 0; }
+    return '€' + String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+        + ',' + String(cents).padStart(2, '0');
+  }
+
+  function figure(value, label, mood) {
+    var box = text('div', 'figure' + (mood ? ' ' + mood : ''));
+    box.appendChild(text('span', 'figvalue', value));
+    box.appendChild(text('span', 'figlabel', label));
+    return box;
+  }
+
+  /** One row of a small chart: a name, a bar as long as its share, and the count itself. */
+  function barRow(name, count, most) {
+    var row = text('div', 'barrow');
+    row.appendChild(text('span', 'barname', name));
+    var track = text('span', 'bartrack');
+    var fill = text('span', 'barfill');
+    fill.style.width = Math.max(2, Math.round((count / most) * 100)) + '%';
+    track.appendChild(fill);
+    row.appendChild(track);
+    row.appendChild(text('span', 'barcount', String(count)));
+    return row;
+  }
+
+  function tally(orders, keyOf) {
+    var counts = {};
+    orders.forEach(function (o) {
+      var key = keyOf(o);
+      if (key) { counts[key] = (counts[key] || 0) + 1; }
+    });
+    return Object.keys(counts)
+      .map(function (k) { return { name: k, count: counts[k] }; })
+      .sort(function (a, b) { return b.count - a.count; });
+  }
+
+  function renderStats() {
+    var host = document.getElementById('statsbody');
+    host.className = 'stats';
+    host.textContent = '';
+
+    if (!all.length) {
+      host.className = 'empty';
+      host.textContent = 'Nothing to count yet.';
+      return;
+    }
+
+    var open = all.filter(function (o) { return !isDone(o); });
+    var late = all.filter(isLate);
+    // A week out from today, as a plain yyyy-mm-dd string, so the comparison stays a string one.
+    var weekEnd = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+    var soon = open.filter(function (o) {
+      var d = o.dateAssumed ? null : dueDay(o);
+      return d && d >= todayIso && d <= weekEnd;
+    }).length;
+
+    // Still open --------------------------------------------------------------------------------
+    var now = card('right now', null);
+    var nowRow = text('div', 'figures');
+    nowRow.appendChild(figure(String(open.length), open.length === 1 ? 'still on its way' : 'still on their way'));
+    if (soon) {
+      nowRow.appendChild(figure(String(soon), 'due within the week'));
+    }
+    if (late.length) {
+      nowRow.appendChild(figure(String(late.length),
+          late.length === 1 ? 'past the day it was promised' : 'past the day they were promised', 'is-late'));
+    }
+    now.appendChild(nowRow);
+    if (!open.length) {
+      now.appendChild(text('p', null, 'Nothing outstanding — every order on record is finished with.'));
+    }
+    host.appendChild(now);
+
+    // How they ended ----------------------------------------------------------------------------
+    var confirmed = all.filter(function (o) { return o.stage === 'DELIVERED'; }).length;
+    var byHand = all.filter(function (o) { return o.markedDelivered && o.stage !== 'DELIVERED'; }).length;
+    var returned = all.filter(function (o) { return o.stage === 'RETURNED'; }).length;
+    var cancelled = all.filter(function (o) { return o.stage === 'CANCELLED'; }).length;
+
+    var ended = card('how they ended', null);
+    var endedRow = text('div', 'figures');
+    endedRow.appendChild(figure(String(all.length), all.length === 1 ? 'order on record' : 'orders on record'));
+    endedRow.appendChild(figure(String(confirmed), 'a shop confirmed arrived', 'is-good'));
+    if (byHand) { endedRow.appendChild(figure(String(byHand), 'you ticked off yourself')); }
+    if (returned) { endedRow.appendChild(figure(String(returned), 'went back')); }
+    if (cancelled) { endedRow.appendChild(figure(String(cancelled), 'never happened')); }
+    ended.appendChild(endedRow);
+    ended.appendChild(text('p', 'aside', 'Most shops stop writing once a parcel lands and never send a '
+        + 'delivery email at all, so "confirmed" is a floor, not a count of what arrived.'));
+    host.appendChild(ended);
+
+    // What it came to ---------------------------------------------------------------------------
+    var priced = 0;
+    var spent = 0;
+    all.forEach(function (o) {
+      var amount = euros(o.total);
+      if (amount !== null) { priced++; spent += amount; }
+    });
+    if (priced) {
+      var cost = card('what it came to', null);
+      var costRow = text('div', 'figures');
+      costRow.appendChild(figure(money(spent), 'across ' + priced + ' orders that named a price'));
+      costRow.appendChild(figure(money(spent / priced), 'the average of those'));
+      cost.appendChild(costRow);
+      if (priced < all.length) {
+        cost.appendChild(text('p', 'aside', (all.length - priced) + ' orders never stated a total in a '
+            + 'form worth trusting, so they are left out rather than guessed at.'));
+      }
+      host.appendChild(cost);
+    }
+
+    // Where from --------------------------------------------------------------------------------
+    var shops = tally(all, function (o) { return o.shop; });
+    if (shops.length) {
+      var from = card('where they came from', null);
+      var top = shops.slice(0, 10);
+      top.forEach(function (s) { from.appendChild(barRow(s.name, s.count, top[0].count)); });
+      if (shops.length > top.length) {
+        from.appendChild(text('p', 'aside', 'and ' + (shops.length - top.length) + ' more shops with fewer.'));
+      }
+      host.appendChild(from);
+    }
+
+    // Over the years ----------------------------------------------------------------------------
+    var years = tally(all, function (o) { return o.sortDate ? o.sortDate.slice(0, 4) : null; })
+      .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+    if (years.length > 1) {
+      var busiest = years.reduce(function (a, b) { return a.count > b.count ? a : b; }).count;
+      var overTime = card('year by year', null);
+      years.forEach(function (y) { overTime.appendChild(barRow(y.name, y.count, busiest)); });
+      overTime.appendChild(text('p', 'aside', 'By expected delivery, or by the last email about the '
+          + 'order where nobody ever named a day.'));
+      host.appendChild(overTime);
+    }
+
+    // The mail ----------------------------------------------------------------------------------
+    if (mailStats) {
+      var mail = card('the mail behind it', null);
+      var mailRow = text('div', 'figures');
+      mailRow.appendChild(figure(String(mailStats.total), 'emails read'));
+      mailRow.appendChild(figure(String(mailStats.ignored), 'set aside as not an order'));
+      mail.appendChild(mailRow);
+      mail.appendChild(text('p', 'aside', 'Every message is kept exactly as it arrived, so improving '
+          + 'the reading rules re-reads the whole history rather than only tomorrow’s post.'));
+      host.appendChild(mail);
+    }
+  }
+
+  // ---- moving between the three ---------------------------------------------------------------
 
   var MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
       ? null : true;
   var listView = document.getElementById('listview');
   var detailView = document.getElementById('detailview');
+  var statsView = document.getElementById('statsview');
   var openId = null;          // the order being shown, or null on the timeline
+  var onStats = false;        // the numbers are showing instead of either of the other two
   var listY = 0;              // where the timeline was left
   var listFromBottom = 0;     // ...and how far that was from its end, which survives rows folding away
   var listDirty = false;      // something changed underneath while an order was open
@@ -554,6 +763,7 @@
     }
 
     listView.hidden = true;
+    statsView.hidden = true;
     detailView.hidden = false;
     window.scrollTo(0, 0);
     slide([detailView], 'forward');
@@ -580,18 +790,44 @@
       });
   }
 
+  /**
+   * The numbers, as a third view of the same page rather than a page of its own.
+   *
+   * <p>Nothing is fetched to get here — every figure comes from the list already in hand — so it
+   * opens the instant it is asked for, in the same way an order does.
+   */
+  function showStats(push) {
+    if (openId === null && !listView.hidden) {
+      listY = window.scrollY;
+      listFromBottom = document.body.scrollHeight - window.scrollY;
+      listAtRest = false;
+    }
+    openId = null;
+    onStats = true;
+    cameFromList = !listView.hidden || cameFromList;
+    listView.hidden = true;
+    detailView.hidden = true;
+    statsView.hidden = false;
+    document.title = 'Orders · the numbers';
+    renderStats();
+    window.scrollTo(0, 0);
+    slide([statsView], 'forward');
+    if (push) { history.pushState({ stats: true }, '', '/stats'); }
+  }
+
   function showList(push) {
     openId = null;
+    onStats = false;
     cameFromList = false;
     detailView.hidden = true;
+    statsView.hidden = true;
     listView.hidden = false;
     document.title = 'Orders';
 
     var changed = listDirty;
     if (changed) {
       listDirty = false;
-      renderSummary();
-      renderOlderButton();
+      renderDoneButton();
       render('keep');
     }
 
@@ -611,21 +847,38 @@
     if (push) { history.pushState({ order: null }, '', '/'); }
   }
 
-  document.getElementById('backlink').addEventListener('click', function (event) {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
-      return;
-    }
+  /** A plain left-click on an in-page link; anything else is the browser's to handle as usual. */
+  function ownClick(event) {
+    return !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0;
+  }
+
+  function goBackToList(event) {
+    if (!ownClick(event)) { return; }
     event.preventDefault();
     // Stepping back rather than adding to the history, so that leaving an order does not then take
     // two presses of the browser's own back button. Only when the timeline is genuinely behind this
     // one, though: a reader who arrived straight at an order's address would otherwise be sent off
     // the site altogether.
     if (cameFromList) { history.back(); } else { showList(true); }
-  });
+  }
+
+  document.getElementById('backlink').addEventListener('click', goBackToList);
+  document.getElementById('statsback').addEventListener('click', goBackToList);
+
+  var statsLinks = document.querySelectorAll('a[data-stats]');
+  for (var i = 0; i < statsLinks.length; i++) {
+    statsLinks[i].addEventListener('click', function (event) {
+      if (!ownClick(event)) { return; }
+      event.preventDefault();
+      showStats(true);
+    });
+  }
 
   window.addEventListener('popstate', function (event) {
-    var wanted = event.state && event.state.order ? event.state.order : null;
-    if (wanted) { openOrder(wanted, false); } else { showList(false); }
+    var state = event.state || {};
+    if (state.order) { openOrder(state.order, false); }
+    else if (state.stats) { showStats(false); }
+    else { showList(false); }
   });
 
   // ---- saying an order arrived -------------------------------------------------------------
@@ -662,8 +915,7 @@
       .then(function (updated) {
         remember(updated);
         listDirty = false;
-        renderSummary();
-        renderOlderButton();
+        renderDoneButton();
         keepingPlace(function () { render('keep'); });
       })
       .catch(function () {
@@ -689,20 +941,33 @@
   }
 
   var wanted = idInAddress();
-  history.replaceState({ order: wanted }, '', wanted ? '/orders/' + wanted : window.location.pathname);
-  if (wanted) { openOrder(wanted, false); }
+  var wantsStats = window.location.pathname === '/stats';
+  history.replaceState(
+      { order: wanted, stats: wantsStats && !wanted },
+      '',
+      wanted ? '/orders/' + wanted : window.location.pathname);
+  if (wanted) {
+    openOrder(wanted, false);
+  } else if (wantsStats) {
+    // Drawn before the orders have arrived, so that the page is not blank while they do; it is
+    // filled in again the moment they land.
+    onStats = true;
+    listView.hidden = true;
+    statsView.hidden = false;
+    document.title = 'Orders · the numbers';
+  }
 
   fetch('/api/orders', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
     .then(function (orders) {
       all = orders;
       document.getElementById('bar').hidden = false;
-      renderSummary();
-      renderOlderButton();
+      renderDoneButton();
       render('bottom');
-      if (openId !== null) {
-        // Drawn underneath an order that is already open. Its height means nothing while it is
-        // hidden, so it is left wanting its resting place rather than a measurement.
+      if (onStats) { renderStats(); }
+      if (openId !== null || onStats) {
+        // Drawn underneath something that is already open. The timeline's height means nothing
+        // while it sits hidden, so it is left wanting its resting place rather than a measurement.
         listAtRest = true;
         window.scrollTo(0, 0);
       }
@@ -711,26 +976,35 @@
       var host = document.getElementById('timeline');
       host.className = 'empty';
       host.textContent = 'The list of orders could not be loaded.';
+      document.getElementById('statsbody').className = 'empty';
+      document.getElementById('statsbody').textContent = 'The orders could not be loaded, so there '
+          + 'is nothing to count.';
     });
 
   document.getElementById('filter').addEventListener('input', function () { render('bottom'); });
   document.getElementById('todaybtn').addEventListener('click', scrollToNow);
-  document.getElementById('olderbtn').addEventListener('click', function () {
-    showOlder = !showOlder;
-    renderOlderButton();
-    // Older orders slot into their own place in the timeline, which is above: keeping the distance
-    // to the bottom leaves whatever was being read exactly where it was.
-    keepingPlace(function () { render('keep'); });
+  document.getElementById('donebtn').addEventListener('click', function () {
+    var revealing = !showDone;
+    // Completed orders belong at their own date, which is above: holding the distance to the end of
+    // the list steady leaves whatever was being read exactly where it was, however many rows appear
+    // or disappear over it.
+    var redraw = function () {
+      showDone = revealing;
+      renderDoneButton();
+      keepingPlace(function () { render('keep'); });
+      if (revealing) { revealSettled(); }
+    };
+    if (revealing) { redraw(); } else { hideSettled(redraw); }
   });
 
   fetch('/api/stats', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (s) {
       if (!s) { return; }
-      document.getElementById('counts').textContent =
-        s.total + ' emails read, ' + s.ignored + ' set aside';
+      mailStats = s;
+      if (onStats) { renderStats(); }
     })
-    .catch(function () { /* an empty footer is better than an apology in it */ });
+    .catch(function () { /* the rest of the numbers stand on their own without these two */ });
 })();
 </script>
 </body>

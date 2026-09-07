@@ -24,6 +24,15 @@ public class PageController {
     }
 
     /**
+     * The figures about the whole collection, which are worth an address of their own for the same
+     * reasons an order is: they can be bookmarked, and the back button leaves them again.
+     */
+    @GetMapping("/stats")
+    public String stats() {
+        return "forward:/index.html";
+    }
+
+    /**
      * Where order details used to live, before the two pages became one. Kept so a link someone
      * saved still lands on the order it named rather than on a missing page.
      */
