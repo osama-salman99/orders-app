@@ -87,7 +87,7 @@ public class OrdersController {
     @GetMapping("/api/orders")
     public List<OrderRow> list() {
         List<OrderRow> rows = new ArrayList<>();
-        for (Order order : orders.findAllByOrderBySortDateAscIdAsc()) {
+        for (Order order : orders.timeline()) {
             rows.add(rowOf(order));
         }
         return rows;

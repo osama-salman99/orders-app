@@ -13,6 +13,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import work.osmosis.ordersapp.domain.EmailCode;
+import work.osmosis.ordersapp.domain.EmailCodeRepository;
 import work.osmosis.ordersapp.domain.Order;
 import work.osmosis.ordersapp.domain.OrderClaim;
 import work.osmosis.ordersapp.domain.OrderClaimRepository;
@@ -52,16 +54,19 @@ public class OrderAssembler {
     private final ReceivedEmailRepository emails;
     private final OrderRepository orders;
     private final OrderClaimRepository claims;
+    private final EmailCodeRepository codes;
     private final EmailExtractor extractor;
 
     public OrderAssembler(
             ReceivedEmailRepository emails,
             OrderRepository orders,
             OrderClaimRepository claims,
+            EmailCodeRepository codes,
             EmailExtractor extractor) {
         this.emails = emails;
         this.orders = orders;
         this.claims = claims;
+        this.codes = codes;
         this.extractor = extractor;
     }
 
@@ -89,6 +94,8 @@ public class OrderAssembler {
                 facts.stage());
         email.setExtractorVersion(EmailExtractor.VERSION);
 
+        recordCodes(email, facts);
+
         if (!facts.order()) {
             email.setStatus(ReceivedEmail.Status.IGNORED, facts.ignoredBecause());
             email.setOrderId(null);
@@ -114,8 +121,11 @@ public class OrderAssembler {
      */
     private Long attach(ReceivedEmail email, EmailFacts facts) {
         Set<String> wanted = claimsOf(email, facts);
-        List<OrderClaim> existing = claims.findByClaimIn(wanted);
+        Set<String> lookFor = new LinkedHashSet<>(wanted);
+        lookFor.addAll(alsoAnswersTo(facts));
+        List<OrderClaim> existing = claims.findByClaimIn(lookFor);
         Set<Long> matched = existing.stream().map(OrderClaim::getOrderId).collect(Collectors.toCollection(LinkedHashSet::new));
+        matched.addAll(ordersThatMentioned(email, facts));
 
         Long target;
         if (matched.isEmpty()) {
@@ -163,6 +173,62 @@ public class OrderAssembler {
             result.add("solo:" + email.getId());
         }
         return result;
+    }
+
+    /**
+     * The claims this email should <em>find</em> without holding them itself.
+     *
+     * <p>An email that merely mentions a code looks for an order that states the same number
+     * plainly. It does not claim the code itself, because a code it never labelled is not something
+     * it is entitled to speak for.
+     *
+     * <p>bol is the case in hand: its confirmation says "Bestelnummer: X123Y45Z67" and its shipping
+     * notice ends with the same string alone under a satisfaction survey. Before this they were two
+     * orders sitting next to each other.
+     */
+    private static Set<String> alsoAnswersTo(EmailFacts facts) {
+        Set<String> result = new LinkedHashSet<>();
+        if (facts.fromCarrier()) {
+            return result;
+        }
+        for (String code : facts.unlabelledCodes()) {
+            result.add("order:" + facts.shopKey() + ":" + code);
+        }
+        return result;
+    }
+
+    /**
+     * The other half of the same question, for when the messages arrive the other way round.
+     *
+     * <p>{@link #alsoAnswersTo} only works if the email stating the number plainly was filed first.
+     * When the shipping notice comes first it is filed knowing nothing, so the confirmation that
+     * follows has to go looking: it asks whether any earlier email of this shop quietly mentioned
+     * the number it states, and adopts that email's order if one did.
+     *
+     * <p>Only labelled numbers are ever used to search. A code is never matched against another
+     * code, which is what keeps a constant printed in every one of a shop's emails from joining
+     * them all together — that mistake welded 38 separate takeaway orders into one.
+     */
+    private Set<Long> ordersThatMentioned(ReceivedEmail email, EmailFacts facts) {
+        if (facts.fromCarrier() || facts.orderNumbers().isEmpty() || facts.shopKey() == null) {
+            return Set.of();
+        }
+        return codes.findByShopKeyAndCodeIn(facts.shopKey(), facts.orderNumbers()).stream()
+                .filter(code -> !code.getEmailId().equals(email.getId()))
+                .map(code -> emails.findById(code.getEmailId()).map(ReceivedEmail::getOrderId).orElse(null))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** Replaces what this email was last understood to have mentioned in passing. */
+    private void recordCodes(ReceivedEmail email, EmailFacts facts) {
+        codes.deleteByEmailId(email.getId());
+        if (!facts.order() || facts.fromCarrier() || facts.shopKey() == null) {
+            return;
+        }
+        for (String code : facts.unlabelledCodes()) {
+            codes.save(new EmailCode(facts.shopKey(), code, email.getId()));
+        }
     }
 
     private void mergeInto(Long from, Long into) {
