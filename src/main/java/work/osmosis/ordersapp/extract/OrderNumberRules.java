@@ -26,9 +26,39 @@ public final class OrderNumberRules {
     private static final Pattern ANCHORED = Pattern.compile(
             "(?:order\\s*(?:number|no\\.?|nr\\.?|id|#)|ordernummer|bestelnummer|bestelling(?:snummer)?"
                     + "|confirmation\\s*number|web\\s*order|purchase\\s*(?:number|no)|referentie"
-                    + "|reference\\s*(?:number|no)?|factuurnummer|invoice\\s*(?:number|no))"
-                    + "[^\\p{Alnum}\\n]{0,12}#?\\s*([A-Z0-9][A-Z0-9-]{3,28})",
+                    + "|reference\\s*(?:number|no)?|factuurnummer|invoice\\s*(?:number|no)"
+                    // A shop that was walked into rather than ordered from emails a till receipt,
+                    // and its ticket number is the only reference such a purchase ever has. Ten of
+                    // these sat on the page as a bare shop name.
+                    + "|kasticket\\s*(?:nr\\.?|nummer)?)"
+                    // A shop that wants the number noticed puts it on a line of its own: "Your order
+                    // number is:" and then the number underneath. The blank space between label and
+                    // value was already allowed for; the connecting word was not, and one word is
+                    // all that stood between the largest group of orders in this mailbox — the
+                    // takeaway ones — and stating no reference at all, each meal an order that
+                    // nothing could ever be joined to. The word is required to stand alone, so that
+                    // a reference beginning "IS" keeps its first two letters.
+                    + "[ \\t]*(?:\\bis\\b|\\bluidt\\b)?[^\\p{Alnum}\\n]{0,12}#?\\s*"
+                    + "([A-Z0-9][A-Z0-9-]{3,28})",
             Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The reference written straight after the word "order" in a subject line, with nothing to
+     * introduce it: "Your order  90123 is confirmed". Only ever read in a subject, where a run of
+     * digits sitting next to that word is the order and not, as it would be in a body, a price, a
+     * quantity or an article number. Two of this shop's purchases were split in half without it.
+     */
+    private static final Pattern BARE_IN_SUBJECT =
+            Pattern.compile("\\b(?:order|bestelling)\\s{1,3}#?\\s?(\\d{4,12})\\b", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The reference a subject line ends on, after a dash: "Order Confirmation - DV12345678". Three
+     * messages about one IKEA Abroad purchase — the confirmation, the invoice and the delivery
+     * notice — each sat on the page as an order of its own, all three quoting this in plain sight.
+     * A parcel number written the same way is already excluded, because tracking is read first.
+     */
+    private static final Pattern TRAILING_IN_SUBJECT =
+            Pattern.compile("[-–—]\\s*([A-Z]{1,4}\\d{5,20}|\\d{6,20})\\s*$", Pattern.CASE_INSENSITIVE);
 
     /**
      * A hash followed by digits. Shops write order numbers this way and almost nothing else — with
@@ -76,6 +106,8 @@ public final class OrderNumberRules {
         collect(ANCHORED, subject, found, parcelNumbers);
         collect(ANCHORED, prose, found, parcelNumbers);
         collect(HASHED, subject, found, parcelNumbers);
+        collect(BARE_IN_SUBJECT, subject, found, parcelNumbers);
+        collect(TRAILING_IN_SUBJECT, subject, found, parcelNumbers);
         // In a body, only look for the hash form near the top: shops repeat "#12345" in footers and
         // unrelated recommendations further down.
         collect(HASHED, head(prose), found, parcelNumbers);

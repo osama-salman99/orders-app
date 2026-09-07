@@ -25,18 +25,21 @@ public class EmailExtractor {
      * Bump this whenever any rule in this package changes. Every stored email with a lower number is
      * read again in the background, so a fix reaches the whole archive and not just new arrivals.
      */
-    public static final int VERSION = 5;
+    public static final int VERSION = 9;
 
     private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
 
     /**
      * @param subject the email's subject line
      * @param senderAddress the address it came from, after any forwarding has been unwrapped
+     * @param senderName the name beside that address, which is the only thing naming a shop that
+     *     sends through a host shared by thousands of them
      * @param text the body, already flattened out of HTML
      * @param sentAt when it was sent, which is what all relative delivery wording is measured from
      */
-    public EmailFacts read(String subject, String senderAddress, String text, java.time.Instant sentAt) {
-        Senders.Sender sender = Senders.identify(senderAddress);
+    public EmailFacts read(
+            String subject, String senderAddress, String senderName, String text, java.time.Instant sentAt) {
+        Senders.Sender sender = Senders.identify(senderAddress, senderName);
         String body = text == null ? "" : text;
         String subjectLine = subject == null ? "" : subject;
 
@@ -44,8 +47,8 @@ public class EmailExtractor {
                 subjectLine + "\n" + body, sender.carrier() ? sender.name() : null);
         Set<String> orderNumbers = OrderNumberRules.find(subjectLine, body, tracking);
 
-        OrderClassifier.Verdict verdict =
-                OrderClassifier.classify(senderAddress, subjectLine, body, orderNumbers, tracking);
+        OrderClassifier.Verdict verdict = OrderClassifier.classify(
+                senderAddress, sender.carrier(), subjectLine, body, orderNumbers, tracking);
         if (!verdict.order()) {
             return new EmailFacts(false, verdict.reason(), sender.key(), sender.name(), sender.carrier(),
                     Set.of(), Set.of(), Set.of(), null, null, null, Stage.UNKNOWN);
@@ -84,7 +87,10 @@ public class EmailExtractor {
                         ? OrderNumberRules.findUnlabelled(subjectLine, body)
                         : Set.of(),
                 tracking,
-                MoneyRules.findTotal(body),
+                // A carrier does not know what the order cost, so any sum in its mail is something
+                // else — the customs duty it is asking to be paid before it will hand the parcel
+                // over.
+                sender.carrier() ? null : MoneyRules.findTotal(body),
                 ItemRules.find(subjectLine, body),
                 delivery,
                 stage);

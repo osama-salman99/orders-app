@@ -35,7 +35,9 @@ public final class ItemRules {
                     + "|overzicht van je bestelling|je producten|bestelde producten"
                     + "|you ordered this|your order|order summary|order overview|order details"
                     + "|items ordered|your items|what you ordered|items in this (?:order|shipment)"
-                    + "|in this (?:order|parcel|shipment))\\s*:?\\s*$",
+                    + "|in this (?:order|parcel|shipment)"
+                    // The heading a till receipt puts above what was carried out of the shop.
+                    + "|gekochte artikelen|purchased items)\\s*:?\\s*$",
             Pattern.CASE_INSENSITIVE);
 
     /**
@@ -86,6 +88,9 @@ public final class ItemRules {
             "seller", "shipping", "delivery", "size", "maat", "kleur", "colour", "color", "model", "status",
             "datum", "date", "goods", "the \"goods\"", "stuks", "gratis", "free", "n.v.t.", "notes",
             "tracking number", "trackingnummer", "track & trace", "track and trace", "carrier", "vervoerder",
+            // Loyalty points are printed in the same table as the items and are not a thing that
+            // gets delivered: one order was titled "punten +4 more".
+            "punten", "spaarpunten", "points", "reward points", "saldo", "korting", "discount",
             // A variant printed under the item is a property of it, not a name of its own.
             "xxs", "xxl", "xxxl", "one size", "black", "white", "green", "blue", "red", "pink", "grey", "gray",
             "beige", "brown", "yellow", "orange", "purple", "silver", "gold", "navy", "khaki", "zwart", "wit",
@@ -163,6 +168,9 @@ public final class ItemRules {
         }
         List<String> items = itemsInBody(text);
         if (items.isEmpty()) {
+            items = itemsAboveTheTotal(text);
+        }
+        if (items.isEmpty()) {
             return null;
         }
         String first = items.get(0);
@@ -207,13 +215,100 @@ public final class ItemRules {
             if (BLOCK_END.matcher(lines[i]).find()) {
                 break;
             }
-            String candidate = tidy(lines[i]);
+            String candidate = tidy(withoutTrailingPrice(lines[i]));
             if (isProductName(candidate) && !containsIgnoringCase(items, candidate)) {
                 items.add(candidate);
             }
         }
         return items;
     }
+
+    /**
+     * The item list of a shop that prints no heading above it, read upwards from the total.
+     *
+     * <p>The takeaway platform is why this exists, and it is the largest single group of orders in
+     * this mailbox: thirty-eight meals, every one of them a row saying nothing but the platform's
+     * name, because the food is listed under no heading at all — just the dish, then its price, then
+     * the next dish. Reading the list downwards would need a way to know where it starts, which is
+     * the thing that is missing. Reading it upwards does not: the totals line is where an item list
+     * always ends, and above it a price on its own line is always the price of the line above that.
+     *
+     * <p>So the walk begins at the totals and climbs, taking price-then-name in pairs, and stops the
+     * moment the alternation breaks — at the restaurant's name, the address, or whatever else the
+     * shop chose to put there. That refusal to guess is what keeps it honest: a body with no such
+     * list ends the walk on its first step and the order stays untitled, which is the outcome this
+     * whole class prefers to a name that might be wrong.
+     */
+    private static List<String> itemsAboveTheTotal(String text) {
+        List<String> items = new ArrayList<>();
+        if (text == null || text.isBlank()) {
+            return items;
+        }
+        String[] lines = text.split("\n");
+        int total = -1;
+        for (int i = 0; i < lines.length; i++) {
+            if (BLOCK_END.matcher(lines[i]).find()) {
+                total = i;
+                break;
+            }
+        }
+        if (total < 2) {
+            return items;
+        }
+        int i = total - 1;
+        while (items.size() < 8) {
+            i = previousLine(lines, i);
+            if (i < 0 || !PRICE_ONLY.matcher(lines[i]).matches()) {
+                break;
+            }
+            i = previousLine(lines, i - 1);
+            if (i < 0) {
+                break;
+            }
+            String candidate = tidy(withoutLeadingQuantity(lines[i]));
+            if (!isProductName(candidate) || containsIgnoringCase(items, candidate)) {
+                break;
+            }
+            items.add(candidate);
+            i--;
+        }
+        java.util.Collections.reverse(items);
+        return items;
+    }
+
+    /**
+     * "RAIN JACKET 1 € 49,95 T" is a rain jacket. A shop with room for a wide table prints the count
+     * and the price on the same line as the name, and left in place they become part of the title —
+     * which reads as though the price were something the customer bought.
+     */
+    private static String withoutTrailingPrice(String line) {
+        return TRAILING_PRICE.matcher(line).replaceFirst("");
+    }
+
+    private static final Pattern TRAILING_PRICE = Pattern.compile(
+            "\\s+(?:\\d{1,3}\\s*(?:x|×|stuks?|pcs?)?\\s+)?(?:€|\\$|£|eur|usd)\\s*[0-9][0-9.,]*\\s*[A-Z]?\\s*$",
+            Pattern.CASE_INSENSITIVE);
+
+    /** The nearest line at or above {@code from} that has anything on it. */
+    private static int previousLine(String[] lines, int from) {
+        int i = from;
+        while (i >= 0 && lines[i].isBlank()) {
+            i--;
+        }
+        return i;
+    }
+
+    /**
+     * "1 veggie wrap" is one veggie wrap. The count belongs beside the name rather than
+     * inside it, and only this walk sees names written that way — the shops that print a heading put
+     * the quantity in its own column.
+     */
+    private static String withoutLeadingQuantity(String line) {
+        return LEADING_QUANTITY.matcher(line).replaceFirst("");
+    }
+
+    private static final Pattern LEADING_QUANTITY =
+            Pattern.compile("^\\s*\\d{1,3}\\s*[x×]?\\s+(?=\\p{L})");
 
     private static boolean containsIgnoringCase(List<String> items, String candidate) {
         return items.stream().anyMatch(existing -> existing.equalsIgnoreCase(candidate));
@@ -245,6 +340,10 @@ public final class ItemRules {
         }
         String lower = line.toLowerCase(Locale.ROOT);
         if (FURNITURE.contains(lower) || CARRIER_WORDS.contains(lower)) {
+            return false;
+        }
+        // A button, once the HTML has been flattened: one order was titled "[Track my package]".
+        if (line.startsWith("[") && line.endsWith("]")) {
             return false;
         }
         if (PRICE_ONLY.matcher(line).matches()

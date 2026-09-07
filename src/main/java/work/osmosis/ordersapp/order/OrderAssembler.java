@@ -79,7 +79,11 @@ public class OrderAssembler {
         }
         Long previousOrderId = email.getOrderId();
         EmailFacts facts = extractor.read(
-                email.getSubject(), email.getSenderAddress(), email.getBodyText(), email.getSentAt());
+                email.getSubject(),
+                email.getSenderAddress(),
+                email.getSenderName(),
+                email.getBodyText(),
+                email.getSentAt());
 
         email.setExtracted(
                 facts.shopKey(),
@@ -158,13 +162,15 @@ public class OrderAssembler {
         for (TrackingNumber tracking : facts.tracking()) {
             result.add("track:" + tracking.number());
         }
-        // A carrier's order number, on the rare occasion it quotes one, belongs to the shop, not to
-        // the carrier — and the carrier does not say which shop. Claiming it under the carrier's own
-        // name would build an identity no shop email can ever match, so it is left alone.
-        if (!facts.fromCarrier()) {
-            for (String number : facts.orderNumbers()) {
-                result.add("order:" + facts.shopKey() + ":" + number);
-            }
+        // A carrier's reference is claimed under the carrier's own name, and a shop's under the
+        // shop's. Keeping the two apart is the point: the carrier does not say which shop it is
+        // delivering for, so its number can never be allowed to match a shop's number of the same
+        // digits. What it can and should match is the carrier's own other messages about the same
+        // parcel, and that is worth having — DPD announces a consignment, promises a time slot for
+        // it the next morning and quotes the same reference both times, and without this those sat
+        // on the page as two separate half-known parcels.
+        for (String number : facts.orderNumbers()) {
+            result.add("order:" + facts.shopKey() + ":" + number);
         }
         if (result.isEmpty()) {
             // Nothing to tie this to anything else. It still deserves to be an order of its own —
@@ -288,22 +294,68 @@ public class OrderAssembler {
         order.setOrderNumber(firstOrderNumber(belonging));
         order.setTotal(latest(newestFirst, ReceivedEmail::getTotal));
 
-        ReceivedEmail withDate = newestFirst.stream().filter(e -> e.getExpectedFrom() != null).findFirst().orElse(null);
+        Stage stage = stageFrom(belonging);
+        order.setStage(stage);
+
+        // The delivery date, from the most recent email that stated one. An order a shop has said
+        // arrived is the exception: it takes the date from the email that said so, because the
+        // estimate made a week earlier is not when it turned up, and leaving that estimate in place
+        // put delivered orders in next week's part of a timeline sorted by delivery date.
+        ReceivedEmail withDate = stage == Stage.DELIVERED
+                ? newestFirst.stream()
+                        .filter(e -> e.getStage() == Stage.DELIVERED && e.getExpectedFrom() != null)
+                        .findFirst()
+                        .orElse(null)
+                : null;
+        if (withDate == null) {
+            withDate = newestFirst.stream().filter(e -> e.getExpectedFrom() != null).findFirst().orElse(null);
+        }
         order.setExpectedFrom(withDate == null ? null : withDate.getExpectedFrom());
         order.setExpectedTo(withDate == null ? null : withDate.getExpectedTo());
         order.setDeliveryDateAssumed(withDate == null);
 
-        order.setStage(belonging.stream()
-                .map(ReceivedEmail::getStage)
-                .filter(Objects::nonNull)
-                .max(Comparator.comparingInt(Stage::rank))
-                .orElse(Stage.UNKNOWN));
-
         order.setFirstEmailAt(belonging.get(0).getSentAt());
         order.setLastEmailAt(newestFirst.get(0).getSentAt());
         order.setEmailCount(belonging.size());
-        order.setSortDate(order.getExpectedFrom() != null ? order.getExpectedFrom() : dayOf(order.getLastEmailAt()));
+
+        LocalDate lastDay = dayOf(order.getLastEmailAt());
+        LocalDate sortOn = order.getExpectedFrom() != null ? order.getExpectedFrom() : lastDay;
+        // An order that is over cannot still be arriving. Where a stale estimate outlives the email
+        // that closed the order, the day it closed is the truthful place for it in the timeline.
+        if (stage.finished() && sortOn.isAfter(lastDay)) {
+            sortOn = lastDay;
+        }
+        order.setSortDate(sortOn);
         orders.save(order);
+    }
+
+    /**
+     * How far along the order is, from its emails read in the order they arrived.
+     *
+     * <p>This used to be the furthest stage any email had claimed, which is wrong twice over: an
+     * order delivered and then sent back stayed "Delivered" for ever, and one wrongly-read email
+     * anywhere in a long correspondence outranked every correct one after it.
+     *
+     * <p>Reading them in arrival order fixes both, with one qualification. Mail about a parcel
+     * genuinely arrives out of sequence — a carrier's "on its way" regularly overtakes the shop's
+     * "we've packed it" — so an ordinary update only ever moves an order forwards. A final word is
+     * different: cancelled, returned and delivered are all the shop closing the matter, so the
+     * latest of those is taken as said, and nothing that was already in flight undoes it.
+     */
+    private static Stage stageFrom(List<ReceivedEmail> oldestFirst) {
+        Stage current = Stage.UNKNOWN;
+        for (ReceivedEmail email : oldestFirst) {
+            Stage said = email.getStage();
+            if (said == null || said == Stage.UNKNOWN) {
+                continue;
+            }
+            if (said.finished()) {
+                current = said;
+            } else if (!current.finished() && said.rank() > current.rank()) {
+                current = said;
+            }
+        }
+        return current;
     }
 
     /**

@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -42,6 +43,7 @@ import work.osmosis.ordersapp.extract.EmailExtractor;
  * memory, which is a line in the connection settings rather than anything here.
  */
 @Component
+@DependsOn("storedEnumsAsText")
 public class ExtractionRunner implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(ExtractionRunner.class);

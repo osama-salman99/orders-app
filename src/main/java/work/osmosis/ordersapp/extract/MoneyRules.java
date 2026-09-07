@@ -15,10 +15,41 @@ import java.util.regex.Pattern;
 public final class MoneyRules {
 
     /** Most specific first — the first phrase that matches anywhere is the one believed. */
-    private static final List<Pattern> TOTAL_PHRASES = List.of(
-            compile("totaalbedrag|total\\s*amount|amount\\s*paid|bedrag\\s*betaald|grand\\s*total"),
-            compile("te\\s*betalen|order\\s*total|totaal\\s*bestelling|totaal\\s*te\\s*voldoen"),
-            compile("totaal|total"));
+    private static final List<String> TOTAL_PHRASES = List.of(
+            "totaalbedrag|total\\s*amount|amount\\s*paid|bedrag\\s*betaald|grand\\s*total"
+                    // "Factuurbedrag" is what a Dutch shop calls the sum it charged, and
+                    // "Totaalprijs incl. btw" what another calls the same thing. Both sit beside a
+                    // "Subtotaal" that is a few euros lower, so both have to be named here rather
+                    // than left to the plain word "total".
+                    + "|factuurbedrag|totaalprijs\\s*incl(?:usief)?",
+            "te\\s*betalen|order\\s*total|totaal\\s*bestelling|totaal\\s*te\\s*voldoen",
+            "totaal|total");
+
+    /** The amount written on the same line as the word that introduces it. */
+    private static final List<Pattern> SAME_LINE =
+            TOTAL_PHRASES.stream().map(p -> compile(p, "[^\\n]{0,40}")).toList();
+
+    /**
+     * The word standing alone on its own line, which is how a till receipt is laid out: a narrow
+     * column with "Totaal" on one line and the sum on the next.
+     *
+     * <p>Reading downwards like this was at first allowed wherever the word appeared, and that was a
+     * mistake worth recording: it filled forty-two more orders in, and a good few of them were
+     * wrong — a table header called "Total" took the first item's price, an address block took a
+     * house number, and a carrier's import-duty receipt took the duty instead of what the order
+     * cost. Hence the two conditions below, which together describe a receipt column and almost
+     * nothing else: the label has the line to itself, and the next line holds an amount and nothing
+     * else. Anything looser buys coverage with lies.
+     */
+    private static final List<Pattern> LABEL_ALONE = TOTAL_PHRASES.stream()
+            .map(p -> Pattern.compile("^\\s*(?:" + p + ")\\s*:?\\s*$", Pattern.CASE_INSENSITIVE))
+            .toList();
+
+    /** A line holding an amount and nothing besides. */
+    private static final Pattern AMOUNT_ALONE = Pattern.compile(
+            "^\\s*(?:(?:€|\\$|£|EUR|USD|JOD)\\s*\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{1,2})?"
+                    + "|\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{1,2})?\\s*(?:€|\\$|£|EUR|USD|JOD))\\s*$",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * An amount in euros, dollars or Jordanian dinars, with the symbol on either side. Both decimal
@@ -31,8 +62,15 @@ public final class MoneyRules {
 
     private MoneyRules() {}
 
-    private static Pattern compile(String phrase) {
-        return Pattern.compile("(?:" + phrase + ")\\b[^\\n]{0,40}", Pattern.CASE_INSENSITIVE);
+    /**
+     * The phrase has to begin a word. Without that, "total" matches inside "Subtotal" and the wrong
+     * number is believed with complete confidence: every takeaway order in this mailbox was filed at
+     * its subtotal, a few euros under what was actually paid, because the subtotal line comes first.
+     * A shop that prints only a subtotal now states no total at all, which is the intended outcome —
+     * a blank price says less than a wrong one, but it does not mislead.
+     */
+    private static Pattern compile(String phrase, String tail) {
+        return Pattern.compile("(?<!\\p{L})(?:" + phrase + ")\\b" + tail, Pattern.CASE_INSENSITIVE);
     }
 
     /** The order's total as it should be shown, or null when the email did not state one. */
@@ -40,7 +78,34 @@ public final class MoneyRules {
         if (text == null || text.isBlank()) {
             return null;
         }
-        for (Pattern phrase : TOTAL_PHRASES) {
+        String beside = firstAmount(SAME_LINE, text);
+        return beside != null ? beside : amountUnderTheLabel(text);
+    }
+
+    /** The receipt column: the label alone on its line, the amount alone on the next. */
+    private static String amountUnderTheLabel(String text) {
+        String[] lines = text.split("\n");
+        for (Pattern label : LABEL_ALONE) {
+            for (int i = 0; i < lines.length - 1; i++) {
+                if (!label.matcher(lines[i]).matches()) {
+                    continue;
+                }
+                int next = i + 1;
+                while (next < lines.length && lines[next].isBlank()) {
+                    next++;
+                }
+                if (next < lines.length
+                        && AMOUNT_ALONE.matcher(lines[next]).matches()
+                        && !amountFollows(lines, next + 1)) {
+                    return amountIn(lines[next]);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String firstAmount(List<Pattern> phrases, String text) {
+        for (Pattern phrase : phrases) {
             Matcher line = phrase.matcher(text);
             while (line.find()) {
                 String amount = amountIn(line.group());
@@ -50,6 +115,21 @@ public final class MoneyRules {
             }
         }
         return null;
+    }
+
+    /**
+     * Whether a second amount stands directly under the first. A shop that lays its summary out as
+     * two columns flattens to a run of labels followed by a run of figures — "Delivery / Total /
+     * € 2.50 / € 50.00" — and there the figure under the word "Total" is the delivery charge, not
+     * the total. One order was filed at 99 cents that way. Amounts stacked like that say the
+     * pairing is not what it looks like, so nothing is taken at all.
+     */
+    private static boolean amountFollows(String[] lines, int from) {
+        int i = from;
+        while (i < lines.length && lines[i].isBlank()) {
+            i++;
+        }
+        return i < lines.length && AMOUNT_ALONE.matcher(lines[i]).matches();
     }
 
     private static String amountIn(String fragment) {

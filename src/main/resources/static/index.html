@@ -153,7 +153,8 @@
   function moodOf(order) {
     if (order.stage === 'DELIVERED') { return 'is-done'; }
     if (order.stage === 'RETURNED' || order.stage === 'CANCELLED') { return 'is-stopped'; }
-    if (order.stage === 'SHIPPED' || order.stage === 'OUT_FOR_DELIVERY') { return 'is-moving'; }
+    if (order.stage === 'SHIPPED' || order.stage === 'OUT_FOR_DELIVERY'
+        || order.stage === 'READY_FOR_PICKUP') { return 'is-moving'; }
     return '';
   }
 

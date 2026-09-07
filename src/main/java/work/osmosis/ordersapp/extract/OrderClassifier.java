@@ -64,7 +64,26 @@ public final class OrderClassifier {
             new Rejection("a service or subscription notice", compile(
                     "abonnement\\s+(?:verlengd|verloopt|opgezegd)|subscription\\s+(?:renew|expir|cancel)"
                             + "|betaling\\s+mislukt|payment\\s+(?:failed|declined)|creditcard\\s+verloopt"
-                            + "|server\\s+|vps\\b|domeinnaam|domain\\s+name|hosting")));
+                            + "|server\\s+|vps\\b|domeinnaam|domain\\s+name|hosting")),
+            // "Hurray! The lamp is available for delivery" is a shop saying a thing you once looked
+            // at can now be bought. Nothing was ordered and nothing is coming.
+            new Rejection("a notice that something is back in stock", compile(
+                    "available\\s+for\\s+(?:delivery|collection|order)|weer\\s+(?:op\\s+voorraad|leverbaar)"
+                            + "|(?:signed\\s+up|aangemeld)\\s+to\\s+receive\\s+notifications"
+                            + "|notifications?\\s+about\\s+(?:delivery\\s+)?availability"
+                            + "|(?:now\\s+)?available\\s+for\\s+pre-?order|pre-?order\\s+(?:now|open)")),
+            // The marketplaces route a seller's own message through their notification address, and
+            // it quotes the order it is about without being a step in it.
+            new Rejection("a message from a seller rather than about a parcel", compile(
+                    "bericht\\s+van\\s+(?:de\\s+)?verkoper|message\\s+from\\s+(?:the\\s+)?seller"
+                            + "|regarding\\s+your\\s+recent\\s+order|reageer\\s+op\\s+de\\s+verkoper"
+                            + "|antwoord\\s+van\\s+de\\s+verkoper")));
+
+    /** A receipt for money handed over, as opposed to a word about a parcel. */
+    private static final Pattern PAID = compile(
+            "payment\\s+(?:was\\s+)?(?:successful|received|confirmed|complete)"
+                    + "|betaling\\s+(?:is\\s+)?(?:gelukt|ontvangen|geslaagd)"
+                    + "|payment\\s+receipt|betalingsbevestiging");
 
     /** Wording that means a physical thing is coming, or has come, to an address. */
     private static final Pattern PARCEL_WORDING = compile(
@@ -99,6 +118,7 @@ public final class OrderClassifier {
      * Whether to treat this email as an order.
      *
      * @param senderAddress used only to drop senders that never send orders whatever they write
+     * @param fromCarrier whether a delivery company sent it, which changes what counts as substance
      * @param subject the subject line, which decides nearly everything
      * @param text the flattened body, used to rescue an email whose subject says nothing either way
      * @param orderNumbers order numbers the rules found
@@ -106,6 +126,7 @@ public final class OrderClassifier {
      */
     public static Verdict classify(
             String senderAddress,
+            boolean fromCarrier,
             String subject,
             String text,
             Set<String> orderNumbers,
@@ -131,6 +152,31 @@ public final class OrderClassifier {
         // A tracking number is close to proof: nothing but a real shipment carries one, and it is
         // the one signal strong enough to overrule a subject line that reads like an advertisement.
         boolean hasParcelNumber = !tracking.isEmpty();
+        boolean namesSomething = hasParcelNumber || !orderNumbers.isEmpty();
+
+        // A delivery company that quotes neither a parcel nor an order has nothing an order could be
+        // built out of. It became a row with no shop, no title, no price and no number — a weather
+        // warning from PostNL and three notes from a named person at Aramex each got one.
+        if (fromCarrier && !namesSomething) {
+            return Verdict.not("a delivery company's message that names no parcel");
+        }
+        // Money paid to a delivery company is a receipt for the delivery, not a purchase. The number
+        // it quotes is a payment reference, which looked enough like an order number to build a row
+        // that said only "Aramex" and could never say anything more.
+        if (fromCarrier && PAID.matcher(subject == null ? "" : subject).find()) {
+            return Verdict.not("a delivery company's payment receipt");
+        }
+        // A reply in a support thread quotes the order it is about without being a step in it. Two
+        // halves of one conversation with IKEA became two orders, one "returned" and one "shipped",
+        // purely on the words used in the question.
+        if (Senders.isCustomerService(senderAddress) && !namesSomething) {
+            return Verdict.not("a customer-service conversation");
+        }
+        // The subject says outright where the order has got to, which settles it before the blunter
+        // rules below get a chance to read "Return requested" as an account notice.
+        if (StageRules.statesProgress(subject)) {
+            return Verdict.ORDER;
+        }
 
         for (Rejection rejection : REJECTIONS) {
             if (rejection.pattern().matcher(line).find() && !hasParcelNumber) {

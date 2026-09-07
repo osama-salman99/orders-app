@@ -3,9 +3,10 @@ package work.osmosis.ordersapp.extract;
 /**
  * How far along an order is, as far as the last email about it said.
  *
- * <p>The order matters: emails arrive out of sequence often enough (a carrier's "on its way"
- * overtaking the shop's "we've packed it") that the furthest stage anything has claimed is a better
- * answer than the newest one. {@link #rank()} is what makes that comparison possible.
+ * <p>Emails about one purchase are read in the order they arrived, so the last thing said is the
+ * answer. {@link #rank()} exists for the one thing that still needs comparing: an update that
+ * arrives late must not drag an order backwards, because a carrier's "on its way" regularly
+ * overtakes the shop's "we've packed it".
  */
 public enum Stage {
     /** Nothing said either way — the email was about the order but not about its progress. */
@@ -15,10 +16,15 @@ public enum Stage {
     PROCESSING(2, "Being prepared"),
     SHIPPED(3, "On its way"),
     OUT_FOR_DELIVERY(4, "Out for delivery"),
-    DELIVERED(5, "Delivered"),
+    /**
+     * Waiting in a shop or a locker for someone to come and get it. Not finished: the thing is not
+     * with the reader until they have been, which is exactly the case worth a row on the page.
+     */
+    READY_FOR_PICKUP(5, "Ready for pickup"),
+    DELIVERED(6, "Delivered"),
     /** Terminal and unusual, so these outrank delivery: they are the last word on the order. */
-    RETURNED(6, "Returned"),
-    CANCELLED(7, "Cancelled");
+    RETURNED(7, "Returned"),
+    CANCELLED(8, "Cancelled");
 
     private final int rank;
     private final String label;

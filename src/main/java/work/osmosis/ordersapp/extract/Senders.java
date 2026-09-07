@@ -56,7 +56,6 @@ public final class Senders {
             Map.entry("bedshop.example", "Bedshop"),
             Map.entry("suits.example", "Suitshop"),
             Map.entry("gamebox.example", "Gamebox"),
-            Map.entry("handyman.example", "Handyman"),
             Map.entry("artshop.example", "Artshop"),
             Map.entry("pcshop.example", "PC Shop"),
             Map.entry("books.example", "Bookshop"),
@@ -74,8 +73,7 @@ public final class Senders {
             Map.entry("mall.example", "Mall Shop"),
             Map.entry("phones.example", "Phone Shop"),
             Map.entry("hats.example", "Hatshop"),
-            Map.entry("jewels.example", "Jewel Shop"),
-            Map.entry("gameaccount.example", "Block Game"));
+            Map.entry("jewels.example", "Jewel Shop"));
 
     /** Domain endings belonging to a delivery company rather than a shop. */
     private static final Map<String, String> CARRIERS = Map.ofEntries(
@@ -95,6 +93,12 @@ public final class Senders {
      * Senders whose mail is never about a parcel, however much it looks like it. Hosting invoices
      * and game platforms are the bulk of it — they have order numbers, totals and even "your order
      * has shipped" wording, and nothing ever arrives at the door.
+     *
+     * <p>{@code shopifyemail.com} used to be on this list and should never have been. It is not a
+     * company: it is the address every Shopify-built shop sends its own order mail from, so listing
+     * it threw away real orders in their entirety — a shop's "Order #1002 confirmed" and the
+     * shipping notice that followed both vanished, and the order never existed. Those shops are
+     * told apart by the store number in the address instead; see {@link #identify}.
      */
     private static final Set<String> NEVER_ORDERS = Set.of(
             "hosting.example",
@@ -111,7 +115,10 @@ public final class Senders {
             "invoices.example",
             "brands.example",
             "rewards.example",
-            "shopifyemail.com",
+            // A game account's download, and a handyman's invoice for an afternoon's work. Both
+            // carry a reference and a price and neither is a thing that gets delivered.
+            "gameaccount.example",
+            "handyman.example",
             "sportsretail.example",
             "paylater.example");
 
@@ -133,15 +140,58 @@ public final class Senders {
     }
 
     /**
+     * True when the address is a shop's help desk rather than the address its order mail comes from.
+     *
+     * <p>Deliberately narrow. Plenty of small shops send genuine order confirmations from a plain
+     * {@code support@}, so only the unmistakable customer-service addresses count, and even then the
+     * decision is only ever used for an email that quotes no order and no parcel.
+     */
+    public static boolean isCustomerService(String address) {
+        String local = localPartOf(address);
+        return local.contains("customer.support")
+                || local.contains("customersupport")
+                || local.contains("customer.service")
+                || local.contains("customerservice")
+                || local.contains("klantenservice")
+                || local.contains("klantcontact");
+    }
+
+    /**
+     * Shopify hosts thousands of shops behind one sending domain and writes the store's own number
+     * into the address, as {@code store+12345678@t.shopifyemail.com}. That number is the only stable
+     * thing distinguishing one shop from another here, so it becomes the identity — otherwise every
+     * Shopify shop in the mailbox would share a key and their order numbers could collide.
+     */
+    private static final Pattern SHOPIFY_STORE =
+            Pattern.compile("^store\\+(\\d{3,})$", Pattern.CASE_INSENSITIVE);
+
+    /**
      * Identifies the sender of an address. Falls back to the registered domain with its first letter
      * capitalised, so an unrecognised shop still gets a stable identity and a passable name rather
      * than being dropped — the whole point is that a shop nobody has taught the rules about still
      * produces a usable order.
      */
     public static Sender identify(String address) {
+        return identify(address, null);
+    }
+
+    /**
+     * @param displayName the name the sender wrote in the From header, used only where the address
+     *     itself cannot name the shop — a Shopify store number is an identity but not a name a
+     *     person would recognise
+     */
+    public static Sender identify(String address, String displayName) {
         String domain = domainOf(address);
         if (domain.isEmpty()) {
             return new Sender("unknown", "Unknown", false);
+        }
+        if (domain.equals("shopifyemail.com") || domain.endsWith(".shopifyemail.com")) {
+            Matcher store = SHOPIFY_STORE.matcher(localPartOf(address));
+            if (store.find()) {
+                String shown = displayName == null ? "" : displayName.trim();
+                return new Sender("shopify-" + store.group(1),
+                        shown.isEmpty() ? "Shop " + store.group(1) : shown, false);
+            }
         }
         String carrier = longestSuffixMatch(domain, CARRIERS);
         if (carrier != null) {
@@ -226,6 +276,16 @@ public final class Senders {
             domain = domain.substring(0, domain.length() - 1);
         }
         return domain.replaceAll("[^a-z0-9.-]", "");
+    }
+
+    /** The part of an address before the @, lower-cased, or an empty string if there isn't one. */
+    static String localPartOf(String address) {
+        if (address == null) {
+            return "";
+        }
+        int at = address.lastIndexOf('@');
+        String local = at > 0 ? address.substring(0, at) : "";
+        return local.trim().toLowerCase(Locale.ROOT).replaceAll("^[<\"']+", "");
     }
 
     /**

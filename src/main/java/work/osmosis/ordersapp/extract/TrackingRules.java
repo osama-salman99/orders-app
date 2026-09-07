@@ -46,7 +46,10 @@ public final class TrackingRules {
      */
     private static final Pattern ANCHORED = Pattern.compile(
             "(?:track(?:ing|\\s*&\\s*trace|\\s*and\\s*trace)?|trackingnummer|barcode|zendingnummer"
-                    + "|verzendnummer|pakketnummer|shipment\\s*(?:number|no|id)|waybill|awb"
+                    // A carrier writing to say something is wrong with a parcel introduces it as
+                    // "Zending 2345678901" and nothing else, which left the message with no way of
+                    // ever joining the order it was about.
+                    + "|zending|verzendnummer|pakketnummer|shipment\\s*(?:number|no|id)|waybill|awb"
                     + "|parcel\\s*(?:number|no)|consignment)"
                     + "[^\\p{Alnum}\\n]{0,20}(?:number|nummer|nr\\.?|no\\.?|code|is|:)?"
                     + "[^\\p{Alnum}\\n]{0,10}([0-9][0-9A-Z-]{7,24})",

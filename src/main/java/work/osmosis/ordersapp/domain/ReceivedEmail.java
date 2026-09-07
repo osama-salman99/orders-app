@@ -81,12 +81,15 @@ public class ReceivedEmail {
     @Column(length = 1_000_000)
     private String bodyText;
 
+    // Plain text, not the database's own list-of-values type — see StoredEnumsAsText.
     @Enumerated(EnumType.STRING)
-    @Column(length = 20)
+    @Column(length = 20, columnDefinition = "varchar(20)")
     private Status status = Status.NEW;
 
+    private static final int REASON_LIMIT = 500;
+
     /** Why this was set aside, in words, so a wrong call can be understood rather than guessed at. */
-    @Column(length = 500)
+    @Column(length = REASON_LIMIT)
     private String statusReason;
 
     /** Generation of the extraction rules that last read this email. */
@@ -148,8 +151,9 @@ public class ReceivedEmail {
 
     private LocalDate expectedTo;
 
+    // Plain text, not the database's own list-of-values type — see StoredEnumsAsText.
     @Enumerated(EnumType.STRING)
-    @Column(length = 30)
+    @Column(length = 30, columnDefinition = "varchar(30)")
     private Stage stage = Stage.UNKNOWN;
 
     protected ReceivedEmail() {
@@ -223,9 +227,19 @@ public class ReceivedEmail {
         return extractorVersion;
     }
 
+    /**
+     * The reason is cut to fit rather than trusted to. It is written when something has already gone
+     * wrong, and the text at hand is then whatever a failure happened to say — a database complaint
+     * quoting a whole statement runs to well over a thousand characters. Storing that as-is fails a
+     * second time, on the length, and the second failure is the damaging one: it escapes the handler
+     * that was recording the first, so the pass over the archive dies rather than skipping one
+     * unreadable email.
+     */
     public void setStatus(Status status, String reason) {
         this.status = status;
-        this.statusReason = reason;
+        this.statusReason = reason == null || reason.length() <= REASON_LIMIT
+                ? reason
+                : reason.substring(0, REASON_LIMIT - 1) + "…";
     }
 
     public void setExtractorVersion(int extractorVersion) {
