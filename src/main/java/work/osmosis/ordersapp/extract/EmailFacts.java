@@ -16,9 +16,6 @@ import java.util.Set;
  * @param fromCarrier true when a delivery company sent this rather than a shop, which means the
  *     shop's own name and order number are almost certainly absent
  * @param orderNumbers the shop's references for the order, unique only within that shop
- * @param unlabelledCodes codes in the body that nothing introduced, so they are not order numbers
- *     and are never shown as one — only used to recognise an order that already carries one of them
- *     as its labelled reference
  * @param tracking parcel numbers, which are unique everywhere and join a carrier's mail to a shop's
  * @param total what it cost, formatted for display
  * @param itemSummary what was bought, when the email lists it — null far more often than not
@@ -32,7 +29,6 @@ public record EmailFacts(
         String shopName,
         boolean fromCarrier,
         Set<String> orderNumbers,
-        Set<String> unlabelledCodes,
         Set<TrackingNumber> tracking,
         String total,
         String itemSummary,

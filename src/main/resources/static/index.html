@@ -187,9 +187,10 @@
     if (order.orderNumber) { meta.push(order.orderNumber); }
     if (order.parcels.length === 1) { meta.push('1 parcel'); }
     if (order.parcels.length > 1) { meta.push(order.parcels.length + ' parcels'); }
-    // The missing delivery date used to be said on every such row. It no longer is: these orders
-    // now sit together under a heading that says it once, and repeating it on all of them was
-    // saying the same thing forty times over.
+    // An expected day that nobody stated is a guess from the last email about it, and saying so is
+    // the difference between a promise and an estimate. Not worth saying on an order that is over,
+    // nor on one nothing has been heard about in months — there the missing date is the least of it.
+    if (order.dateAssumed && !order.finished && !order.quiet) { meta.push('no delivery date given'); }
     if (order.emailCount > 1) { meta.push(order.emailCount + ' emails'); }
     if (meta.length) { a.appendChild(text('div', 'meta', meta.join('  ·  '))); }
     row.appendChild(a);
@@ -305,25 +306,7 @@
 
     var lastDay = null;
     var nowMarkPlaced = false;
-    var undatedStarted = false;
-    var undatedHeading = null;
     orders.forEach(function (order) {
-      // Orders nobody gave a date for come last, below the timeline rather than inside it. They
-      // get one heading of their own: dating them by their last email would put 2025 day marks
-      // underneath next week's, which reads as a bug rather than as a group.
-      if (order.dateAssumed && !undatedStarted) {
-        undatedStarted = true;
-        if (!nowMarkPlaced) {
-          nowMarkPlaced = true;
-          host.appendChild(text('div', 'nowmark', 'from here on'));
-        }
-        undatedHeading = text('div', 'daymark', 'No delivery date given');
-        host.appendChild(undatedHeading);
-      }
-      if (undatedStarted) {
-        host.appendChild(entryOf(order));
-        return;
-      }
       // Everything below this line is still to come. The list is already in date order, so the
       // marker belongs at the first order that is not in the past.
       if (!nowMarkPlaced && order.sortDate >= todayIso) {
@@ -337,17 +320,10 @@
       host.appendChild(entryOf(order));
     });
 
-    // The nearest arrival is at the end of the timeline, so that is where the page starts. Where
-    // there are dateless orders below it, the resting position is the end of the dated part rather
-    // than the true bottom of the page — otherwise opening the page shows a pile of orders with no
-    // date instead of what is about to turn up. Jumping without animation: this is where the page
-    // sits, not somewhere the reader was taken.
+    // The newest is at the bottom, so that is where the page starts. Jumping without animation:
+    // this is the resting position, not somewhere the reader was taken.
     if (anchor !== 'keep') {
-      var restAt = document.body.scrollHeight;
-      if (undatedHeading) {
-        restAt = undatedHeading.getBoundingClientRect().top + window.scrollY - window.innerHeight + 40;
-      }
-      window.scrollTo(0, Math.max(0, restAt));
+      window.scrollTo(0, document.body.scrollHeight);
     }
   }
 
