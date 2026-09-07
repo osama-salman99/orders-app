@@ -28,15 +28,18 @@ import work.osmosis.ordersapp.extract.EmailExtractor;
  * deploy stops the service whenever it likes. Left to itself, the shutdown tears the database down
  * while this is still writing to it: the connection pool closes, aborts the connection this thread
  * is using mid-statement, and the process exits — all in about twenty milliseconds, with nothing
- * logged. Three times on 2026-09-07 that left the store's free-space map inconsistent, so the
- * service served happily until it was next restarted and then could not open its own database at
- * all ("File corrupted while reading record"). Nothing was lost, because the raw mail is archived,
- * but the site was down and the database had to be rebuilt by hand.
+ * logged. That leaves a pass half done and a batch of emails marked as read that were not, which
+ * the next pass has no way of noticing.
  *
  * <p>So shutting down now waits for this. Spring stops lifecycle beans <em>before</em> it destroys
  * ordinary ones, and the highest phase stops first — which is the default — so this is the very
  * first thing asked to stop and the database is still fully alive while it finishes. The pass gives
  * up between emails rather than mid-email, so the wait is one email long, not one batch.
+ *
+ * <p>This was first written believing it was also the cure for the store being left unreadable
+ * after a replay, and it is not. The database broke whether the replay was cut short or allowed to
+ * finish; what stopped it was telling H2 to write each commit to disk instead of holding it in
+ * memory, which is a line in the connection settings rather than anything here.
  */
 @Component
 public class ExtractionRunner implements SmartLifecycle {

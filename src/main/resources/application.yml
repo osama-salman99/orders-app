@@ -8,7 +8,15 @@ spring:
     # retry: is H2's own file access mode that reopens the file instead of giving up when a thread
     # writing to it is interrupted. Java closes a file channel outright when the thread using it is
     # interrupted, which during a write leaves the store half-finished; this makes that survivable.
-    url: jdbc:h2:retry:./data/orders-db;TRACE_LEVEL_FILE=0;DB_CLOSE_ON_EXIT=FALSE
+    # WRITE_DELAY=0 is what stops the store being left unreadable after a re-read of the whole
+    # archive. H2 normally lets changes sit in memory for half a second before writing them, and
+    # under the rate a replay commits at, what finally reaches the file is not always a store that
+    # can be opened again — "File corrupted while reading record" on the next start, four times in
+    # September 2026. Measured against a copy of the live database: with the delay left alone a
+    # completed replay broke the file seven times out of seven on the version in use and about half
+    # the time on the newest one; with it set to zero, eight replays out of eight came back clean.
+    # The cost is a write to disk per commit, which for a handful of emails a day is nothing.
+    url: jdbc:h2:retry:./data/orders-db;TRACE_LEVEL_FILE=0;DB_CLOSE_ON_EXIT=FALSE;WRITE_DELAY=0
     driver-class-name: org.h2.Driver
   jpa:
     hibernate:
