@@ -82,6 +82,49 @@ public final class OrderNumberRules {
         return found;
     }
 
+    /**
+     * Every code in the email that <em>might</em> be the shop's reference, for an email that states
+     * no reference anybody labelled.
+     *
+     * <p>Shops do write the order number with nothing to introduce it. bol's shipping email is the
+     * case that prompted this: it ends with {@code X123Y45Z67} alone on a line below a satisfaction
+     * survey, and because nothing labels it the rules above quite correctly refuse it — with the
+     * result that the shipping notice claimed no identity at all and became a second order sitting
+     * next to the confirmation it belonged to.
+     *
+     * <p>These are not order numbers and are never shown as one. They are only ever used to ask
+     * whether an order already exists that <em>does</em> carry this exact number as its labelled
+     * reference; see how {@code OrderAssembler} files them. Two unlabelled codes never merge with
+     * each other, so a product code appearing in two emails cannot join them.
+     *
+     * <p>The shape is deliberately narrow — eight characters or more, and either digits with letters
+     * mixed in or a long run of digits — because an unlabelled six-digit number in a shop's email is
+     * an article number far more often than it is an order.
+     */
+    public static Set<String> findUnlabelled(String subject, String text) {
+        Set<String> found = new LinkedHashSet<>();
+        Matcher m = UNLABELLED.matcher((subject == null ? "" : subject) + "\n" + (text == null ? "" : text));
+        while (m.find()) {
+            String candidate = clean(m.group());
+            if (plausible(candidate) && couldBeAReference(candidate)) {
+                found.add(candidate);
+            }
+        }
+        return found;
+    }
+
+    /** Any word made of letters, digits and dashes — narrowed down by {@link #couldBeAReference}. */
+    private static final Pattern UNLABELLED = Pattern.compile("\\b[A-Z0-9][A-Z0-9-]{6,28}\\b", Pattern.CASE_INSENSITIVE);
+
+    private static boolean couldBeAReference(String candidate) {
+        long digits = candidate.chars().filter(Character::isDigit).count();
+        long letters = candidate.chars().filter(Character::isLetter).count();
+        if (candidate.length() < 8) {
+            return false;
+        }
+        return digits >= 8 || (digits >= 3 && letters >= 2);
+    }
+
     private static void collect(Pattern pattern, String where, Set<String> into, Set<String> parcelNumbers) {
         if (where == null || where.isBlank()) {
             return;

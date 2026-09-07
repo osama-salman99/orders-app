@@ -25,7 +25,7 @@ public class EmailExtractor {
      * Bump this whenever any rule in this package changes. Every stored email with a lower number is
      * read again in the background, so a fix reaches the whole archive and not just new arrivals.
      */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
 
     private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
 
@@ -48,7 +48,7 @@ public class EmailExtractor {
                 OrderClassifier.classify(senderAddress, subjectLine, body, orderNumbers, tracking);
         if (!verdict.order()) {
             return new EmailFacts(false, verdict.reason(), sender.key(), sender.name(), sender.carrier(),
-                    Set.of(), Set.of(), null, null, null, Stage.UNKNOWN);
+                    Set.of(), Set.of(), Set.of(), null, null, null, Stage.UNKNOWN);
         }
 
         LocalDate sentOn = (sentAt == null ? java.time.Instant.now() : sentAt).atZone(AMSTERDAM).toLocalDate();
@@ -77,6 +77,12 @@ public class EmailExtractor {
                 shopName,
                 sender.carrier(),
                 orderNumbers,
+                // Only worth gathering when the email named no reference of its own: an email that
+                // did state one has already said everything it can, and its other codes are article
+                // numbers.
+                orderNumbers.isEmpty() && !sender.carrier()
+                        ? OrderNumberRules.findUnlabelled(subjectLine, body)
+                        : Set.of(),
                 tracking,
                 MoneyRules.findTotal(body),
                 ItemRules.find(subjectLine, body),
