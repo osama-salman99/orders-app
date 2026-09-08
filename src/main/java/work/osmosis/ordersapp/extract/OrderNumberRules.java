@@ -39,7 +39,13 @@ public final class OrderNumberRules {
                     // nothing could ever be joined to. The word is required to stand alone, so that
                     // a reference beginning "IS" keeps its first two letters.
                     + "[ \\t]*(?:\\bis\\b|\\bluidt\\b)?[^\\p{Alnum}\\n]{0,12}#?\\s*"
-                    + "([A-Z0-9][A-Z0-9-]{3,28})",
+                    // The value has to have a digit in it, checked before it is taken rather than
+                    // after. Without that the search stopped on the first word it reached and gave
+                    // up there: "Je bestelling" is a heading, the blank line under it is crossed
+                    // looking for a value, and the word "Bestelnummer" on the next line was taken
+                    // as the number itself — so the real one, two characters further on, was never
+                    // read and a shop's only order was thrown away as a support email.
+                    + "(?=[A-Z0-9-]{0,28}\\d)([A-Z0-9][A-Z0-9-]{3,28})",
             Pattern.CASE_INSENSITIVE);
 
     /**

@@ -118,7 +118,16 @@ public final class StageRules {
                             // before, and a row that says the van is outside when it is not is worse
                             // than one that only says the parcel is on its way.
                             + "|bezorgtijd\\s+van\\s+j(?:e|ouw)\\s+pakket|afleverschema"
-                            + "|scheduled\\s+for\\s+delivery")),
+                            + "|scheduled\\s+for\\s+delivery"
+                            // The marketplace's own two wordings for a parcel that has left the
+                            // seller. The first is sent the evening before — "tomorrow we will
+                            // deliver your parcel from <seller>" — and the word "tomorrow" in it is
+                            // also where the arrival date comes from. The second is how a bulky item
+                            // is handled: the parcel is with the delivery partner, who telephones to
+                            // agree a time. Both arrived saying nothing the rules recognised, so two
+                            // orders sat at an unknown stage with no date until the next email.
+                            + "|morgen\\s+komen\\s+we\\b[^\\n]{0,60}(?:afleveren|bezorgen|langs)"
+                            + "|bezorgafspraak")),
             new Signal(Stage.PROCESSING, compile(
                     "(?:we|wij)\\s+pakken\\s+j(?:e|ouw)\\s+bestelling\\s+in"
                             + "|" + THING + "\\s+wordt\\s+(?:voorbereid|klaargemaakt|ingepakt|verzameld)"

@@ -21,7 +21,7 @@ public final class MoneyRules {
                     // "Totaalprijs incl. btw" what another calls the same thing. Both sit beside a
                     // "Subtotaal" that is a few euros lower, so both have to be named here rather
                     // than left to the plain word "total".
-                    + "|factuurbedrag|totaalprijs\\s*incl(?:usief)?",
+                    + "|factuurbedrag|totaalprijs\\s*incl(?:usief)?|eindtotaal",
             "te\\s*betalen|order\\s*total|totaal\\s*bestelling|totaal\\s*te\\s*voldoen",
             "totaal|total");
 
@@ -79,8 +79,41 @@ public final class MoneyRules {
             return null;
         }
         String beside = firstAmount(SAME_LINE, text);
-        return beside != null ? beside : amountUnderTheLabel(text);
+        if (beside != null) {
+            return beside;
+        }
+        String below = amountUnderTheLabel(text);
+        return below != null ? below : amountWithNoSymbol(text);
     }
+
+    /**
+     * The last resort: a sum written with no currency mark at all, as a Dutch invoice lays its
+     * closing lines out — "Eindtotaal 123,45". Only the handful of words that can mean nothing but
+     * the amount charged are allowed to introduce one, because without a symbol the pattern is just
+     * a number and every quantity, house number and article code in the email looks like one. The
+     * currency is taken to be euros, which is what these particular Dutch words are always billed in.
+     */
+    private static String amountWithNoSymbol(String text) {
+        for (Pattern label : BARE_LABELS) {
+            Matcher line = label.matcher(text);
+            while (line.find()) {
+                Matcher amount = BARE_AMOUNT.matcher(line.group());
+                if (amount.find()) {
+                    return "€ " + amount.group(1);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static final List<Pattern> BARE_LABELS =
+            List.of("eindtotaal", "totaalbedrag", "factuurbedrag", "totaal\\s*te\\s*voldoen").stream()
+                    .map(p -> compile(p, "[^\\n]{0,20}"))
+                    .toList();
+
+    /** A number written with two decimals, in either convention. Anything else is not a price. */
+    private static final Pattern BARE_AMOUNT =
+            Pattern.compile("(\\d{1,3}(?:\\.\\d{3})*,\\d{2}|\\d{1,3}(?:,\\d{3})*\\.\\d{2})");
 
     /** The receipt column: the label alone on its line, the amount alone on the next. */
     private static String amountUnderTheLabel(String text) {

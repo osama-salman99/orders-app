@@ -69,7 +69,8 @@ public final class ItemRules {
     private static final Pattern LABELLED = Pattern.compile(
             "^\\s*(?:bestelnummer|ordernummer|bestelling|order(?:\\s*(?:number|no|id|date))?|verkoper|seller"
                     + "|bezorgdatum|leverdatum|verwachte?\\s+\\w+|delivery(?:\\s+\\w+)?|levering|prijs|price"
-                    + "|artikelnummer|item\\s*(?:number|no)|kleur|colou?r|maat|size|sold by|verzonden door"
+                    + "|artikelnummer|artikelnr\\.?|art\\.?\\s*(?:nr|no)\\.?|item\\s*(?:number|no)"
+                    + "|kleur|colou?r|maat|size|sold by|verzonden door"
                     + "|bezorging|track\\s*(?:&|and|en)?\\s*trace|tracking\\s*(?:number|nummer)?|status)"
                     // The colon is optional: plenty of shops write "Bestelnummer 1234567890" plain.
                     + "\\s*(?::|\\s+[A-Z0-9][A-Z0-9-]{3,}\\s*$)",
@@ -195,25 +196,99 @@ public final class ItemRules {
      * ones are recommendations, and a recommendation is not something that is on its way.
      */
     private static List<String> itemsInBody(String text) {
-        List<String> items = new ArrayList<>();
         if (text == null || text.isBlank()) {
-            return items;
+            return List.of();
         }
         String[] lines = text.split("\n");
-        int start = -1;
         for (int i = 0; i < lines.length; i++) {
             if (BLOCK_START.matcher(lines[i]).matches()) {
-                start = i + 1;
-                break;
+                List<String> items = itemsFrom(lines, i + 1);
+                if (!items.isEmpty()) {
+                    return items;
+                }
             }
         }
-        if (start < 0) {
-            return items;
+        return itemsUnderColumnNames(lines);
+    }
+
+    /**
+     * The list of a shop that heads its table with the column names alone — "Producten Aantal prijs"
+     * — and writes nothing else to introduce it.
+     *
+     * <p>Only tried once every proper heading has been tried and found empty, and hedged twice over,
+     * because column names are common and most of what follows them is not a product. The wrapped
+     * remainder of the heading is stepped over, and then the very first row has to read like the name
+     * of a thing: a table whose first line is a sentence or a row of figures is not an item list, and
+     * abandoning it there is what keeps a grocery order from being titled with the small print about
+     * vouchers.
+     */
+    private static List<String> itemsUnderColumnNames(String[] lines) {
+        for (int i = 0; i < lines.length; i++) {
+            if (!isColumnHeading(lines[i])) {
+                continue;
+            }
+            int first = i + 1;
+            while (first < lines.length && (lines[first].isBlank() || isColumnHeading(lines[first]))) {
+                first++;
+            }
+            if (first >= lines.length || !isProductName(tidy(withoutTrailingPrice(lines[first])))) {
+                continue;
+            }
+            List<String> items = itemsFrom(lines, first);
+            if (!items.isEmpty()) {
+                return items;
+            }
         }
+        return List.of();
+    }
+
+    /**
+     * Whether the whole line is the table's column names and nothing else: "Producten Aantal prijs".
+     *
+     * <p>A shop can head its list this way and never write a sentence introducing it, and one that
+     * does put a heading higher up may be heading something else — an invoice repeats the words "Je
+     * bestelling" above the order number and the address, with the actual goods printed further down
+     * under these column names. That is why a block that turns out to hold nothing is not the end of
+     * the search: the next one is tried, and the one after that.
+     */
+    private static boolean isColumnHeading(String line) {
+        // The tax note a shop hangs off a column name — "Prijs (incl. btw)" — is part of the heading
+        // and is dropped before the words are counted. A heading that wraps leaves its second half on
+        // a line of its own, so the check has to recognise "(incl. btw) Aantal btw Totaal" as heading
+        // too; read as a product it became the title of two grocery orders.
+        String words = line.replaceAll("\\([^)]*\\)", " ").replaceAll("[.,:|]", " ").trim();
+        if (words.isEmpty()) {
+            return false;
+        }
+        String[] parts = words.split("\\s+");
+        if (parts.length < 2 || parts.length > 6) {
+            return false;
+        }
+        for (String word : parts) {
+            if (!COLUMN_WORDS.contains(word.toLowerCase(Locale.ROOT))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static final Set<String> COLUMN_WORDS = Set.of(
+            "product", "producten", "artikel", "artikelen", "omschrijving", "beschrijving", "description",
+            "item", "items", "aantal", "hoeveelheid", "qty", "quantity", "prijs", "price", "stukprijs",
+            "bedrag", "amount", "totaal", "total", "subtotaal", "subtotal", "btw", "vat", "incl",
+            "inclusief", "excl", "exclusief",
+            // The German shops in this mailbox head the same table in their own words.
+            "preis", "anzahl", "menge", "gesamt", "summe", "mwst", "stück", "stuks");
+
+    private static List<String> itemsFrom(String[] lines, int start) {
+        List<String> items = new ArrayList<>();
         int limit = Math.min(lines.length, start + BLOCK_LINES);
         for (int i = start; i < limit; i++) {
             if (BLOCK_END.matcher(lines[i]).find()) {
                 break;
+            }
+            if (isColumnHeading(lines[i])) {
+                continue;
             }
             String candidate = tidy(withoutTrailingPrice(lines[i]));
             if (isProductName(candidate) && !containsIgnoringCase(items, candidate)) {
