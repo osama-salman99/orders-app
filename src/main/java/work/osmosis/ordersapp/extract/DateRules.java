@@ -91,8 +91,28 @@ public final class DateRules {
                 weakest = readRelative(window, sentOn);
             }
         }
-        return weakest;
+        return weakest != null ? weakest : dayNamedFirst(text, sentOn);
     }
+
+    /**
+     * The promise written the other way round, with the day at the front: "Morgen komen we uw pakket
+     * van <verkoper> afleveren". Every anchor above expects the delivering word to come first, so a
+     * sentence that opens on the day slips past all of them and the email promises nothing. Read only
+     * when nothing else in the email gave a date, since a day word on its own means very little.
+     */
+    private static DeliveryEstimate dayNamedFirst(String text, LocalDate sentOn) {
+        Matcher m = DAY_FIRST.matcher(text);
+        if (!m.find()) {
+            return null;
+        }
+        String day = m.group(1).toLowerCase(Locale.ROOT);
+        return DeliveryEstimate.on(day.equals("morgen") || day.equals("tomorrow") ? sentOn.plusDays(1) : sentOn);
+    }
+
+    private static final Pattern DAY_FIRST = Pattern.compile(
+            "\\b(vandaag|morgen|today|tomorrow)\\b[^\\n]{0,60}?"
+                    + "\\b(?:bezorg\\w*|aflever\\w*|kom(?:t|en)\\s+we|deliver\\w*)",
+            Pattern.CASE_INSENSITIVE);
 
     /** Reads a written-out date, and a second one after it when the shop gave a window. */
     private static DeliveryEstimate readDates(String window, LocalDate sentOn) {
