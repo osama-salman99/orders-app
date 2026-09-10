@@ -22,6 +22,7 @@ import java.util.Set;
  * @param tracking parcel numbers, which are unique everywhere and join a carrier's mail to a shop's
  * @param total what it cost, formatted for display
  * @param itemSummary what was bought, when the email lists it — null far more often than not
+ * @param imageUrl where the shop's picture of the product lives, when the email showed one
  * @param delivery when it is expected
  * @param stage how far along it is
  */
@@ -36,6 +37,7 @@ public record EmailFacts(
         Set<TrackingNumber> tracking,
         String total,
         String itemSummary,
+        String imageUrl,
         DeliveryEstimate delivery,
         Stage stage) {
 

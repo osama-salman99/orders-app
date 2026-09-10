@@ -92,9 +92,33 @@ public class Order {
      */
     private Instant markedDeliveredAt;
 
+    /**
+     * When the reader said this had <em>not</em> arrived, despite a shop saying it had.
+     *
+     * <p>Shops are wrong about this more often than the confident wording of their mail suggests: a
+     * parcel is scanned as delivered at the depot, left with a neighbour who is out, or handed to
+     * the wrong door. Until this existed the page treated "delivered" from a shop as beyond argument
+     * and offered no control at all on such an order, which left the one case where the reader most
+     * needs to disagree as the one case they could not.
+     *
+     * <p>It is not permanent, and deliberately so. A note here stands only until the next email
+     * about the order arrives — see {@link #isDelivered()} — because a later email is newer evidence
+     * than the note, and an order that really does turn up the following day should close itself
+     * rather than sit on the list waiting to be ticked off a second time.
+     */
+    private Instant markedNotDeliveredAt;
+
     /** The subject of the email that best describes the order — usually the confirmation. */
     @Column(length = 500)
     private String title;
+
+    /**
+     * The shop's picture of what was bought, taken from whichever of the order's emails showed one.
+     * Null for most orders: plenty of shops send text-only confirmations, and a delivery company
+     * never knows what is inside the parcel.
+     */
+    @Column(length = 1000)
+    private String imageUrl;
 
     public Long getId() {
         return id;
@@ -204,9 +228,32 @@ public class Order {
         this.markedDeliveredAt = markedDeliveredAt;
     }
 
-    /** True once this has arrived: either a shop said so, or the reader did. */
+    public Instant getMarkedNotDeliveredAt() {
+        return markedNotDeliveredAt;
+    }
+
+    public void setMarkedNotDeliveredAt(Instant markedNotDeliveredAt) {
+        this.markedNotDeliveredAt = markedNotDeliveredAt;
+    }
+
+    /**
+     * True once this has arrived: either a shop said so, or the reader did — unless the reader has
+     * since said it did not, and nothing has been heard about it since.
+     */
     public boolean isDelivered() {
-        return markedDeliveredAt != null || (stage != null && stage.finished());
+        return !readerSaysNotHere() && (markedDeliveredAt != null || (stage != null && stage.finished()));
+    }
+
+    /**
+     * Whether the reader's word that this never turned up is still the last word on it.
+     *
+     * <p>An email that arrived after they said so replaces it. That is the whole of the rule: the
+     * note is a statement about what was known at the time, and a shop writing again — to say it has
+     * been redelivered, or that it is on its way after all — is a newer account of the same parcel.
+     */
+    public boolean readerSaysNotHere() {
+        return markedNotDeliveredAt != null
+                && (lastEmailAt == null || !lastEmailAt.isAfter(markedNotDeliveredAt));
     }
 
     public String getTitle() {
@@ -215,5 +262,13 @@ public class Order {
 
     public void setTitle(String title) {
         this.title = title;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
     }
 }

@@ -64,17 +64,45 @@ public final class TrackingRules {
                     + "|parcelnumber|shipmentnumber|pieceid)=([0-9A-Z]{8,26})",
             Pattern.CASE_INSENSITIVE);
 
+    /**
+     * The number as the email states it to a machine rather than to a reader.
+     *
+     * <p>Shops increasingly mark their mail up with schema.org's delivery vocabulary so that a mail
+     * client can show a "track this parcel" card, and that markup names the parcel outright. It
+     * never reaches the flattened body, because flattening keeps what a person would read and this
+     * lives in a script block — so bol's own emails about a parcel appeared to mention no parcel at
+     * all, while PostNL's email about the very same one did. The two halves of one delivery sat on
+     * the page as two separate orders: a bol order that seemed never to have shipped, and a bare
+     * carrier card with nothing in it but a number.
+     *
+     * <p>Trusted without a keyword nearby because the key <em>is</em> the keyword, and a stronger
+     * one than any sentence: the shop has declared, in a format defined elsewhere and meant for
+     * machines, that this is the tracking number.
+     */
+    private static final Pattern STRUCTURED =
+            Pattern.compile("\"trackingNumber\"\\s*:\\s*\"([0-9A-Za-z][0-9A-Za-z-]{7,25})\"");
+
     private TrackingRules() {}
 
     /**
-     * Every tracking number the text can be trusted to contain, in the order they were found.
+     * Every tracking number the email can be trusted to contain, in the order they were found.
      *
      * @param text the flattened body of the email
+     * @param html the body before flattening, or null when there was none. Read only for the
+     *     structured markup described on {@link #STRUCTURED}; everything a person can see is
+     *     already in the text
      * @param sendingCarrier the carrier that sent the email, if one did — it is the best guess for
      *     any number whose shape does not name its own carrier
      */
-    public static Set<TrackingNumber> find(String text, String sendingCarrier) {
+    public static Set<TrackingNumber> find(String text, String html, String sendingCarrier) {
         Set<TrackingNumber> found = new LinkedHashSet<>();
+        if (html != null && !html.isBlank()) {
+            Matcher declared = STRUCTURED.matcher(html);
+            while (declared.find()) {
+                String number = declared.group(1).toUpperCase(Locale.ROOT);
+                found.add(new TrackingNumber(carrierOf(number, sendingCarrier), number));
+            }
+        }
         if (text == null || text.isBlank()) {
             return found;
         }
@@ -106,6 +134,20 @@ public final class TrackingRules {
             }
         }
         return found;
+    }
+
+    /**
+     * Who carries a number that arrived without a sentence around it to say so. The shape is asked
+     * first, because {@code 3S…} is PostNL whoever passed the number on; the sender is the fallback,
+     * and a shop naming a parcel it has handed over says nothing about who has it.
+     */
+    private static String carrierOf(String number, String sendingCarrier) {
+        for (SelfIdentifying rule : STRONG) {
+            if (!"Post".equals(rule.carrier()) && rule.pattern().matcher(number).matches()) {
+                return rule.carrier();
+            }
+        }
+        return sendingCarrier == null ? "" : sendingCarrier;
     }
 
     private static String carrierOfLink(String link) {

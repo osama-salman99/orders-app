@@ -161,6 +161,26 @@ public class MimeReader {
     }
 
     /**
+     * The message's HTML, exactly as the shop wrote it.
+     *
+     * <p>Everything else about an email is read from the flattened text, which is the right thing
+     * for every rule but one: flattening deletes the images, and the picture of what was bought is
+     * only in the markup. So that one rule gets the markup, read back out of the archive rather than
+     * kept in the database — the archive exists so that anything can be worked out again later, and
+     * storing a second copy of every email to save re-parsing it would be a poor trade.
+     *
+     * @return the HTML, or null when the message carries none
+     */
+    public String htmlOf(byte[] raw) throws Exception {
+        MimeMessage message = new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw));
+        MimeMessage attached = findAttachedMessage(message);
+        Collected collected = new Collected();
+        collect(attached != null ? attached : message, collected);
+        String html = collected.html.toString();
+        return html.isBlank() ? null : html;
+    }
+
+    /**
      * Pulls readable text out of a message: the plain-text part if there is one, otherwise the HTML
      * flattened. Retailer mail is nearly always {@code multipart/alternative} carrying both, and the
      * plain-text half is usually the thinner of the two — so both are collected and the richer one

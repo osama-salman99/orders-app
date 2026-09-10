@@ -25,6 +25,8 @@ import work.osmosis.ordersapp.extract.EmailExtractor;
 import work.osmosis.ordersapp.extract.EmailFacts;
 import work.osmosis.ordersapp.extract.Stage;
 import work.osmosis.ordersapp.extract.TrackingNumber;
+import work.osmosis.ordersapp.ingest.EmailArchive;
+import work.osmosis.ordersapp.ingest.MimeReader;
 
 /**
  * Turns emails into orders, and keeps doing it as more emails arrive about the same purchase.
@@ -56,18 +58,24 @@ public class OrderAssembler {
     private final OrderClaimRepository claims;
     private final EmailCodeRepository codes;
     private final EmailExtractor extractor;
+    private final EmailArchive archive;
+    private final MimeReader mime;
 
     public OrderAssembler(
             ReceivedEmailRepository emails,
             OrderRepository orders,
             OrderClaimRepository claims,
             EmailCodeRepository codes,
-            EmailExtractor extractor) {
+            EmailExtractor extractor,
+            EmailArchive archive,
+            MimeReader mime) {
         this.emails = emails;
         this.orders = orders;
         this.claims = claims;
         this.codes = codes;
         this.extractor = extractor;
+        this.archive = archive;
+        this.mime = mime;
     }
 
     /** Reads one email with the current rules and files it, replacing anything a previous run said. */
@@ -83,6 +91,7 @@ public class OrderAssembler {
                 email.getSenderAddress(),
                 email.getSenderName(),
                 email.getBodyText(),
+                htmlOf(email),
                 email.getSentAt());
 
         email.setExtracted(
@@ -93,6 +102,7 @@ public class OrderAssembler {
                 joinTracking(facts.tracking()),
                 facts.total(),
                 facts.itemSummary(),
+                facts.imageUrl(),
                 facts.delivery() == null ? null : facts.delivery().from(),
                 facts.delivery() == null ? null : facts.delivery().to(),
                 facts.stage());
@@ -116,6 +126,26 @@ public class OrderAssembler {
         }
         if (email.getOrderId() != null) {
             rebuild(email.getOrderId());
+        }
+    }
+
+    /**
+     * The email's HTML, read back out of the archive.
+     *
+     * <p>Only the picture rule needs it, and it is fetched here rather than held in the database so
+     * that the stored copy of an email stays one flattened string. A message whose archive file has
+     * gone missing still extracts perfectly well from the text already stored — it just cannot show
+     * a picture — so this never fails an email that would otherwise have been read.
+     */
+    private String htmlOf(ReceivedEmail email) {
+        if (email.getArchivePath() == null || email.getArchivePath().isBlank()) {
+            return null;
+        }
+        try {
+            return mime.htmlOf(archive.read(email.getArchivePath()));
+        } catch (Exception e) {
+            log.debug("No archived HTML for email #{}: {}", email.getId(), e.toString());
+            return null;
         }
     }
 
@@ -240,21 +270,29 @@ public class OrderAssembler {
     private void mergeInto(Long from, Long into) {
         log.info("Merging order #{} into #{}: an email claimed both", from, into);
         // Everything else about an order can be worked out again from its emails, so it is left to
-        // the rebuild. This one thing cannot: if the reader ticked off the order that is about to
-        // disappear, that is a statement no email will ever repeat, and losing it would make the
-        // order reappear as outstanding. The earlier of the two marks wins, being when the reader
-        // first said the thing had arrived.
+        // the rebuild. These two cannot: if the reader ticked the order that is about to disappear
+        // off — or said it never turned up despite the shop's claim — that is a statement no email
+        // will ever repeat, and losing it would put the order back where they had already dealt with
+        // it. The earlier mark wins, being when the reader first said so.
         Order source = orders.findById(from).orElse(null);
         Order target = orders.findById(into).orElse(null);
-        if (source != null && target != null && source.getMarkedDeliveredAt() != null
-                && (target.getMarkedDeliveredAt() == null
-                    || source.getMarkedDeliveredAt().isBefore(target.getMarkedDeliveredAt()))) {
-            target.setMarkedDeliveredAt(source.getMarkedDeliveredAt());
+        if (source != null && target != null) {
+            if (earlier(source.getMarkedDeliveredAt(), target.getMarkedDeliveredAt())) {
+                target.setMarkedDeliveredAt(source.getMarkedDeliveredAt());
+            }
+            if (earlier(source.getMarkedNotDeliveredAt(), target.getMarkedNotDeliveredAt())) {
+                target.setMarkedNotDeliveredAt(source.getMarkedNotDeliveredAt());
+            }
             orders.save(target);
         }
         claims.findByOrderId(from).forEach(claim -> claim.setOrderId(into));
         emails.findByOrderIdOrderBySentAtAscIdAsc(from).forEach(other -> other.setOrderId(into));
         orders.deleteById(from);
+    }
+
+    /** Whether the mark being kept is one the reader made, and made first. */
+    private static boolean earlier(java.time.Instant candidate, java.time.Instant existing) {
+        return candidate != null && (existing == null || candidate.isBefore(existing));
     }
 
     /**
@@ -293,6 +331,15 @@ public class OrderAssembler {
                 .orElse(null));
         order.setOrderNumber(firstOrderNumber(belonging));
         order.setTotal(latest(newestFirst, ReceivedEmail::getTotal));
+        // The picture, from the earliest email that showed one — the same email the item list came
+        // from, so the row's words and its picture describe the same thing. A later email showing a
+        // different product would be one of several in the order, and quietly swapping the picture
+        // for it would make the row look like it had changed into something else.
+        order.setImageUrl(belonging.stream()
+                .map(ReceivedEmail::getImageUrl)
+                .filter(url -> url != null && !url.isBlank())
+                .findFirst()
+                .orElse(null));
 
         Stage stage = stageFrom(belonging);
         order.setStage(stage);

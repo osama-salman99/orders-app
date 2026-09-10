@@ -144,13 +144,20 @@
    */
   function isLate(order) {
     if (order.finished || order.dateAssumed) { return false; }
+    // "Late" means it has not turned up yet on a day it was promised, which is already the whole of
+    // what a missing parcel is. Saying both gives "Late · said delivered · never arrived" and a
+    // second count of the same order on the stats page.
+    if (order.markedNotDelivered) { return false; }
     var due = dueDay(order);
     if (!due || due >= todayIso) { return false; }
     return daysFromToday(due) >= -LATE_WINDOW_DAYS;
   }
 
-  // Three states are all a glance needs: still coming, arrived, or it is not coming.
+  // Three states are all a glance needs: still coming, arrived, or it is not coming. A fourth was
+  // added for the one case that is none of them — a parcel a shop swears it delivered and the
+  // reader says never turned up, which needs chasing and so must not look settled.
   function moodOf(order) {
+    if (order.stage === 'NOT_HERE') { return 'is-missing'; }
     if (order.stage === 'DELIVERED') { return 'is-done'; }
     if (order.stage === 'RETURNED' || order.stage === 'CANCELLED') { return 'is-stopped'; }
     if (order.stage === 'SHIPPED' || order.stage === 'OUT_FOR_DELIVERY'
@@ -158,11 +165,81 @@
     return '';
   }
 
+  /**
+   * The one thing the reader can say about an order that the emails cannot, and how to word it.
+   *
+   * <p>There is never more than one worth offering, so this picks it rather than showing two
+   * buttons and asking which. An order nobody has confirmed can be ticked off; one a shop claims it
+   * delivered can be contradicted, which is the case that used to have no control at all. Either
+   * mark, once set, turns the offer into taking it back.
+   *
+   * <p>Both pages read from here so that they cannot drift apart in either the wording or, worse,
+   * in which of the two things a press actually does.
+   */
+  function markChoice(order) {
+    if (order.markedNotDelivered) {
+      return {
+        what: 'not-delivered', on: false, undo: true,
+        short: 'Undo', long: 'It turned up after all',
+        hint: 'Go back to what the shop said and file this away with the completed orders',
+        note: 'You said this one never arrived.'
+      };
+    }
+    if (order.markedDelivered) {
+      return {
+        what: 'delivered', on: false, undo: true,
+        short: 'Undo', long: 'Not delivered after all',
+        hint: 'Put this back among the outstanding orders',
+        note: 'You marked this as arrived.'
+      };
+    }
+    if (order.stageFinished) {
+      return {
+        what: 'not-delivered', on: true, undo: false,
+        short: 'Never arrived', long: 'It never arrived',
+        hint: 'Say this one never turned up, and it comes back to the outstanding orders',
+        note: 'The shop says this one arrived.'
+      };
+    }
+    return {
+      what: 'delivered', on: true, undo: false,
+      short: 'Mark delivered', long: 'Mark as delivered',
+      hint: 'Say this one arrived, and file it away with the completed ones',
+      note: 'No shop has confirmed this arrived.'
+    };
+  }
+
   function text(tag, className, value) {
     var el = document.createElement(tag);
     if (className) { el.className = className; }
     if (value !== undefined && value !== null) { el.textContent = value; }
     return el;
+  }
+
+  /**
+   * The shop's picture of what was bought, when there is one.
+   *
+   * <p>It removes itself if it does not arrive. Some shops will not serve this service a picture at
+   * all, and the address is only ever known to have worked once the browser has drawn it — so rather
+   * than promise a picture and leave a broken-image mark where it failed, the frame is taken out and
+   * the row closes up around it. The alternative, checking first and only then drawing, would mean
+   * fetching everything twice.
+   */
+  function thumbOf(order, className) {
+    if (!order.image) { return null; }
+    var frame = text('span', className);
+    var img = document.createElement('img');
+    img.src = order.image;
+    img.alt = '';
+    // Told not to describe itself: it repeats the item name printed beside it, and a screen reader
+    // saying everything twice is worse than it saying it once.
+    img.setAttribute('aria-hidden', 'true');
+    img.addEventListener('load', function () { frame.classList.add('is-ready'); });
+    img.addEventListener('error', function () {
+      if (frame.parentNode) { frame.parentNode.removeChild(frame); }
+    });
+    frame.appendChild(img);
+    return frame;
   }
 
   // ---- the timeline ---------------------------------------------------------------------------
@@ -189,14 +266,18 @@
       openOrder(order.id, true);
     });
 
+    // The words of the row live in their own element rather than directly in the link, so that a
+    // picture can sit beside all of them instead of above them.
+    var words = text('div', 'entrywords');
+
     var line1 = text('div', 'line1');
     line1.appendChild(text('span', 'shop', order.shop || 'Unknown shop'));
     line1.appendChild(text('span', 'pill ' + (late ? 'is-late' : mood),
         late ? 'Late · ' + order.stageLabel : order.stageLabel));
     if (order.total) { line1.appendChild(text('span', 'amount', order.total)); }
-    a.appendChild(line1);
+    words.appendChild(line1);
 
-    if (order.title) { a.appendChild(text('p', 'what', order.title)); }
+    if (order.title) { words.appendChild(text('p', 'what', order.title)); }
 
     var meta = [];
     if (order.orderNumber) { meta.push(order.orderNumber); }
@@ -206,21 +287,22 @@
     // now sit together under a heading that says it once, and repeating it on all of them was
     // saying the same thing forty times over.
     if (order.emailCount > 1) { meta.push(order.emailCount + ' emails'); }
-    if (meta.length) { a.appendChild(text('div', 'meta', meta.join('  ·  '))); }
+    if (meta.length) { words.appendChild(text('div', 'meta', meta.join('  ·  '))); }
+
+    var thumb = thumbOf(order, 'thumb');
+    if (thumb) { a.appendChild(thumb); }
+    a.appendChild(words);
     row.appendChild(a);
 
-    // Nothing to offer when a shop has already confirmed it: that is a fact about the world, and
-    // not something to be argued with from here.
-    if (!order.stageFinished) {
-      var button = text('button', 'mark' + (order.markedDelivered ? ' is-undo' : ''),
-          order.markedDelivered ? 'Undo' : 'Mark delivered');
-      button.type = 'button';
-      button.title = order.markedDelivered
-          ? 'Put this back among the outstanding orders'
-          : 'Say this one arrived, and file it away with the completed ones';
-      button.addEventListener('click', function () { setDelivered(order, !order.markedDelivered, button); });
-      row.appendChild(button);
-    }
+    // Every row gets one, including the ones a shop has confirmed. That used to be treated as a
+    // fact beyond arguing with, which left the reader silent in exactly the case where they know
+    // something the emails do not: the parcel that was marked delivered and never came.
+    var choice = markChoice(order);
+    var button = text('button', 'mark' + (choice.undo ? ' is-undo' : ''), choice.short);
+    button.type = 'button';
+    button.title = choice.hint;
+    button.addEventListener('click', function () { setMarked(order, choice, button); });
+    row.appendChild(button);
     return row;
   }
 
@@ -399,15 +481,13 @@
 
   function markControl(order) {
     var wrapper = text('div', 'mark-row');
-    var button = text('button', 'mark' + (order.markedDelivered ? ' is-undo' : ''),
-        order.markedDelivered ? 'Not delivered after all' : 'Mark as delivered');
+    var choice = markChoice(order);
+    var button = text('button', 'mark' + (choice.undo ? ' is-undo' : ''), choice.long);
     button.type = 'button';
-    var note = text('span', 'mark-note', order.markedDelivered
-        ? 'You marked this as arrived.'
-        : 'No shop has confirmed this arrived.');
+    var note = text('span', 'mark-note', choice.note);
     button.addEventListener('click', function () {
       button.disabled = true;
-      sendMark(order, !order.markedDelivered, false)
+      sendMark(order, choice.what, choice.on, false)
         .then(function (updated) {
           // The wording and the colour of the heading both follow from this, so the whole view is
           // drawn again from the answer the server gave — and the timeline behind it is told too.
@@ -443,6 +523,10 @@
     stageLine.className = mood ? 'pill ' + mood : 'tagline';
 
     var summary = card(null, order.title || 'Order');
+    // Above the facts rather than beside them: what was bought is the thing being looked at, and the
+    // numbers underneath are what the reader came to check about it.
+    var picture = thumbOf(order, 'shot');
+    if (picture) { summary.appendChild(picture); }
     var facts = text('div', 'facts');
     facts.appendChild(fact('Expected', expectedText(order)));
     if (order.orderNumber) { facts.appendChild(fact('Order number', order.orderNumber)); }
@@ -460,11 +544,15 @@
         + 'a parcel is delivered, so it may well have arrived — but nothing here knows that, and it '
         + 'stays on the list until you say so.'));
     }
-    // A shop's own confirmation is a fact and not something to argue with from this page; the
-    // reader's own is a note they are free to take back.
-    if (!order.stageFinished) {
-      summary.appendChild(markControl(order));
+    if (order.markedNotDelivered) {
+      summary.appendChild(text('p', null,
+        'The shop’s emails say this was delivered and you have said it was not, so it stays '
+        + 'among the outstanding orders. Nothing about the emails below has been changed. If the '
+        + 'shop writes again about this order, that newer word takes over from yours.'));
     }
+    // Always offered, and on a shop-confirmed order it is the more useful of the two directions:
+    // see markChoice for which way round it goes.
+    summary.appendChild(markControl(order));
     host.appendChild(summary);
 
     if (order.parcels.length) {
@@ -613,6 +701,12 @@
     if (late.length) {
       nowRow.appendChild(figure(String(late.length),
           late.length === 1 ? 'past the day it was promised' : 'past the day they were promised', 'is-late'));
+    }
+    // Counted apart from the late ones because it is a different problem: a late parcel is still
+    // coming, and one a shop called delivered is not going to arrive by waiting for it.
+    var missing = all.filter(function (o) { return o.markedNotDelivered; }).length;
+    if (missing) {
+      nowRow.appendChild(figure(String(missing), 'said delivered, never arrived', 'is-missing'));
     }
     now.appendChild(nowRow);
     if (!open.length) {
@@ -893,26 +987,32 @@
       .then(function (token) { csrf = token; return token; });
   }
 
-  function sendMark(order, delivered, retry) {
+  /**
+   * Records what the reader says about whether an order arrived.
+   *
+   * <p>`what` is 'delivered' when they are ticking one off, 'not-delivered' when they are saying a
+   * parcel a shop called delivered never turned up. `on` is false to withdraw either.
+   */
+  function sendMark(order, what, on, retry) {
     return csrfToken(retry).then(function (token) {
       var headers = {};
       headers[token.headerName] = token.token;
-      return fetch('/api/orders/' + order.id + '/delivered', {
-        method: delivered ? 'POST' : 'DELETE',
+      return fetch('/api/orders/' + order.id + '/' + what, {
+        method: on ? 'POST' : 'DELETE',
         credentials: 'same-origin',
         headers: headers
       });
     }).then(function (response) {
       // A session that was renewed in another tab leaves a stale token behind. Worth one quiet
       // second attempt with a fresh one before troubling anybody about it.
-      if (response.status === 403 && !retry) { return sendMark(order, delivered, true); }
+      if (response.status === 403 && !retry) { return sendMark(order, what, on, true); }
       return response.ok ? response.json() : Promise.reject(response.status);
     });
   }
 
-  function setDelivered(order, delivered, button) {
+  function setMarked(order, choice, button) {
     button.disabled = true;
-    sendMark(order, delivered, false)
+    sendMark(order, choice.what, choice.on, false)
       .then(function (updated) {
         remember(updated);
         listDirty = false;

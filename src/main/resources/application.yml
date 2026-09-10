@@ -83,6 +83,10 @@ orders:
   # Where a copy of the database is put before the rules are replayed over the whole archive, which
   # is the one routine operation that rewrites nearly every row. The three most recent are kept.
   backup-dir: ${ORDERS_BACKUP_DIR:./data/backups}
+  # Local copies of the shops' product photographs, so the page never asks a retailer for one — the
+  # links rot, they sit outside the login wall, and each one would tell a shop when this order is
+  # being looked at. Disposable: delete it and the pictures are fetched again.
+  image-dir: ${ORDERS_IMAGE_DIR:./data/images}
   # Where the parcels go. PostNL's tracking page refuses a barcode on its own and asks for the
   # delivery postcode, so it has to be part of the link; every other carrier ignores it. Left blank
   # the links still work for the others and PostNL simply asks for the postcode as it does today.

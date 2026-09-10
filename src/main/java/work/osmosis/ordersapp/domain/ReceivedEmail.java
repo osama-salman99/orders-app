@@ -147,6 +147,15 @@ public class ReceivedEmail {
     @Column(length = 200)
     private String itemSummary;
 
+    /**
+     * Where the shop's picture of the product lives. Only the address is kept: the picture itself is
+     * fetched once and cached on disk, so this stays a short string and the archive stays the only
+     * thing that has to be preserved. Generous length because retailer image URLs carry a long tail
+     * of resizing and signing parameters.
+     */
+    @Column(length = 1000)
+    private String imageUrl;
+
     private LocalDate expectedFrom;
 
     private LocalDate expectedTo;
@@ -290,6 +299,10 @@ public class ReceivedEmail {
         return itemSummary;
     }
 
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
     public Stage getStage() {
         return stage;
     }
@@ -303,6 +316,7 @@ public class ReceivedEmail {
             String trackingNumbers,
             String total,
             String itemSummary,
+            String imageUrl,
             LocalDate expectedFrom,
             LocalDate expectedTo,
             Stage stage) {
@@ -313,6 +327,7 @@ public class ReceivedEmail {
         this.trackingNumbers = trackingNumbers;
         this.total = total;
         this.itemSummary = itemSummary;
+        this.imageUrl = imageUrl;
         this.expectedFrom = expectedFrom;
         this.expectedTo = expectedTo;
         this.stage = stage == null ? Stage.UNKNOWN : stage;
@@ -338,7 +353,7 @@ public class ReceivedEmail {
         this.statusReason = null;
         this.extractorVersion = 0;
         // The conclusions drawn from the previous copy no longer apply to these bytes.
-        setExtracted(null, null, false, null, null, null, null, null, null, Stage.UNKNOWN);
+        setExtracted(null, null, false, null, null, null, null, null, null, null, Stage.UNKNOWN);
         this.orderId = null;
     }
 }

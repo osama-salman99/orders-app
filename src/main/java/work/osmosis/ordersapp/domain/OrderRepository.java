@@ -19,4 +19,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
      */
     @Query("select o from Order o order by o.deliveryDateAssumed asc, o.sortDate asc, o.id asc")
     List<Order> timeline();
+
+    /**
+     * Every picture the orders refer to, newest order first.
+     *
+     * <p>Only the addresses, because the caller is deciding what still needs downloading and has no
+     * use for the rest of the order. Newest first so that if a run is cut short, what was fetched is
+     * what the reader is most likely to be looking at.
+     */
+    @Query("select o.imageUrl from Order o where o.imageUrl is not null order by o.id desc")
+    List<String> imageUrls();
 }

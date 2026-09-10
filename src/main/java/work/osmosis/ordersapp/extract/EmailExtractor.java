@@ -25,7 +25,7 @@ public class EmailExtractor {
      * Bump this whenever any rule in this package changes. Every stored email with a lower number is
      * read again in the background, so a fix reaches the whole archive and not just new arrivals.
      */
-    public static final int VERSION = 11;
+    public static final int VERSION = 13;
 
     private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
 
@@ -35,23 +35,32 @@ public class EmailExtractor {
      * @param senderName the name beside that address, which is the only thing naming a shop that
      *     sends through a host shared by thousands of them
      * @param text the body, already flattened out of HTML
+     * @param html the same body before it was flattened, or null when the message had no HTML part.
+     *     Two rules need it, and for the same reason: flattening keeps what a person would read and
+     *     throws away everything else, which is where the pictures and the shop's own machine-readable
+     *     statement of the parcel number both live
      * @param sentAt when it was sent, which is what all relative delivery wording is measured from
      */
     public EmailFacts read(
-            String subject, String senderAddress, String senderName, String text, java.time.Instant sentAt) {
+            String subject,
+            String senderAddress,
+            String senderName,
+            String text,
+            String html,
+            java.time.Instant sentAt) {
         Senders.Sender sender = Senders.identify(senderAddress, senderName);
         String body = text == null ? "" : text;
         String subjectLine = subject == null ? "" : subject;
 
         Set<TrackingNumber> tracking = TrackingRules.find(
-                subjectLine + "\n" + body, sender.carrier() ? sender.name() : null);
+                subjectLine + "\n" + body, html, sender.carrier() ? sender.name() : null);
         Set<String> orderNumbers = OrderNumberRules.find(subjectLine, body, tracking);
 
         OrderClassifier.Verdict verdict = OrderClassifier.classify(
                 senderAddress, sender.carrier(), subjectLine, body, orderNumbers, tracking);
         if (!verdict.order()) {
             return new EmailFacts(false, verdict.reason(), sender.key(), sender.name(), sender.carrier(),
-                    Set.of(), Set.of(), Set.of(), null, null, null, Stage.UNKNOWN);
+                    Set.of(), Set.of(), Set.of(), null, null, null, null, Stage.UNKNOWN);
         }
 
         LocalDate sentOn = (sentAt == null ? java.time.Instant.now() : sentAt).atZone(AMSTERDAM).toLocalDate();
@@ -61,6 +70,10 @@ public class EmailExtractor {
             // "Your parcel has been delivered" rarely repeats the date. The email is the evidence.
             delivery = DeliveryEstimate.on(sentOn);
         }
+
+        // Read once and used twice: the picture rule matches the shop's alt text against the item
+        // name, so it needs the same answer the page will show rather than a second reading of it.
+        String items = ItemRules.find(subjectLine, body);
 
         // A carrier's subject usually names the shop it is delivering for, and that name is worth
         // more on the page than the carrier's own. It stays out of the order's identity: the key
@@ -91,7 +104,10 @@ public class EmailExtractor {
                 // else — the customs duty it is asking to be paid before it will hand the parcel
                 // over.
                 sender.carrier() ? null : MoneyRules.findTotal(body),
-                ItemRules.find(subjectLine, body),
+                items,
+                // A delivery company shows a cartoon van, never the goods: it has no idea what is in
+                // the parcel. Only the shop's own mail is worth looking through for a picture.
+                sender.carrier() ? null : ImageRules.find(html, items),
                 delivery,
                 stage);
     }

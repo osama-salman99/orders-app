@@ -626,6 +626,69 @@ header.top .sidelink {
     min-width: 0;
     color: inherit;
     text-decoration: none;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.entrywords {
+    /* Without this the long item line refuses to shorten and pushes the amount off the row. */
+    min-width: 0;
+    flex: 1;
+}
+
+/*
+ * The shop's picture of what was bought.
+ *
+ * Sized once and never by the picture: they arrive at every shape a retailer felt like sending, and
+ * a row whose height follows its photograph makes the timeline ripple. The frame is what the layout
+ * sees; the picture is fitted inside it and centred, and until it has loaded the frame is a plain
+ * tinted square rather than an empty gap that fills in and shoves the text sideways.
+ */
+.thumb {
+    flex: none;
+    width: 54px;
+    height: 54px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--panel-hi);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+.thumb.is-ready {
+    opacity: 1;
+}
+
+.thumb img,
+.shot img {
+    max-width: 100%;
+    max-height: 100%;
+    /* contain, not cover: a cropped product photograph can cut off the very thing being shown. */
+    object-fit: contain;
+}
+
+/* The same picture on the order's own page, where there is room to actually look at it. */
+.shot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 190px;
+    margin: 14px 0 4px;
+    border-radius: var(--radius-sm);
+    background: var(--panel-hi);
+    border: 1px solid var(--line);
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+.shot.is-ready {
+    opacity: 1;
 }
 
 .mark {
@@ -727,6 +790,25 @@ header.top .sidelink {
     color: var(--bad);
     background: rgba(217, 119, 87, 0.14);
     border-color: rgba(217, 119, 87, 0.45);
+}
+
+/*
+ * The shop said it arrived and the reader says it did not.
+ *
+ * Louder than a late order, because it is a worse thing: late means waiting, this means chasing
+ * someone. The dot keeps the same warm colour as late with a ring around it, and the label is the
+ * only filled-in pill on either page — nothing else needs to shout, so nothing else does.
+ */
+.entry.is-missing::before {
+    border-color: var(--bad);
+    background: var(--bad);
+    box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.25);
+}
+
+.pill.is-missing {
+    color: var(--bg);
+    background: var(--bad);
+    border-color: var(--bad);
 }
 
 /* The same act on the detail page, where there is room to say what it means. */
@@ -833,7 +915,8 @@ header.top .sidelink {
 }
 
 /* The one figure on the page that means something needs doing. */
-.figure.is-late .figvalue {
+.figure.is-late .figvalue,
+.figure.is-missing .figvalue {
     color: var(--bad);
 }
 
