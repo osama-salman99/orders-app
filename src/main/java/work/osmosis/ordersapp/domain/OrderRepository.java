@@ -21,6 +21,19 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> timeline();
 
     /**
+     * The orders this one was sent out to make up for.
+     *
+     * <p>A list rather than a single order, because one parcel can stand in for more than one: two
+     * things lost out of the same delivery can perfectly well come back as a single replacement, and
+     * refusing to record that would only mean the second one stayed on the list for ever.
+     */
+    List<Order> findByReplacedByOrderId(Long replacedByOrderId);
+
+    /** Every order that is standing in for an earlier one, for building both directions at once. */
+    @Query("select o from Order o where o.replacedByOrderId is not null")
+    List<Order> replacedOnes();
+
+    /**
      * Every picture the orders refer to, newest order first.
      *
      * <p>Only the addresses, because the caller is deciding what still needs downloading and has no

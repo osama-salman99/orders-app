@@ -832,6 +832,101 @@ header.top .sidelink {
     color: var(--text-faint);
 }
 
+/* A mention of another order, inside a sentence about this one. */
+.orderlink {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid var(--accent-soft);
+}
+
+.orderlink:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+
+/*
+ * Choosing which order stood in for this one. It takes the whole width under the button because
+ * order numbers are long, and nothing here can be shortened without making the choice harder.
+ */
+.picker {
+    flex-basis: 100%;
+    /* Without this the list takes its width from the longest product name inside it and pushes the
+     * whole page sideways on a phone, instead of the names being shortened to fit. */
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.picker[hidden] {
+    display: none;
+}
+
+.picker > .mark-note {
+    margin: 0;
+}
+
+.pick {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg-soft);
+}
+
+/* The one the shop's own words point at, lifted out of an otherwise flat list. */
+.pick.is-suggested {
+    border-color: var(--accent-soft);
+    background: var(--accent-glow);
+}
+
+.pickwords {
+    min-width: 0;
+    flex: 1;
+}
+
+.pickline {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.picknum {
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.pick .amount {
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+}
+
+.pick .meta {
+    margin-top: 4px;
+    color: var(--text-faint);
+    font-size: 0.82rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pickwhy {
+    margin-top: 4px;
+    color: var(--accent);
+    font-size: 0.8rem;
+}
+
+.pick .mark {
+    font-size: 0.8rem;
+    padding: 6px 14px;
+}
+
 /*
  * Hover styling, kept away from touch screens.
  *
@@ -871,6 +966,14 @@ header.top .sidelink {
         color: var(--text-dim);
         border-color: var(--text-faint);
         background: transparent;
+    }
+
+    .orderlink:hover {
+        border-bottom-color: var(--accent);
+    }
+
+    .pick:hover {
+        border-color: var(--accent-soft);
     }
 }
 

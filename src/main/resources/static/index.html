@@ -157,6 +157,9 @@
   // added for the one case that is none of them — a parcel a shop swears it delivered and the
   // reader says never turned up, which needs chasing and so must not look settled.
   function moodOf(order) {
+    // Settled, but not by arriving. It belongs with returned and cancelled: the matter is closed
+    // and nothing came of this particular order.
+    if (order.stage === 'REPLACED') { return 'is-stopped'; }
     if (order.stage === 'NOT_HERE') { return 'is-missing'; }
     if (order.stage === 'DELIVERED') { return 'is-done'; }
     if (order.stage === 'RETURNED' || order.stage === 'CANCELLED') { return 'is-stopped'; }
@@ -177,6 +180,18 @@
    * in which of the two things a press actually does.
    */
   function markChoice(order) {
+    // The link closes the order, so while it stands it is the only thing left to say about it.
+    // Offering "it turned up after all" underneath would be offering to reopen an order by a route
+    // that leaves the replacement still standing in for it.
+    if (order.replacedBy) {
+      return {
+        what: 'replaced-by', on: false, undo: true,
+        // "Undo" would sit in a list beside other buttons that undo something else entirely.
+        short: 'Not re-ordered', long: 'Not re-ordered after all',
+        hint: 'Unlink ' + order.replacedBy.name + ' and bring this back to the outstanding orders',
+        note: 'You said this one was re-ordered as ' + order.replacedBy.name + '.'
+      };
+    }
     if (order.markedNotDelivered) {
       return {
         what: 'not-delivered', on: false, undo: true,
@@ -504,6 +519,116 @@
     return wrapper;
   }
 
+  /** A link to another order, which opens in the same way a row does rather than reloading. */
+  function orderLink(link) {
+    var a = text('a', 'orderlink', link.name);
+    a.href = '/orders/' + link.id;
+    a.addEventListener('click', function (event) {
+      if (!ownClick(event)) { return; }
+      event.preventDefault();
+      openOrder(link.id, true);
+    });
+    return a;
+  }
+
+  /** A sentence with a link to another order dropped into the middle of it. */
+  function sentenceAbout(before, link, after) {
+    var p = text('p', null, before);
+    p.appendChild(orderLink(link));
+    p.appendChild(document.createTextNode(after));
+    return p;
+  }
+
+  /**
+   * Saying that an order never came and another one was sent out in its place.
+   *
+   * <p>Two orders, not one: they have their own numbers, their own confirmations and their own
+   * delivery dates, and welding them together would be undone the next time every order is rebuilt
+   * from its emails. So this only records which one stood in for which — and then the first drops
+   * off the list of outstanding orders, because there is nothing left to wait for on it.
+   *
+   * <p>The shop is no help in choosing. Its replacement confirmation names the new order number and
+   * nowhere mentions the old one, so the list below is a short list of possibilities with the
+   * likeliest at the top, and the reader — who is the one who telephoned — picks from it.
+   */
+  function reorderControl(order) {
+    var wrapper = text('div', 'mark-row');
+    var button = text('button', 'mark', 'It was re-ordered');
+    button.type = 'button';
+    var note = text('span', 'mark-note', 'Never turned up and the shop sent it out again under a new number?');
+    var panel = text('div', 'picker');
+    panel.hidden = true;
+
+    button.addEventListener('click', function () {
+      if (!panel.hidden) {
+        panel.hidden = true;
+        button.textContent = 'It was re-ordered';
+        // Backing out of the question is not an affirmative act and should not go green for one.
+        button.classList.remove('is-undo');
+        return;
+      }
+      panel.hidden = false;
+      button.textContent = 'Never mind';
+      button.classList.add('is-undo');
+      if (panel.dataset.loaded) { return; }
+      panel.appendChild(text('p', 'mark-note', 'Looking for it…'));
+      fetch('/api/orders/' + order.id + '/replacements', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+        .then(function (candidates) {
+          panel.dataset.loaded = '1';
+          panel.textContent = '';
+          if (!candidates.length) {
+            panel.appendChild(text('p', 'mark-note', 'There is no later order from this shop to point '
+                + 'at. The replacement has to be in here before it can be linked — it arrives with '
+                + 'the shop’s confirmation of it.'));
+            return;
+          }
+          panel.appendChild(text('p', 'mark-note', 'Which order took its place?'));
+          candidates.forEach(function (c) { panel.appendChild(candidateRow(order, c)); });
+        })
+        .catch(function () {
+          panel.textContent = '';
+          panel.appendChild(text('p', 'mark-note', 'That list could not be loaded.'));
+        });
+    });
+
+    wrapper.appendChild(button);
+    wrapper.appendChild(note);
+    wrapper.appendChild(panel);
+    return wrapper;
+  }
+
+  function candidateRow(order, candidate) {
+    var row = text('div', 'pick' + (candidate.suggested ? ' is-suggested' : ''));
+    var words = text('div', 'pickwords');
+    var line = text('div', 'pickline');
+    line.appendChild(text('span', 'picknum', candidate.orderNumber || 'no order number'));
+    if (candidate.total) { line.appendChild(text('span', 'amount', candidate.total)); }
+    if (candidate.sortDate) { line.appendChild(text('span', 'mark-note', dayText(candidate.sortDate))); }
+    words.appendChild(line);
+    if (candidate.title) { words.appendChild(text('div', 'meta', candidate.title)); }
+    if (candidate.why) { words.appendChild(text('div', 'pickwhy', candidate.why)); }
+    row.appendChild(words);
+
+    var choose = text('button', 'mark', 'This one');
+    choose.type = 'button';
+    choose.addEventListener('click', function () {
+      choose.disabled = true;
+      sendLink(order, candidate.id)
+        .then(function (updated) {
+          remember(updated);
+          renderDetail(updated, emailsOf(updated.id));
+        })
+        .catch(function () {
+          choose.disabled = false;
+          choose.textContent = 'did not save';
+          choose.classList.add('is-bad');
+        });
+    });
+    row.appendChild(choose);
+    return row;
+  }
+
   /**
    * Draws an order in full. The emails are passed separately because the timeline already knows
    * everything else about it: the page can be complete except for its history the instant a row is
@@ -544,15 +669,34 @@
         + 'a parcel is delivered, so it may well have arrived — but nothing here knows that, and it '
         + 'stays on the list until you say so.'));
     }
-    if (order.markedNotDelivered) {
+    // Not said once the order has been replaced: it would claim the order is still outstanding, and
+    // the paragraph below says the opposite and is the truer of the two by then.
+    if (order.markedNotDelivered && !order.replacedBy) {
       summary.appendChild(text('p', null,
         'The shop’s emails say this was delivered and you have said it was not, so it stays '
         + 'among the outstanding orders. Nothing about the emails below has been changed. If the '
         + 'shop writes again about this order, that newer word takes over from yours.'));
     }
+    if (order.replacedBy) {
+      summary.appendChild(sentenceAbout(
+        'This one never turned up, and the shop sent out ', order.replacedBy,
+        ' to make up for it. Both are kept — they are two orders with their own numbers and their '
+        + 'own emails — but there is nothing left to wait for on this one, so it sits with the '
+        + 'finished orders and only the replacement is still counted as owed.'));
+    }
+    order.replaces.forEach(function (earlier) {
+      summary.appendChild(sentenceAbout(
+        'This was sent out to make up for ', earlier, ', which never arrived.'));
+    });
     // Always offered, and on a shop-confirmed order it is the more useful of the two directions:
     // see markChoice for which way round it goes.
     summary.appendChild(markControl(order));
+    if (!order.replacedBy && !order.finished) {
+      // Only on an order that is still outstanding, and only here rather than on the timeline row:
+      // telephoning a shop about a parcel that never came is a rare thing to have done, and the row
+      // has room for the answer but not for the question.
+      summary.appendChild(reorderControl(order));
+    }
     host.appendChild(summary);
 
     if (order.parcels.length) {
@@ -704,9 +848,16 @@
     }
     // Counted apart from the late ones because it is a different problem: a late parcel is still
     // coming, and one a shop called delivered is not going to arrive by waiting for it.
-    var missing = all.filter(function (o) { return o.markedNotDelivered; }).length;
+    // One that was re-ordered is left to the figure beside this one, so that a parcel which went
+    // missing and was then put right is counted once rather than standing in both.
+    var missing = all.filter(function (o) { return o.markedNotDelivered && !o.replacedBy; }).length;
     if (missing) {
       nowRow.appendChild(figure(String(missing), 'said delivered, never arrived', 'is-missing'));
+    }
+    var reordered = all.filter(function (o) { return o.replacedBy; }).length;
+    if (reordered) {
+      nowRow.appendChild(figure(String(reordered),
+          reordered === 1 ? 'never came and was sent again' : 'never came and were sent again'));
     }
     now.appendChild(nowRow);
     if (!open.length) {
@@ -733,9 +884,13 @@
     host.appendChild(ended);
 
     // What it came to ---------------------------------------------------------------------------
+    // An order that was replaced was paid for once, not twice: the shop sent the goods again under a
+    // new number rather than charging again. Both rows carry the same total, so counting both would
+    // put money into this sum that was never spent. The replacement is the one that stays.
+    var spendable = all.filter(function (o) { return !o.replacedBy; });
     var priced = 0;
     var spent = 0;
-    all.forEach(function (o) {
+    spendable.forEach(function (o) {
       var amount = euros(o.total);
       if (amount !== null) { priced++; spent += amount; }
     });
@@ -745,9 +900,15 @@
       costRow.appendChild(figure(money(spent), 'across ' + priced + ' orders that named a price'));
       costRow.appendChild(figure(money(spent / priced), 'the average of those'));
       cost.appendChild(costRow);
-      if (priced < all.length) {
-        cost.appendChild(text('p', 'aside', (all.length - priced) + ' orders never stated a total in a '
+      if (priced < spendable.length) {
+        cost.appendChild(text('p', 'aside', (spendable.length - priced) + ' orders never stated a total in a '
             + 'form worth trusting, so they are left out rather than guessed at.'));
+      }
+      if (reordered) {
+        cost.appendChild(text('p', 'aside', reordered === 1
+            ? 'One order that was sent out again is left out too, so the same purchase is not counted twice.'
+            : reordered + ' orders that were sent out again are left out too, so the same purchase is '
+              + 'not counted twice.'));
       }
       host.appendChild(cost);
     }
@@ -1006,6 +1167,27 @@
       // A session that was renewed in another tab leaves a stale token behind. Worth one quiet
       // second attempt with a fresh one before troubling anybody about it.
       if (response.status === 403 && !retry) { return sendMark(order, what, on, true); }
+      return response.ok ? response.json() : Promise.reject(response.status);
+    });
+  }
+
+  /**
+   * Records that another order was sent out to stand in for this one.
+   *
+   * <p>Kept apart from {@link sendMark} because it names a second order in the address, which that
+   * one has no way to say.
+   */
+  function sendLink(order, otherId, retry) {
+    return csrfToken(retry).then(function (token) {
+      var headers = {};
+      headers[token.headerName] = token.token;
+      return fetch('/api/orders/' + order.id + '/replaced-by/' + otherId, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: headers
+      });
+    }).then(function (response) {
+      if (response.status === 403 && !retry) { return sendLink(order, otherId, true); }
       return response.ok ? response.json() : Promise.reject(response.status);
     });
   }

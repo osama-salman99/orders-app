@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import work.osmosis.ordersapp.domain.Order;
 import work.osmosis.ordersapp.domain.OrderRepository;
 import work.osmosis.ordersapp.domain.ReceivedEmail;
 import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
+import work.osmosis.ordersapp.extract.ReplacementRules;
 import work.osmosis.ordersapp.extract.Stage;
 import work.osmosis.ordersapp.extract.TrackingNumber;
 import work.osmosis.ordersapp.order.OrderAssembler;
@@ -59,6 +61,10 @@ public class OrdersController {
      * @param image where to ask this service for the shop's picture of what was bought, or null when
      *     no email about this order showed one. Deliberately this service's own address rather than
      *     the retailer's: see {@code ProductImages} for why the page never links to a shop directly
+     * @param replacedBy the order sent out to make up for this one, when the reader has said there
+     *     was one. Its presence is what closes this order
+     * @param replaces the orders this one was sent out to make up for, usually none and occasionally
+     *     more than one
      */
     public record OrderRow(
             Long id,
@@ -79,7 +85,35 @@ public class OrdersController {
             boolean quiet,
             int emailCount,
             String image,
-            List<Parcel> parcels) {}
+            List<Parcel> parcels,
+            Link replacedBy,
+            List<Link> replaces) {}
+
+    /**
+     * Another order, named the way a person would recognise it.
+     *
+     * <p>Enough to show and to follow, and nothing else: the page has the whole list in hand and can
+     * look the rest up itself, and an order carrying full copies of its neighbours would grow a
+     * second copy of every field that ever has to be kept in step.
+     */
+    public record Link(Long id, String shop, String name) {}
+
+    /**
+     * An order that might be the replacement for another, offered for the reader to pick from.
+     *
+     * @param suggested whether there is a reason to think this is the one — the shop's own words
+     *     saying it is sending something out again, or a total matching to the cent
+     * @param why that reason in the words the page shows, or null when it is only a possibility
+     */
+    public record Candidate(
+            Long id,
+            String shop,
+            String title,
+            String orderNumber,
+            String total,
+            LocalDate sortDate,
+            boolean suggested,
+            String why) {}
 
     /** A parcel number with the page that will show where it is, when the carrier is known. */
     public record Parcel(String carrier, String number, String url) {}
@@ -92,9 +126,23 @@ public class OrdersController {
 
     @GetMapping("/api/orders")
     public List<OrderRow> list() {
+        // Both ends of every replacement link, worked out once for the whole list rather than looked
+        // up again for each of a few hundred rows that almost never have one.
+        List<Order> timeline = orders.timeline();
+        Map<Long, Order> byId = new LinkedHashMap<>();
+        timeline.forEach(order -> byId.put(order.getId(), order));
+        Map<Long, List<Order>> replacing = new LinkedHashMap<>();
+        for (Order order : timeline) {
+            if (order.getReplacedByOrderId() != null) {
+                replacing.computeIfAbsent(order.getReplacedByOrderId(), key -> new ArrayList<>()).add(order);
+            }
+        }
         List<OrderRow> rows = new ArrayList<>();
-        for (Order order : orders.timeline()) {
-            rows.add(rowOf(order));
+        for (Order order : timeline) {
+            rows.add(rowOf(
+                    order,
+                    order.getReplacedByOrderId() == null ? null : byId.get(order.getReplacedByOrderId()),
+                    replacing.getOrDefault(order.getId(), List.of())));
         }
         return rows;
     }
@@ -132,9 +180,17 @@ public class OrdersController {
      */
     private static final Duration LONG_SILENCE = Duration.ofDays(30);
 
+    /** One row, for the pages that are looking at a single order and can afford to ask. */
     private OrderRow rowOf(Order order) {
+        Order replacement = order.getReplacedByOrderId() == null
+                ? null
+                : orders.findById(order.getReplacedByOrderId()).orElse(null);
+        return rowOf(order, replacement, orders.findByReplacedByOrderId(order.getId()));
+    }
+
+    private OrderRow rowOf(Order order, Order replacement, List<Order> replaces) {
         Stage stage = order.getStage() == null ? Stage.UNKNOWN : order.getStage();
-        boolean quiet = !stage.finished() && !order.isDelivered() && hasGoneQuiet(order);
+        boolean quiet = !stage.finished() && !order.isSettled() && hasGoneQuiet(order);
         return new OrderRow(
                 order.getId(),
                 order.getShopName(),
@@ -151,7 +207,7 @@ public class OrdersController {
                 // since 2022.
                 stateOf(order, stage, quiet),
                 labelOf(order, stage, quiet),
-                order.isDelivered(),
+                order.isSettled(),
                 order.getMarkedDeliveredAt() != null,
                 order.readerSaysNotHere(),
                 stage.finished(),
@@ -160,13 +216,36 @@ public class OrdersController {
                 order.getImageUrl() == null || order.getImageUrl().isBlank()
                         ? null
                         : "/api/orders/" + order.getId() + "/image",
-                parcelsOf(order.getId()));
+                parcelsOf(order.getId()),
+                linkTo(replacement),
+                replaces.stream().map(OrdersController::linkTo).toList());
+    }
+
+    /** How another order is named on this one: the shop's reference if it has one, else the goods. */
+    private static Link linkTo(Order other) {
+        if (other == null) {
+            return null;
+        }
+        String name = other.getOrderNumber();
+        if (name == null || name.isBlank()) {
+            name = other.getTitle();
+        }
+        if (name == null || name.isBlank()) {
+            name = "order #" + other.getId();
+        }
+        return new Link(other.getId(), other.getShopName(), name);
     }
 
     private static String stateOf(Order order, Stage stage, boolean quiet) {
         // Checked before everything else, because it exists precisely to contradict what follows.
         if (order.readerSaysNotHere()) {
-            return "NOT_HERE";
+            // ...except by the thing that closes the question for good. An order that never turned up
+            // and was sent out again has been dealt with, and going on calling it missing would keep
+            // asking the reader to do something they have already done.
+            return order.getReplacedByOrderId() != null ? "REPLACED" : "NOT_HERE";
+        }
+        if (order.getReplacedByOrderId() != null) {
+            return "REPLACED";
         }
         if (order.getMarkedDeliveredAt() != null && !stage.finished()) {
             return "DELIVERED";
@@ -175,6 +254,12 @@ public class OrdersController {
     }
 
     private static String labelOf(Order order, Stage stage, boolean quiet) {
+        // Short enough for the badge on a row, and it says the part that is news: this order is over
+        // because another one took its place. Which order that was is written out underneath, where
+        // there is room for it and for the link.
+        if (order.getReplacedByOrderId() != null) {
+            return "Re-ordered";
+        }
         // Says who claimed what, rather than picking a winner: the shop's mail said it arrived, and
         // the reader says it did not. Both of those are worth seeing at a glance, and "Missing" on
         // its own would hide the half of it that explains why the order looks settled elsewhere.
@@ -242,6 +327,117 @@ public class OrdersController {
             order.setMarkedNotDeliveredAt(when);
             order.setMarkedDeliveredAt(null);
         });
+    }
+
+    /**
+     * Says that this order never came and that another one was sent out in its place.
+     *
+     * <p>A link rather than a merge, and that is the whole design. The two are genuinely two orders
+     * — two numbers, two confirmations, two delivery dates — and folding them together would be
+     * undone the next time the rules improve and every order is rebuilt from its emails. What is
+     * true is only this: the first one is finished with, and the second one is why.
+     */
+    @PostMapping("/api/orders/{id}/replaced-by/{otherId}")
+    public ResponseEntity<OrderRow> markReplaced(@PathVariable Long id, @PathVariable Long otherId) {
+        if (id.equals(otherId) || orders.findById(otherId).isEmpty() || leadsBackTo(otherId, id)) {
+            // An order cannot stand in for itself, nor for something already standing in for it.
+            // Chains are fine — a replacement that also went missing is replaced in its turn — but a
+            // ring would leave every order in it waiting on the next one for ever.
+            return ResponseEntity.badRequest().build();
+        }
+        return update(id, order -> order.setReplacedByOrderId(otherId));
+    }
+
+    /** Undo — for a link made to the wrong order, or one the shop turned out to have delivered. */
+    @DeleteMapping("/api/orders/{id}/replaced-by")
+    public ResponseEntity<OrderRow> unmarkReplaced(@PathVariable Long id) {
+        return update(id, order -> order.setReplacedByOrderId(null));
+    }
+
+    /** Whether following the replacements out of {@code from} ever arrives back at {@code target}. */
+    private boolean leadsBackTo(Long from, Long target) {
+        Long at = from;
+        for (int steps = 0; at != null && steps < 50; steps++) {
+            if (at.equals(target)) {
+                return true;
+            }
+            at = orders.findById(at).map(Order::getReplacedByOrderId).orElse(null);
+        }
+        return false;
+    }
+
+    /**
+     * The orders that could be the replacement for this one, likeliest first.
+     *
+     * <p>Nothing in the mail joins a replacement to what it replaces — the shop's own confirmation
+     * of one names only the new number — so this does not try to decide. It narrows: the same shop,
+     * after this order, not already spoken for. Then it says which of those have a reason behind
+     * them, so that the obvious answer is at the top and the reader is still the one choosing.
+     */
+    @GetMapping("/api/orders/{id}/replacements")
+    public ResponseEntity<List<Candidate>> replacementCandidates(@PathVariable Long id) {
+        Optional<Order> found = orders.findById(id);
+        if (found.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        Order lost = found.get();
+        List<Candidate> candidates = new ArrayList<>();
+        for (Order other : orders.timeline()) {
+            if (other.getId().equals(id)
+                    || other.getReplacedByOrderId() != null
+                    || !sameShop(lost, other)
+                    || !isAfter(other, lost)
+                    || leadsBackTo(other.getId(), id)) {
+                continue;
+            }
+            String why = reasonToSuggest(lost, other);
+            candidates.add(new Candidate(
+                    other.getId(),
+                    other.getShopName(),
+                    other.getTitle(),
+                    other.getOrderNumber(),
+                    other.getTotal(),
+                    other.getSortDate(),
+                    why != null,
+                    why));
+        }
+        // Suggested ones first, then the most recent, because a replacement is arranged in a phone
+        // call that has just happened.
+        candidates.sort(Comparator.comparing(Candidate::suggested).reversed()
+                .thenComparing(Candidate::id, Comparator.reverseOrder()));
+        return ResponseEntity.ok(candidates.size() > MOST_CANDIDATES
+                ? candidates.subList(0, MOST_CANDIDATES)
+                : candidates);
+    }
+
+    /** How many are worth offering. Past this it is a list to search rather than a list to pick from. */
+    private static final int MOST_CANDIDATES = 12;
+
+    private static boolean sameShop(Order lost, Order other) {
+        return lost.getShopKey() != null && lost.getShopKey().equals(other.getShopKey());
+    }
+
+    /** A replacement is arranged after the thing it replaces failed to turn up, never before. */
+    private static boolean isAfter(Order other, Order lost) {
+        return other.getFirstEmailAt() != null
+                && lost.getFirstEmailAt() != null
+                && other.getFirstEmailAt().isAfter(lost.getFirstEmailAt());
+    }
+
+    /**
+     * Why this order looks like the replacement, in the words the page shows — or null when it is
+     * merely possible, which most of them are.
+     */
+    private String reasonToSuggest(Order lost, Order other) {
+        for (ReceivedEmail email : emails.findByOrderIdOrderBySentAtAscIdAsc(other.getId())) {
+            if (ReplacementRules.says(email.getSubject(), email.getBodyText())) {
+                return "the shop says this one is a replacement";
+            }
+        }
+        if (lost.getTotal() != null && lost.getTotal().equals(other.getTotal())) {
+            return "same total";
+        }
+        return null;
     }
 
     private ResponseEntity<OrderRow> update(Long id, java.util.function.Consumer<Order> change) {

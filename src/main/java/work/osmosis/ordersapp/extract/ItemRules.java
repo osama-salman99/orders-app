@@ -31,6 +31,12 @@ public final class ItemRules {
     /** Headings that introduce the list of items, in both languages the mailbox uses. */
     private static final Pattern BLOCK_START = Pattern.compile(
             "^\\s*(?:dit heb je besteld|wat je hebt besteld|je bestelling|jouw bestelling"
+                    // The same shop's headings for the later chapters of the same order: what is on
+                    // its way, and what has arrived. They introduce the identical item table, and
+                    // without them an order whose confirmation was never received — or whose only
+                    // email is the replacement one — had nothing to take a name from.
+                    + "|dit sturen we (?:op|naar je)|dit is (?:bezorgd|onderweg|verzonden)"
+                    + "|dit heb(?:ben)? (?:je|we) (?:ontvangen|bezorgd)"
                     + "|bestelde artikelen|je artikelen|jouw artikelen|besteloverzicht"
                     + "|overzicht van je bestelling|je producten|bestelde producten"
                     + "|you ordered this|your order|order summary|order overview|order details"
@@ -394,6 +400,12 @@ public final class ItemRules {
         cleaned = TRAILING_QUANTITY.matcher(cleaned).replaceAll("");
         cleaned = cleaned.replaceAll("^\\s*[-*•·—]\\s*", "");
         cleaned = cleaned.replaceAll("\\s+", " ").trim();
+        // A name the shop has already shortened, written as three full stops. Left as it is, the
+        // line ends in a full stop and the check below throws it away as a sentence — which is how
+        // every bol order in this mailbox came out untitled, their product names sitting in plain
+        // sight one line under the heading. Kept as a single ellipsis, because the truncation is
+        // honest and worth showing: it is exactly what the shop's own email shows.
+        cleaned = cleaned.replaceAll("\\s*\\.{2,}\\s*$", "…");
         // A name wrapped onto the next line leaves a bracket hanging open — "… Board Game (Blue".
         // Cutting at the bracket reads better than showing half a parenthesis.
         int open = cleaned.lastIndexOf('(');

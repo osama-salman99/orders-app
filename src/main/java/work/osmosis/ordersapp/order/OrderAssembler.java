@@ -283,7 +283,28 @@ public class OrderAssembler {
             if (earlier(source.getMarkedNotDeliveredAt(), target.getMarkedNotDeliveredAt())) {
                 target.setMarkedNotDeliveredAt(source.getMarkedNotDeliveredAt());
             }
+            // Same reasoning, third statement of the same kind: the reader said this order was made
+            // good by another one, and no email will ever say it again.
+            if (target.getReplacedByOrderId() == null) {
+                target.setReplacedByOrderId(source.getReplacedByOrderId());
+            }
+            // ...but not at itself. A merge can bring both ends of a replacement link into one row —
+            // the order that vanishes is the one this points at, or is the one pointing at this —
+            // and an order cannot have been replaced by the order it now is.
+            Long points = target.getReplacedByOrderId();
+            if (into.equals(points) || from.equals(points)) {
+                target.setReplacedByOrderId(null);
+            }
             orders.save(target);
+        }
+        // Anything else pointing at the order about to disappear has to be told where it went, or it
+        // is left naming a row that no longer exists.
+        for (Order pointing : orders.findByReplacedByOrderId(from)) {
+            if (pointing.getId().equals(from) || pointing.getId().equals(into)) {
+                continue;   // both ends of the link have become one order; handled above
+            }
+            pointing.setReplacedByOrderId(into);
+            orders.save(pointing);
         }
         claims.findByOrderId(from).forEach(claim -> claim.setOrderId(into));
         emails.findByOrderIdOrderBySentAtAscIdAsc(from).forEach(other -> other.setOrderId(into));
@@ -308,6 +329,13 @@ public class OrderAssembler {
         }
         List<ReceivedEmail> belonging = emails.findByOrderIdOrderBySentAtAscIdAsc(orderId);
         if (belonging.isEmpty()) {
+            // Nothing left to have been replaced by this. Cleared rather than left behind, because a
+            // link to a row that no longer exists would keep the order that holds it off the list of
+            // outstanding orders for a reason nobody could see.
+            for (Order pointing : orders.findByReplacedByOrderId(orderId)) {
+                pointing.setReplacedByOrderId(null);
+                orders.save(pointing);
+            }
             claims.deleteByOrderId(orderId);
             orders.deleteById(orderId);
             return;

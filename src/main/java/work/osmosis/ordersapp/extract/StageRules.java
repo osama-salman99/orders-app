@@ -157,7 +157,13 @@ public final class StageRules {
                             // it is the earliest stage, so it can never drag a later one backwards.
                             + "|factuur\\s+(?:van|voor)\\s+(?:j(?:e|ouw)\\s+)?bestelling"
                             + "|factuur\\s+\\d[\\d-]*\\s+van\\b|invoice\\s+for\\s+your\\s+order"
-                            + "|ordernummer\\s*:"
+                            // Both spellings of the same label. Only "ordernummer" was listed, and
+                            // the shop that writes "Bestelnummer" instead had its replacement
+                            // confirmation read as saying nothing at all about the order's progress.
+                            // Safe to sit here at the bottom: Ordered is the earliest stage, and the
+                            // patterns above are tried first, so a shipping notice quoting its own
+                            // reference is still read as shipped.
+                            + "|(?:bestel|order)nummer\\s*:"
                             // Money taken is the shop accepting the order. It says nothing about a
                             // parcel, and Ordered is the earliest stage, so it cannot pull a later
                             // one backwards.

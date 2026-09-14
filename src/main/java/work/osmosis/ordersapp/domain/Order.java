@@ -108,6 +108,25 @@ public class Order {
      */
     private Instant markedNotDeliveredAt;
 
+    /**
+     * The order that was sent out to make up for this one, when the reader has said there was one.
+     *
+     * <p>Two order numbers really are two orders — the shop billed them separately, wrote about them
+     * separately, and will ship them separately — so they are never welded into one. Merging them
+     * would also not survive: an order is rebuilt from its emails every time the rules improve, and
+     * the emails would pull them apart again. What is true instead is narrower and worth saying
+     * exactly: <em>this</em> one is over, and <em>that</em> one is why.
+     *
+     * <p>The shop cannot be relied on to say which order a replacement is for. bol's own replacement
+     * confirmation names only the new number, so nothing in the mail joins the two; it is the reader
+     * who knows, because they are the one who telephoned. So this is theirs to set, kept beside the
+     * two delivery marks and left alone by rebuilding for the same reason.
+     *
+     * <p>Nullable, and a {@code Long} rather than anything that cannot be empty, so that the column
+     * can be added to a table that already has rows — see {@link #markedDeliveredAt}.
+     */
+    private Long replacedByOrderId;
+
     /** The subject of the email that best describes the order — usually the confirmation. */
     @Column(length = 500)
     private String title;
@@ -254,6 +273,26 @@ public class Order {
     public boolean readerSaysNotHere() {
         return markedNotDeliveredAt != null
                 && (lastEmailAt == null || !lastEmailAt.isAfter(markedNotDeliveredAt));
+    }
+
+    public Long getReplacedByOrderId() {
+        return replacedByOrderId;
+    }
+
+    public void setReplacedByOrderId(Long replacedByOrderId) {
+        this.replacedByOrderId = replacedByOrderId;
+    }
+
+    /**
+     * True when this order is over, whichever way it ended.
+     *
+     * <p>Wider than {@link #isDelivered()} by exactly one case: an order the reader has said was
+     * re-ordered never arrived and never will, but it is finished with all the same, and the list of
+     * outstanding orders is the wrong place to keep asking about it. The replacement is on that list
+     * instead, which is the order there is actually still something to wait for.
+     */
+    public boolean isSettled() {
+        return replacedByOrderId != null || isDelivered();
     }
 
     public String getTitle() {
