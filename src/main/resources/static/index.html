@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orders</title>
+<meta name="theme-color" content="#e6e9ed" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1d21" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -14,48 +17,43 @@
        is ever fetched again that the page already has, so there is no white flash in between. -->
   <div id="listview">
 
-    <header class="top">
-      <h1>Orders<span class="dot">.</span></h1>
-      <span class="tagline">everything on its way here</span>
-      <a class="sidelink" href="/stats" data-stats>the numbers</a>
+    <!-- Sticky, and that is the whole point of it: the timeline rests at the bottom, so anything
+         parked at the top of the document is somewhere the reader never is. The page's name, the
+         controls that change what the list shows, and the way to the numbers — nothing else. -->
+    <header class="bar" id="topbar">
+      <div class="barline">
+        <h1 class="brand">Orders</h1>
+        <button id="todaybtn" class="btn quiet" type="button">Today</button>
+        <a class="btn" href="/stats" data-stats>Numbers</a>
+      </div>
+      <div id="bar" class="barline controls" hidden>
+        <div class="search">
+          <input id="filter" type="search" placeholder="Search orders" autocomplete="off"
+                 spellcheck="false" aria-label="Search the orders">
+          <span id="filtercount" class="filtercount"></span>
+        </div>
+        <button id="donebtn" class="btn" type="button" hidden></button>
+      </div>
     </header>
 
-    <!-- Sticky, and that is the whole point of it: the timeline rests at the bottom, so anything
-         parked at the top of the document is somewhere the reader never is. Only the three controls
-         that change what the list shows live here. Figures about the collection are interesting
-         once and in the way every time after that, so they have a page of their own. -->
-    <div id="bar" class="bar" hidden>
-      <div class="controls">
-        <button id="donebtn" class="ghost" type="button" hidden></button>
-        <input id="filter" type="search" placeholder="Find a shop, an item or a number" autocomplete="off"
-               spellcheck="false" aria-label="Filter the orders">
-        <span id="filtercount" class="filtercount"></span>
-        <button id="todaybtn" class="ghost" type="button">today</button>
-      </div>
-    </div>
-
     <div id="timeline" class="empty">Reading the post…</div>
-
-    <footer class="foot">
-      <a class="sidelink" href="/stats" data-stats>the numbers →</a>
-    </footer>
 
   </div>
 
   <div id="detailview" hidden>
-    <a class="back" id="backlink" href="/">← all orders</a>
-    <header class="top">
-      <h1 id="shop">Order<span class="dot">.</span></h1>
-      <span class="tagline" id="stage"></span>
+    <a class="back" id="backlink" href="/">All orders</a>
+    <header class="pagehead">
+      <h1 id="shop">Order</h1>
+      <div id="stage" class="status"></div>
     </header>
     <div id="detailbody"></div>
   </div>
 
   <div id="statsview" hidden>
-    <a class="back" id="statsback" href="/">← all orders</a>
-    <header class="top">
-      <h1>The numbers<span class="dot">.</span></h1>
-      <span class="tagline">what the post adds up to</span>
+    <a class="back" id="statsback" href="/">All orders</a>
+    <header class="pagehead">
+      <h1>The numbers</h1>
+      <p class="sub">What all the order emails add up to.</p>
     </header>
     <div id="statsbody" class="empty">Adding it up…</div>
   </div>
@@ -73,6 +71,7 @@
   var DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MONTH = ['January', 'February', 'March', 'April', 'May', 'June',
                'July', 'August', 'September', 'October', 'November', 'December'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   // An expected date that has quietly passed is only worth pointing out while it is still recent.
   // Older than this and the order is simply history whose delivery email never arrived, so calling
@@ -284,30 +283,26 @@
     // The words of the row live in their own element rather than directly in the link, so that a
     // picture can sit beside all of them instead of above them.
     var words = text('div', 'entrywords');
-
-    var line1 = text('div', 'line1');
-    line1.appendChild(text('span', 'shop', order.shop || 'Unknown shop'));
-    line1.appendChild(text('span', 'pill ' + (late ? 'is-late' : mood),
-        late ? 'Late · ' + order.stageLabel : order.stageLabel));
-    if (order.total) { line1.appendChild(text('span', 'amount', order.total)); }
-    words.appendChild(line1);
-
+    words.appendChild(text('span', 'shop', order.shop || 'Unknown shop'));
     if (order.title) { words.appendChild(text('p', 'what', order.title)); }
 
-    var meta = [];
-    if (order.orderNumber) { meta.push(order.orderNumber); }
-    if (order.parcels.length === 1) { meta.push('1 parcel'); }
-    if (order.parcels.length > 1) { meta.push(order.parcels.length + ' parcels'); }
-    // The missing delivery date used to be said on every such row. It no longer is: these orders
-    // now sit together under a heading that says it once, and repeating it on all of them was
-    // saying the same thing forty times over.
-    if (order.emailCount > 1) { meta.push(order.emailCount + ' emails'); }
-    if (meta.length) { words.appendChild(text('div', 'meta', meta.join('  ·  '))); }
+    // Each fact its own item, spaced apart, rather than one string strung together with dots.
+    var meta = text('div', 'meta');
+    if (order.total) { meta.appendChild(text('span', 'amount', order.total)); }
+    if (order.orderNumber) { meta.appendChild(text('span', null, order.orderNumber)); }
+    if (order.parcels.length > 1) { meta.appendChild(text('span', null, order.parcels.length + ' parcels')); }
+    if (meta.childNodes.length) { words.appendChild(meta); }
 
     var thumb = thumbOf(order, 'thumb');
     if (thumb) { a.appendChild(thumb); }
     a.appendChild(words);
     row.appendChild(a);
+
+    // Where the order stands, and the one thing that can be said back about it, side by side: the
+    // button is always an answer to the state printed above it.
+    var side = text('div', 'entryside');
+    var state = statusOf(order);
+    side.appendChild(text('span', 'status ' + state.mood, state.label));
 
     // Every row gets one, including the ones a shop has confirmed. That used to be treated as a
     // fact beyond arguing with, which left the reader silent in exactly the case where they know
@@ -316,10 +311,54 @@
     var button = text('button', 'mark' + (choice.undo ? ' is-undo' : ''), choice.short);
     button.type = 'button';
     button.title = choice.hint;
+    button.setAttribute('aria-label', choice.short + ': ' + (order.shop || 'order')
+        + (order.orderNumber ? ' ' + order.orderNumber : ''));
     button.addEventListener('click', function () { setMarked(order, choice, button); });
-    row.appendChild(button);
+    side.appendChild(button);
+    row.appendChild(side);
     return row;
   }
+
+  /** The state of an order as a word and a colour, with lateness folded in where it applies. */
+  function statusOf(order) {
+    if (isLate(order)) { return { mood: 'is-late', label: order.stageLabel + ', but late' }; }
+    return { mood: moodOf(order), label: order.stageLabel };
+  }
+
+  /**
+   * A day's date as the rail beside its orders shows it: the day of the month big, then the month,
+   * then the weekday — or "Today" and its neighbours, which are what the reader actually thinks in.
+   */
+  function dayMark(iso) {
+    var d = parseDay(iso);
+    var mark = text('div', 'daymark');
+    mark.setAttribute('role', 'heading');
+    mark.setAttribute('aria-level', '2');
+    mark.setAttribute('aria-label', dayLabel(iso) === dayText(iso) ? dayText(iso) : dayLabel(iso) + ', ' + dayText(iso));
+    var near = { 0: 'Today', 1: 'Tomorrow', '-1': 'Yesterday' }[daysFromToday(iso)];
+    mark.appendChild(text('span', 'dnum', String(d.getDate())));
+    mark.appendChild(text('span', 'dmon', MON[d.getMonth()]
+        + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear())));
+    mark.appendChild(text('span', 'dwk' + (near ? ' is-near' : ''), near || DAY[d.getDay()].slice(0, 3)));
+    for (var i = 0; i < mark.children.length; i++) { mark.children[i].setAttribute('aria-hidden', 'true'); }
+    return mark;
+  }
+
+  /** Today, laid across the list. Everything under it has yet to arrive. */
+  function nowMark() {
+    var tape = text('div', 'nowmark');
+    var d = new Date();
+    tape.appendChild(text('strong', null, 'Today'));
+    tape.appendChild(text('span', null, DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH[d.getMonth()]));
+    tape.appendChild(text('span', 'ahead', 'Still to come below'));
+    if (MOTION && !tapeLaid) {
+      tapeLaid = true;
+      tape.classList.add('is-laying');
+    }
+    return tape;
+  }
+
+  var tapeLaid = false;
 
   function scrollToNow() {
     var mark = document.querySelector('.nowmark');
@@ -352,12 +391,14 @@
     var button = document.getElementById('donebtn');
     var done = all.filter(isDone).length;
     button.hidden = done === 0;
-    button.textContent = showDone ? 'Hide completed' : 'Completed (' + done + ')';
+    button.textContent = '';
+    button.appendChild(document.createTextNode(showDone ? 'Hide completed' : 'Show completed'));
+    if (!showDone) { button.appendChild(text('span', 'count', String(done))); }
     button.title = showDone
       ? 'Show only what is still on its way'
       : 'Also show the ' + done + ' that arrived, went back, or were called off';
     button.setAttribute('aria-expanded', showDone ? 'true' : 'false');
-    button.className = 'ghost' + (showDone ? ' is-on' : '');
+    button.className = 'btn' + (showDone ? ' is-on' : '');
   }
 
   function render(anchor) {
@@ -369,6 +410,7 @@
 
     document.getElementById('filtercount').textContent =
       needle ? orders.length + ' of ' + all.length : '';
+    document.getElementById('filter').parentNode.classList.toggle('is-counting', !!needle);
 
     host.textContent = '';
     if (!all.length) {
@@ -387,7 +429,7 @@
         // centimetres above this line and hunting for it is the only thing left to get wrong.
         host.appendChild(text('p', 'allclear-line', 'Nothing is on its way.'));
         host.appendChild(text('p', null, all.length
-            ? 'All ' + all.length + ' orders on record are done with. "Completed" up there brings them back.'
+            ? 'All ' + all.length + ' orders on record are done with. "Show completed" up top brings them back.'
             : 'Orders will appear here as their emails come in.'));
       }
       return;
@@ -395,9 +437,21 @@
     host.className = 'timeline';
 
     var lastDay = null;
+    var slips = null;
     var nowMarkPlaced = false;
     var undatedStarted = false;
     var undatedHeading = null;
+
+    // A day is its date on the rail and a column of that day's slips beside it.
+    function startDay(mark, className) {
+      var day = text('section', 'day' + (className ? ' ' + className : ''));
+      day.appendChild(mark);
+      slips = text('div', 'slips');
+      day.appendChild(slips);
+      host.appendChild(day);
+      return day;
+    }
+
     orders.forEach(function (order) {
       // Orders nobody gave a date for come last, below the timeline rather than inside it. They
       // get one heading of their own: dating them by their last email would put 2025 day marks
@@ -406,27 +460,31 @@
         undatedStarted = true;
         if (!nowMarkPlaced) {
           nowMarkPlaced = true;
-          host.appendChild(text('div', 'nowmark', 'from here on'));
+          host.appendChild(nowMark());
         }
-        undatedHeading = text('div', 'daymark', 'No delivery date given');
-        host.appendChild(undatedHeading);
+        var heading = text('div', 'daymark is-undated', 'No date given');
+        heading.setAttribute('role', 'heading');
+        heading.setAttribute('aria-level', '2');
+        undatedHeading = startDay(heading, 'is-undated');
       }
       if (undatedStarted) {
-        host.appendChild(entryOf(order));
+        slips.appendChild(entryOf(order));
         return;
       }
       // Everything below this line is still to come. The list is already in date order, so the
       // marker belongs at the first order that is not in the past.
       if (!nowMarkPlaced && order.sortDate >= todayIso) {
         nowMarkPlaced = true;
-        host.appendChild(text('div', 'nowmark', 'from here on'));
+        host.appendChild(nowMark());
       }
       if (order.sortDate !== lastDay) {
         lastDay = order.sortDate;
-        host.appendChild(text('div', 'daymark', dayLabel(order.sortDate)));
+        startDay(dayMark(order.sortDate), order.sortDate < todayIso ? 'is-past' : '');
       }
-      host.appendChild(entryOf(order));
+      slips.appendChild(entryOf(order));
     });
+    // Everything shown is in the past: today still belongs at the end, where the next thing would go.
+    if (!nowMarkPlaced) { host.appendChild(nowMark()); }
 
     // The nearest arrival is at the end of the timeline, so that is where the page starts. Where
     // there are dateless orders below it, the resting position is the end of the dated part rather
@@ -472,9 +530,9 @@
 
   // ---- one order in full ----------------------------------------------------------------------
 
-  function card(labelText, headingText) {
-    var section = text('section', 'card');
-    if (labelText) { section.appendChild(text('span', 'label', labelText)); }
+  /** A section of a page under a plain heading. */
+  function card(headingText) {
+    var section = text('section', 'section');
     if (headingText) { section.appendChild(text('h2', null, headingText)); }
     return section;
   }
@@ -642,16 +700,19 @@
     document.title = (order.shop || 'Order') + ' – Orders';
     document.getElementById('shop').textContent = order.shop || 'Unknown shop';
     var stageLine = document.getElementById('stage');
-    stageLine.textContent = order.stageLabel;
-    // The heading carries the state, so it is coloured the same way the timeline dot is.
-    var mood = moodOf(order);
-    stageLine.className = mood ? 'pill ' + mood : 'tagline';
+    // The heading carries the state, in the same word and colour as the order's row in the list.
+    var state = statusOf(order);
+    stageLine.textContent = state.label;
+    stageLine.className = 'status ' + state.mood;
 
-    var summary = card(null, order.title || 'Order');
-    // Above the facts rather than beside them: what was bought is the thing being looked at, and the
+    var summary = text('section', 'sheet');
+    // Beside the name rather than above it: what was bought is the thing being looked at, and the
     // numbers underneath are what the reader came to check about it.
+    var item = text('div', 'item');
     var picture = thumbOf(order, 'shot');
-    if (picture) { summary.appendChild(picture); }
+    if (picture) { item.appendChild(picture); }
+    item.appendChild(text('h2', 'title', order.title || 'No item names in the emails'));
+    summary.appendChild(item);
     var facts = text('div', 'facts');
     facts.appendChild(fact('Expected', expectedText(order)));
     if (order.orderNumber) { facts.appendChild(fact('Order number', order.orderNumber)); }
@@ -700,16 +761,17 @@
     host.appendChild(summary);
 
     if (order.parcels.length) {
-      var parcels = card(null, order.parcels.length === 1 ? 'The parcel' : 'The parcels');
+      var parcels = card(order.parcels.length === 1 ? 'The parcel' : 'The parcels');
       order.parcels.forEach(function (parcel) {
         var row = text('div', 'parcel');
-        row.appendChild(text('span', 'pill', parcel.carrier || 'Carrier unknown'));
+        row.appendChild(text('span', 'carrier', parcel.carrier || 'Carrier unknown'));
         row.appendChild(text('span', 'num', parcel.number));
         if (parcel.url) {
-          var link = text('a', null, 'follow it');
+          var link = text('a', null, 'Track it');
           link.href = parcel.url;
           link.target = '_blank';
           link.rel = 'noopener noreferrer';
+          link.setAttribute('aria-label', 'Track parcel ' + parcel.number + ' (opens a new tab)');
           row.appendChild(link);
         }
         parcels.appendChild(row);
@@ -717,27 +779,27 @@
       host.appendChild(parcels);
     }
 
-    var story = card(null, 'What the emails said');
+    var story = card(order.emailCount === 1 ? 'The email' : 'The emails, oldest first');
+    var list = text('ol', 'mails');
     if (emails) {
       emails.forEach(function (email) {
-        var row = text('div', 'mail');
-        var when = text('div', 'when');
-        when.textContent = (email.sentAt ? whenText(email.sentAt) : 'date unknown')
-                           + '  ·  ' + (email.sender || 'unknown sender');
-        row.appendChild(when);
+        var row = text('li', 'mail');
         row.appendChild(text('div', 'subj', email.subject || '(no subject)'));
-        story.appendChild(row);
+        row.appendChild(text('div', 'when', (email.sender || 'Unknown sender') + ', '
+            + (email.sentAt ? whenText(email.sentAt) : 'date unknown')));
+        list.appendChild(row);
       });
     } else {
       // Still on its way from the server. Standing in a row of the right shape for each email keeps
       // the page from jumping about when they land.
       for (var i = 0; i < Math.max(1, order.emailCount); i++) {
-        var blank = text('div', 'mail is-waiting');
-        blank.appendChild(text('div', 'skel skel-when'));
+        var blank = text('li', 'mail is-waiting');
         blank.appendChild(text('div', 'skel skel-subj'));
-        story.appendChild(blank);
+        blank.appendChild(text('div', 'skel skel-when'));
+        list.appendChild(blank);
       }
     }
+    story.appendChild(list);
     host.appendChild(story);
   }
 
@@ -836,7 +898,7 @@
     }).length;
 
     // Still open --------------------------------------------------------------------------------
-    var now = card('right now', null);
+    var now = card('Right now');
     var nowRow = text('div', 'figures');
     nowRow.appendChild(figure(String(open.length), open.length === 1 ? 'still on its way' : 'still on their way'));
     if (soon) {
@@ -871,7 +933,7 @@
     var returned = all.filter(function (o) { return o.stage === 'RETURNED'; }).length;
     var cancelled = all.filter(function (o) { return o.stage === 'CANCELLED'; }).length;
 
-    var ended = card('how they ended', null);
+    var ended = card('How they ended');
     var endedRow = text('div', 'figures');
     endedRow.appendChild(figure(String(all.length), all.length === 1 ? 'order on record' : 'orders on record'));
     endedRow.appendChild(figure(String(confirmed), 'a shop confirmed arrived', 'is-good'));
@@ -895,7 +957,7 @@
       if (amount !== null) { priced++; spent += amount; }
     });
     if (priced) {
-      var cost = card('what it came to', null);
+      var cost = card('What it came to');
       var costRow = text('div', 'figures');
       costRow.appendChild(figure(money(spent), 'across ' + priced + ' orders that named a price'));
       costRow.appendChild(figure(money(spent / priced), 'the average of those'));
@@ -916,9 +978,11 @@
     // Where from --------------------------------------------------------------------------------
     var shops = tally(all, function (o) { return o.shop; });
     if (shops.length) {
-      var from = card('where they came from', null);
+      var from = card('Where they came from');
       var top = shops.slice(0, 10);
-      top.forEach(function (s) { from.appendChild(barRow(s.name, s.count, top[0].count)); });
+      var shopBars = text('div', 'barrows');
+      top.forEach(function (s) { shopBars.appendChild(barRow(s.name, s.count, top[0].count)); });
+      from.appendChild(shopBars);
       if (shops.length > top.length) {
         from.appendChild(text('p', 'aside', 'and ' + (shops.length - top.length) + ' more shops with fewer.'));
       }
@@ -930,8 +994,10 @@
       .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
     if (years.length > 1) {
       var busiest = years.reduce(function (a, b) { return a.count > b.count ? a : b; }).count;
-      var overTime = card('year by year', null);
-      years.forEach(function (y) { overTime.appendChild(barRow(y.name, y.count, busiest)); });
+      var overTime = card('Year by year');
+      var yearBars = text('div', 'barrows');
+      years.forEach(function (y) { yearBars.appendChild(barRow(y.name, y.count, busiest)); });
+      overTime.appendChild(yearBars);
       overTime.appendChild(text('p', 'aside', 'By expected delivery, or by the last email about the '
           + 'order where nobody ever named a day.'));
       host.appendChild(overTime);
@@ -939,7 +1005,7 @@
 
     // The mail ----------------------------------------------------------------------------------
     if (mailStats) {
-      var mail = card('the mail behind it', null);
+      var mail = card('The mail behind it');
       var mailRow = text('div', 'figures');
       mailRow.appendChild(figure(String(mailStats.total), 'emails read'));
       mailRow.appendChild(figure(String(mailStats.ignored), 'set aside as not an order'));
@@ -1064,7 +1130,7 @@
     listView.hidden = true;
     detailView.hidden = true;
     statsView.hidden = false;
-    document.title = 'Orders · the numbers';
+    document.title = 'The numbers – Orders';
     renderStats();
     window.scrollTo(0, 0);
     slide([statsView], 'forward');
@@ -1218,6 +1284,15 @@
     return legacy ? +legacy : null;
   }
 
+  // The dates on the rail stick just under the bar, whose height changes with the width of the
+  // screen and with whether its second row is showing yet.
+  var topbar = document.getElementById('topbar');
+  function measureBar() {
+    document.documentElement.style.setProperty('--bar-h', topbar.offsetHeight + 'px');
+  }
+  if (window.ResizeObserver) { new ResizeObserver(measureBar).observe(topbar); }
+  measureBar();
+
   if ('scrollRestoration' in history) {
     // The page decides where it rests — at the end of the timeline, or the top of an order.
     history.scrollRestoration = 'manual';
@@ -1237,7 +1312,7 @@
     onStats = true;
     listView.hidden = true;
     statsView.hidden = false;
-    document.title = 'Orders · the numbers';
+    document.title = 'The numbers – Orders';
   }
 
   fetch('/api/orders', { credentials: 'same-origin' })

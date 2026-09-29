@@ -1,41 +1,73 @@
 /*
- * The fleet's dark instrument-panel look, in this service's colour.
+ * Parcel labels on a sorting-hall floor.
  *
- * Every example.test service has one accent hue and this one is kraft — the tan of a cardboard
- * shipping box, which is what the app is about. Everything else is the shared grammar: a dark
- * ground, cards that are barely-lighter panels with a hairline border, and the accent used only to
- * say something, never for decoration.
+ * Every order is a white slip with black ink on it, the way a shipping label is: the one surface on
+ * a parcel that is made to be read at a glance. The page around them is the cool grey of the floor
+ * they are sorted on, so the slips stand off it without needing shadows or borders to do so.
  *
- * The ground used to be a near-black with only a trace of warmth in it (#0d0c0a) and the accent a
- * dusty tan. Together they read as gloomy rather than as packaging. Both have moved along the same
- * cardboard scale instead of off it: the ground is now the deep brown of a box in shadow and the
- * accent the lighter kraft of the same box in the light, which is a warmer page at the same
- * contrast. Every figure below still clears 4.5:1 over the panel it sits on.
+ * Colour is only ever a state. Blue is moving, green arrived, red something is wrong, grey finished
+ * without arriving. The single exception is the yellow tape across the list that marks today — the
+ * one decorative thing on the page, and even that is doing a job: it is where the page rests.
+ *
+ * The type is Archivo throughout, one family used at two widths. Its condensed heavy cut carries
+ * the dates and the headings the way a label printer's numerals do; its normal width is the text.
  */
 
+@font-face {
+    font-family: "Archivo";
+    src: url("/fonts/archivo.woff2") format("woff2-variations"), url("/fonts/archivo.woff2") format("woff2");
+    font-weight: 100 900;
+    font-stretch: 62% 125%;
+    font-style: normal;
+    font-display: swap;
+}
+
 :root {
-    --bg: #17120c;
-    --bg-soft: #1f1811;
-    --panel: #271e15;
-    --panel-hi: #33271a;
-    --line: #453520;
+    color-scheme: light;
 
-    --text: #f7efe3;
-    --text-dim: #cbb79c;
-    /* #a08f77 on --panel clears 4.5:1; anything fainter fails over these warm browns. */
-    --text-faint: #a08f77;
+    --floor: #e6e9ed;
+    --slip: #ffffff;
+    --slip-quiet: #f5f6f8;
+    --ink: #15181c;
+    /* On --slip this is 7:1 and on --floor 5.9:1, so secondary text is still comfortably readable. */
+    --ink-2: #4f5761;
+    --rule: #dde1e6;
+    --rule-strong: #c3c9d0;
 
-    --accent: #e0a95f;
-    --accent-soft: #b07f3f;
-    --accent-glow: rgba(224, 169, 95, 0.18);
+    --moving: #1d5bd6;
+    --done: #17784a;
+    --trouble: #c23128;
+    --stopped: #69717b;
 
-    --ok: #7fbf8f;
-    --warn: #d8a657;
-    --bad: #d97757;
+    --tape: #f6c945;
+    --tape-ink: #2b2200;
 
-    --radius: 14px;
-    --radius-sm: 9px;
-    --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --focus: #1d5bd6;
+    --bar-h: 64px;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        color-scheme: dark;
+
+        --floor: #1a1d21;
+        --slip: #262a30;
+        --slip-quiet: #22262b;
+        --ink: #eef0f3;
+        --ink-2: #a9b0b9;
+        --rule: #353a41;
+        --rule-strong: #4a5058;
+
+        --moving: #86aefc;
+        --done: #6fcf98;
+        --trouble: #ff8a7d;
+        --stopped: #a1a8b1;
+
+        --tape: #e8b93a;
+        --tape-ink: #1d1600;
+
+        --focus: #86aefc;
+    }
 }
 
 * {
@@ -43,149 +75,49 @@
 }
 
 html {
-    /* Reserve the scrollbar's width always, so a page that grows past one screen does not shift
-       sideways underneath the pointer. */
     scrollbar-gutter: stable;
+    -webkit-text-size-adjust: 100%;
 }
 
 body {
     margin: 0;
     min-height: 100vh;
-    background: var(--bg);
-    color: var(--text);
-    font-family: Manrope, "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--floor);
+    color: var(--ink);
+    font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
     font-size: 16px;
-    line-height: 1.5;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
 }
 
-/* A very slow warm light field, the same device the rest of the fleet uses to keep a dark page from
-   reading as flat. Behind everything and non-interactive. */
-body::before {
-    content: "";
-    position: fixed;
-    inset: -20vmax;
-    z-index: -1;
-    pointer-events: none;
-    background:
-        radial-gradient(38vmax 38vmax at 18% 12%, rgba(224, 169, 95, 0.11), transparent 60%),
-        radial-gradient(30vmax 30vmax at 84% 78%, rgba(176, 127, 63, 0.10), transparent 62%);
+a {
+    color: inherit;
+}
+
+:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+button {
+    font: inherit;
+    color: inherit;
 }
 
 .wrap {
-    max-width: 900px;
+    max-width: 760px;
     margin: 0 auto;
-    padding: 28px 20px 64px;
+    padding: 0 16px 72px;
 }
 
-header.top {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-bottom: 24px;
+[hidden] {
+    display: none !important;
 }
 
-header.top h1 {
-    margin: 0;
-    font-size: 1.5rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-}
-
-header.top h1 .dot {
-    color: var(--accent);
-}
-
-.tagline {
-    color: var(--text-faint);
-    font-size: 0.95rem;
-}
-
-.card {
-    background: linear-gradient(180deg, var(--panel-hi), var(--panel));
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-    padding: 20px 22px;
-    margin-bottom: 16px;
-}
-
-.card h2 {
-    margin: 0 0 10px;
-    font-size: 1.05rem;
-    font-weight: 600;
-}
-
-.card p {
-    margin: 0 0 10px;
-    color: var(--text-dim);
-}
-
-.card p:last-child {
-    margin-bottom: 0;
-}
-
-/* A label sits on the thing it describes, not in loose text underneath it. */
-.label {
-    display: inline-block;
-    font-size: 0.72rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--accent);
-    background: var(--accent-glow);
-    border: 1px solid var(--accent-soft);
-    border-radius: 999px;
-    padding: 2px 10px;
-    margin-bottom: 10px;
-}
-
-.stat-row {
-    display: flex;
-    gap: 28px;
-    flex-wrap: wrap;
-}
-
-.stat .n {
-    display: block;
-    font-size: 1.9rem;
-    font-weight: 700;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-}
-
-.stat .k {
-    font-size: 0.8rem;
-    color: var(--text-faint);
-}
-
-code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.88em;
-    background: var(--bg-soft);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 1px 6px;
-    color: var(--accent);
-}
-
-footer.foot {
-    margin-top: 28px;
-    color: var(--text-faint);
-    font-size: 0.8rem;
-}
-
-/*
- * The build badge, in the same corner and the same shape as every other service on example.test.
- *
- * It is not decoration and it is not a footer note: it is the answer to "am I even looking at the
- * new version?", which is the first thing worth ruling out when a change appears not to have
- * worked. Green means this tab is on the build the server is running; red means the server has
- * moved on and the page in front of you is a cached copy, so a reload is the fix. Pinned rather
- * than in the flow, because the page it belongs to is one long scrolling list and a note at the
- * bottom of a six-year timeline is a note nobody reads. The colours are the fleet's, not this
- * service's kraft: this one chip says the same thing everywhere, so it looks the same everywhere.
- */
+/* The build badge, exactly as the rest of the fleet draws it: bottom-left, green while this tab runs
+   the build the server does, red once it does not. Its colours are the fleet's, not this page's. */
 #osmosis-ver {
     position: fixed;
     left: 0;
@@ -193,16 +125,15 @@ footer.foot {
     z-index: 6256022523;
     padding: 2px 5px;
     border-top-right-radius: 4px;
-    background: var(--panel);
+    background: #161b22;
     border-top: 1px solid rgba(255, 255, 255, 0.14);
     border-right: 1px solid rgba(255, 255, 255, 0.14);
     font: 600 10px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     letter-spacing: 0.02em;
     color: #3fb950;
-    user-select: none;
-    pointer-events: none;
-    /* Clear of the home indicator on a phone, where the chip would otherwise sit under it. */
-    margin-bottom: env(safe-area-inset-bottom);
+    opacity: 0.85;
+    pointer-events: auto;
+    user-select: all;
 }
 
 #osmosis-ver.stale {
@@ -210,707 +141,763 @@ footer.foot {
 }
 
 /* ---------------------------------------------------------------------------
- * The timeline.
+ * The bar.
  *
- * One list in one order — earliest expected arrival at the top, latest at the
- * bottom — and the page opens scrolled to the end of it, so what is coming next
- * is what you see and the past is reached by scrolling up. There is deliberately
- * no way to sort it any other way.
+ * The only thing at the top of the list, and it stays there: the name of the page, the search, the
+ * switch for completed orders, and the two ways out of the list. The list rests at its bottom end,
+ * so these are the controls the reader must never have to scroll back for.
  * ------------------------------------------------------------------------- */
 
-.timeline {
-    position: relative;
-    /* Its own stacking context, so the spine below can sit behind its contents without
-       lifting any of the text onto a layer of its own. */
-    z-index: 0;
-    margin: 0;
-    padding: 0 0 0 26px;
-    list-style: none;
+.bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    margin: 0 -16px 8px;
+    padding: 12px 16px;
+    background: var(--floor);
+    border-bottom: 1px solid var(--rule-strong);
 }
 
-/* The spine. Behind the dots, drawn with a negative index inside the list's own
-   stacking context so nothing above it ever needs lifting onto its own layer. */
-.timeline::before {
-    content: "";
-    position: absolute;
-    left: 6px;
-    top: 4px;
-    bottom: 4px;
-    width: 2px;
-    z-index: -1;
-    background: linear-gradient(180deg, transparent, var(--line) 6%, var(--line) 94%, transparent);
-}
-
-.daymark {
-    margin: 22px 0 8px;
-    font-size: 0.78rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-faint);
-}
-
-.daymark:first-child {
-    margin-top: 0;
-}
-
-/* Where the past stops and what has not arrived yet begins. */
-.nowmark {
+.barline {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 26px 0 18px -26px;
-    color: var(--accent);
-    font-size: 0.78rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    max-width: 728px;
+    margin: 0 auto;
 }
 
-.nowmark::after {
-    content: "";
-    flex: 1;
-    height: 1px;
-    background: linear-gradient(90deg, var(--accent-soft), transparent);
+.brand {
+    margin: 0 auto 0 0;
+    font-size: 28px;
+    line-height: 1;
+    font-weight: 850;
+    font-stretch: 70%;
+    letter-spacing: -0.01em;
 }
 
-.entry {
+.controls {
+    margin-top: 10px;
+}
+
+.search {
     position: relative;
-    display: block;
-    margin-bottom: 10px;
-    padding: 13px 16px;
-    background: linear-gradient(180deg, var(--panel-hi), var(--panel));
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    color: inherit;
-    text-decoration: none;
-    transition: border-color 0.15s ease, transform 0.15s ease;
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
-.entry:focus-visible {
-    border-color: var(--accent-soft);
-    transform: translateX(2px);
-    outline: none;
+.search input {
+    width: 100%;
+    height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 10px;
+    background: var(--slip);
+    color: var(--ink);
+    /* 16px or iOS zooms the whole page the moment the field is touched. */
+    font: inherit;
+    font-size: 16px;
 }
 
-/* The dot on the spine, coloured by how far along the order is. */
-.entry::before {
-    content: "";
+.search input::placeholder {
+    color: var(--ink-2);
+}
+
+.search input:focus-visible {
+    outline-offset: 0;
+    border-color: var(--focus);
+}
+
+.search.is-counting input {
+    padding-right: 72px;
+}
+
+.filtercount {
     position: absolute;
-    left: -24px;
-    top: 20px;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--bg);
-    border: 2px solid var(--text-faint);
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--ink-2);
+    font-size: 14px;
+    pointer-events: none;
 }
 
-.entry.is-moving::before {
-    border-color: var(--accent);
-    background: var(--accent);
+/* Plain, legible buttons: a label on a flat surface, big enough for a thumb. */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 10px;
+    background: var(--slip);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
 }
 
-.entry.is-done::before {
-    border-color: var(--ok);
-    background: var(--ok);
+.btn.is-on {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--slip);
 }
 
-.entry.is-stopped::before {
-    border-color: var(--bad);
-    background: var(--bg);
+.btn .count {
+    font-weight: 500;
+    color: var(--ink-2);
 }
 
-.entry .line1 {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    flex-wrap: wrap;
+.btn.is-on .count {
+    color: inherit;
+    opacity: 0.75;
 }
 
-.entry .shop {
+.btn.quiet {
+    border-color: transparent;
+    background: transparent;
+}
+
+/* ---------------------------------------------------------------------------
+ * The timeline.
+ *
+ * One column of days, earliest at the top and the latest expected arrival at the bottom, which is
+ * where the page opens. Each day is its date on the left, set big in the condensed cut so the eye
+ * can run down the dates alone, and that day's slips beside it.
+ * ------------------------------------------------------------------------- */
+
+.timeline {
+    padding-top: 8px;
+}
+
+.day {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 0 14px;
+    padding: 10px 0;
+}
+
+.daymark {
+    position: sticky;
+    top: calc(var(--bar-h) + 10px);
+    align-self: start;
+    display: grid;
+    justify-items: start;
+    line-height: 1;
+    padding-top: 6px;
+}
+
+.daymark .dnum {
+    font-size: 40px;
+    font-weight: 850;
+    font-stretch: 62%;
+    letter-spacing: -0.02em;
+}
+
+.daymark .dmon {
+    margin-top: 4px;
+    font-size: 15px;
     font-weight: 700;
 }
 
-.entry .amount {
-    margin-left: auto;
-    color: var(--text-dim);
-    font-variant-numeric: tabular-nums;
+.daymark .dwk {
+    margin-top: 3px;
+    font-size: 14px;
+    color: var(--ink-2);
+}
+
+.daymark .dwk.is-near {
+    color: var(--ink);
+    font-weight: 700;
+}
+
+.daymark.is-undated {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+    padding-top: 12px;
+}
+
+.day.is-past .daymark .dnum {
+    color: var(--ink-2);
+}
+
+.slips {
+    display: grid;
+    gap: 8px;
+}
+
+/* One order. A white slip with the order on the left and its state and action on the right. */
+.entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+    background: var(--slip);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.entrylink {
+    display: flex;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px 4px 14px 16px;
+    text-decoration: none;
+    border-radius: 12px;
+}
+
+.entrylink:focus-visible {
+    outline-offset: -3px;
+}
+
+.entrywords {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.entry .shop {
+    display: block;
+    font-size: 18px;
+    font-weight: 750;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
 }
 
 .entry .what {
     margin: 3px 0 0;
-    color: var(--text-dim);
-    /* Long subjects are common and a wrapped one pushes everything else around. */
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 .entry .meta {
-    margin-top: 5px;
-    color: var(--text-faint);
-    font-size: 0.82rem;
-}
-
-.pill {
-    display: inline-block;
-    font-size: 0.7rem;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    border-radius: 999px;
-    padding: 2px 9px;
-    border: 1px solid var(--line);
-    color: var(--text-dim);
-    white-space: nowrap;
-}
-
-.pill.is-moving {
-    color: var(--accent);
-    background: var(--accent-glow);
-    border-color: var(--accent-soft);
-}
-
-.pill.is-done {
-    color: var(--ok);
-    background: rgba(127, 191, 143, 0.12);
-    border-color: rgba(127, 191, 143, 0.4);
-}
-
-.pill.is-stopped {
-    color: var(--bad);
-    background: rgba(217, 119, 87, 0.12);
-    border-color: rgba(217, 119, 87, 0.4);
-}
-
-.empty {
-    color: var(--text-faint);
-    padding: 30px 0;
-}
-
-/* --- the detail view ---------------------------------------------------- */
-
-.back {
-    display: inline-block;
-    margin-bottom: 14px;
-    color: var(--text-faint);
-    text-decoration: none;
-    font-size: 0.9rem;
-}
-
-.facts {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 16px 24px;
-    margin-top: 14px;
-}
-
-.fact .k {
-    display: block;
-    font-size: 0.75rem;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--text-faint);
-}
-
-.fact .v {
-    font-size: 1.05rem;
-    font-weight: 600;
-}
-
-.parcel {
     display: flex;
-    align-items: baseline;
-    gap: 10px;
     flex-wrap: wrap;
-    padding: 9px 0;
-    border-top: 1px solid var(--line);
-}
-
-.parcel:first-of-type {
-    border-top: none;
-}
-
-.parcel .num {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.9rem;
-}
-
-.parcel a {
-    color: var(--accent);
-    text-decoration: none;
-    margin-left: auto;
-}
-
-.mail {
-    padding: 10px 0;
-    border-top: 1px solid var(--line);
-}
-
-.mail:first-of-type {
-    border-top: none;
-}
-
-.mail .when {
-    color: var(--text-faint);
-    font-size: 0.8rem;
-}
-
-.mail .subj {
-    margin-top: 2px;
-}
-
-/*
- * A row standing in for an email that has not arrived from the server yet. It is the shape of the
- * real thing and nothing more: no shimmer, no pulse. A permanently animating layer inside a rounded
- * card is exactly the thing that repaints badly on a phone, and this one is on screen for a moment.
- */
-.mail.is-waiting .skel {
-    background: var(--line);
-    border-radius: 3px;
-    height: 0.8em;
-}
-
-.mail.is-waiting .skel-when {
-    width: 45%;
-}
-
-.mail.is-waiting .skel-subj {
-    width: 72%;
-    height: 1em;
+    gap: 2px 14px;
     margin-top: 6px;
+    color: var(--ink-2);
+    font-size: 14px;
 }
 
-/* --- moving between the timeline and one order -------------------------- */
-
-/*
- * Opening an order swaps which view is shown rather than loading a page, so the only thing left to
- * do is say which way the reader went: forward into an order, or back out to the list. Only the
- * arriving view moves, and only for a moment — the sticky bar must never end up on a moving layer,
- * where it stops being sticky for the length of the animation.
- */
-@keyframes slide-from-right {
-    from { opacity: 0; transform: translate3d(16px, 0, 0); }
-    to   { opacity: 1; transform: none; }
+.entry .meta .amount {
+    color: var(--ink);
+    font-weight: 650;
 }
 
-@keyframes slide-from-left {
-    from { opacity: 0; transform: translate3d(-16px, 0, 0); }
-    to   { opacity: 1; transform: none; }
-}
-
-.slide-from-right {
-    animation: slide-from-right 190ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
-}
-
-.slide-from-left {
-    animation: slide-from-left 190ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .slide-from-right,
-    .slide-from-left {
-        animation: none;
-    }
-}
-
-/*
- * The bar of controls, which stays with the reader because it has to.
- *
- * The timeline's resting position is the bottom, so anything left at the top of the document is
- * somewhere nobody ever looks — including the one control that brings back everything already
- * finished with. Nothing lives here but the three things that change what the list shows: figures
- * about the collection were tried here and were in the way on every screen, so they moved to a page
- * of their own. An opaque background rather than a blurred one: a translucent sticky layer over a
- * long scrolling list is the classic way to make a page stutter on a phone.
- */
-.bar {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    margin: 4px 0 22px;
-    padding: 12px 0;
-    background: var(--bg);
-    border-bottom: 1px solid var(--line);
-}
-
-.controls {
-    display: flex;
+.entryside {
+    display: grid;
+    grid-template-columns: 9.5rem 8.5rem;
     align-items: center;
+    justify-items: start;
     gap: 10px;
+    padding: 12px 14px 12px 4px;
 }
 
-/* Quiet navigation that is not part of the list: away to the numbers, and back again. */
-.sidelink {
-    color: var(--text-faint);
-    font-size: 0.85rem;
-    text-decoration: none;
-    border-bottom: 1px solid transparent;
+.entryside .mark {
+    justify-self: end;
 }
 
-header.top .sidelink {
-    margin-left: auto;
+/* A state is a word in its colour with a small square of the same colour in front of it. An order
+   that is only placed, and not yet moving, gets the outline of the square: nothing has happened. */
+.status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--ink-2);
 }
 
-.sidelink:focus-visible {
-    color: var(--accent);
-    border-bottom-color: var(--accent-soft);
+.status::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    border: 2px solid currentColor;
+    flex: none;
 }
 
-/* The quiet controls: bring back what is finished with, and jump to the part still to come. */
-.ghost {
-    font: inherit;
-    font-size: 0.85rem;
-    white-space: nowrap;
-    color: var(--text-dim);
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 8px 16px;
-    cursor: pointer;
+.status.is-moving,
+.status.is-done,
+.status.is-missing,
+.status.is-late,
+.status.is-stopped {
+    color: var(--ink);
 }
 
-.ghost:focus-visible {
-    color: var(--accent);
-    border-color: var(--accent-soft);
-    background: var(--accent-glow);
+.status.is-moving::before { background: var(--moving); border-color: var(--moving); }
+.status.is-done::before { background: var(--done); border-color: var(--done); }
+.status.is-stopped::before { background: var(--stopped); border-color: var(--stopped); }
+.status.is-missing::before,
+.status.is-late::before { background: var(--trouble); border-color: var(--trouble); }
+
+.status.is-moving { color: var(--moving); }
+.status.is-done { color: var(--done); }
+.status.is-missing,
+.status.is-late { color: var(--trouble); }
+
+/* Something is wrong with this one: the slip says so down its left edge. */
+.entry.is-late,
+.entry.is-missing {
+    box-shadow: inset 4px 0 0 var(--trouble);
 }
 
-/* Held down while the history is showing, so its state is readable without counting rows. */
-.ghost.is-on {
-    color: var(--accent);
-    border-color: var(--accent-soft);
-    background: var(--accent-glow);
+/* Finished orders are shown when asked for, and step back a little so the open ones still lead. */
+.entry.is-settled {
+    background: var(--slip-quiet);
 }
 
-#todaybtn {
-    margin-left: auto;
+.entry.is-settled .shop {
+    font-weight: 650;
 }
 
-/* Narrowing the list, which is not the same as reordering it: the order stays chronological. */
-.controls input {
-    flex: 1;
-    min-width: 0;
-    font: inherit;
-    /* Under 16px iOS Safari zooms the page in on focus and never zooms back out. */
-    font-size: 16px;
-    color: var(--text);
-    background: var(--bg-soft);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 9px 14px;
-}
-
-.controls input::placeholder {
-    color: var(--text-faint);
-}
-
-.controls input:focus-visible {
-    outline: none;
-    border-color: var(--accent-soft);
-    background: var(--panel);
-}
-
-/*
- * A row is a link and a button side by side.
- *
- * The link keeps every style .entry had when it was one; the button sits outside it because a
- * button nested in an anchor cannot be reached by keyboard and is not valid markup either.
- */
-.entry {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-}
-
-.entrylink {
-    flex: 1;
-    min-width: 0;
-    color: inherit;
-    text-decoration: none;
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-}
-
-.entrywords {
-    /* Without this the long item line refuses to shorten and pushes the amount off the row. */
-    min-width: 0;
-    flex: 1;
-}
-
-/*
- * The shop's picture of what was bought.
- *
- * Sized once and never by the picture: they arrive at every shape a retailer felt like sending, and
- * a row whose height follows its photograph makes the timeline ripple. The frame is what the layout
- * sees; the picture is fitted inside it and centred, and until it has loaded the frame is a plain
- * tinted square rather than an empty gap that fills in and shoves the text sideways.
- */
 .thumb {
     flex: none;
-    width: 54px;
-    height: 54px;
+    width: 56px;
+    height: 56px;
     border-radius: 8px;
+    background: #fff;
+    border: 1px solid var(--rule);
     overflow: hidden;
-    background: var(--panel-hi);
-    border: 1px solid var(--line);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
     opacity: 0;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.2s ease;
 }
 
 .thumb.is-ready {
     opacity: 1;
 }
 
-.thumb img,
-.shot img {
+.thumb img {
     max-width: 100%;
     max-height: 100%;
-    /* contain, not cover: a cropped product photograph can cut off the very thing being shown. */
     object-fit: contain;
 }
 
-/* The same picture on the order's own page, where there is room to actually look at it. */
-.shot {
+/* The one thing that can be done from the list. */
+.mark {
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 9px;
+    background: var(--slip);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.mark.is-undo {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.mark:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.mark.is-bad {
+    border-color: var(--trouble);
+    color: var(--trouble);
+}
+
+/* Today, as a strip of packing tape laid across the list. Everything under it is still to come. */
+.nowmark {
+    position: relative;
     display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 14px -8px;
+    padding: 9px 16px 10px;
+    background: var(--tape);
+    color: var(--tape-ink);
+    /* Torn ends, as tape has: a few shallow notches cut from each side. */
+    clip-path: polygon(0 8%, 1.2% 0, 98.6% 0, 100% 14%, 99.2% 50%, 100% 86%, 98.8% 100%,
+                       1% 100%, 0 90%, 0.8% 50%);
+    transform: rotate(-0.6deg);
+}
+
+.nowmark strong {
+    font-size: 22px;
+    line-height: 1;
+    font-weight: 850;
+    font-stretch: 70%;
+}
+
+.nowmark span {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.nowmark .ahead {
+    margin-left: auto;
+    font-weight: 500;
+}
+
+.empty {
+    padding: 48px 8px;
+    color: var(--ink-2);
+    text-align: center;
+}
+
+.allclear p {
+    margin: 0 0 6px;
+}
+
+.allclear .allclear-line {
+    color: var(--ink);
+    font-size: 28px;
+    font-weight: 850;
+    font-stretch: 70%;
+}
+
+/* ---------------------------------------------------------------------------
+ * One order in full.
+ * ------------------------------------------------------------------------- */
+
+.back {
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 190px;
-    margin: 14px 0 4px;
-    border-radius: var(--radius-sm);
-    background: var(--panel-hi);
-    border: 1px solid var(--line);
+    gap: 6px;
+    min-height: 44px;
+    margin-top: 12px;
+    color: var(--ink-2);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.back::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-left: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+    margin: 0 4px 0 2px;
+}
+
+.pagehead {
+    margin: 6px 0 18px;
+}
+
+.pagehead h1 {
+    margin: 0;
+    font-size: 44px;
+    line-height: 1;
+    font-weight: 850;
+    font-stretch: 66%;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+}
+
+.pagehead .status {
+    margin-top: 10px;
+    font-size: 16px;
+}
+
+.pagehead .sub {
+    margin: 6px 0 0;
+    color: var(--ink-2);
+}
+
+.sheet {
+    background: var(--slip);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 28px;
+}
+
+.sheet .item {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+}
+
+.sheet h2.title {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.3;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.shot {
+    flex: none;
+    width: 96px;
+    height: 96px;
+    border-radius: 10px;
+    background: #fff;
+    border: 1px solid var(--rule);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
     opacity: 0;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.2s ease;
 }
 
 .shot.is-ready {
     opacity: 1;
 }
 
-.mark {
-    flex: none;
-    font: inherit;
-    font-size: 0.78rem;
-    white-space: nowrap;
-    color: var(--text-faint);
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 5px 12px;
-    cursor: pointer;
-    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+.shot img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
 }
 
-.mark:focus-visible {
-    color: var(--ok);
-    border-color: var(--ok);
-    background: rgba(122, 158, 122, 0.12);
+.facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 14px 20px;
+    margin: 18px 0 0;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--rule);
 }
 
-/* Undoing is not the same act as ticking off, and should not look like it. */
-.mark.is-undo:focus-visible {
-    color: var(--text-dim);
-    border-color: var(--text-faint);
-    background: transparent;
+.fact .k {
+    display: block;
+    color: var(--ink-2);
+    font-size: 14px;
 }
 
-.mark:disabled {
-    opacity: 0.5;
-    cursor: default;
+.fact .v {
+    display: block;
+    font-size: 17px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
 }
 
-.mark.is-bad {
-    color: var(--bad);
-    border-color: var(--bad);
+.sheet p {
+    margin: 14px 0 0;
+    max-width: 62ch;
+    color: var(--ink);
 }
 
-/*
- * On a phone the row is two lines with the button under them: at 390px a "Mark delivered" button
- * beside the text leaves the shop name about eleven characters to live in.
- */
-@media (max-width: 560px) {
-    .entry {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .mark {
-        align-self: flex-start;
-    }
-
-    .controls {
-        flex-wrap: wrap;
-    }
-
-    .controls input {
-        order: -1;
-        flex-basis: 100%;
-    }
-
-    /*
-     * The bar is stuck to the top of a phone screen for as long as the reader is on the page, so
-     * every pixel of it is a pixel the list does not get. Two short rows is all it needs now: the
-     * search box, then the two buttons under it.
-     */
-    .bar {
-        padding: 10px 0;
-        margin-bottom: 16px;
-    }
-
-    .figures {
-        gap: 14px 20px;
-    }
-
-    .figvalue {
-        font-size: 1.3rem;
-    }
-
-    .barname {
-        flex-basis: 96px;
-    }
-}
-
-.filtercount {
-    color: var(--text-faint);
-    font-size: 0.85rem;
-    white-space: nowrap;
-}
-
-/* Past the day it was promised and still not here — the one thing on this page worth a warm colour. */
-.entry.is-late::before {
-    border-color: var(--bad);
-    background: var(--bad);
-}
-
-.pill.is-late {
-    color: var(--bad);
-    background: rgba(217, 119, 87, 0.14);
-    border-color: rgba(217, 119, 87, 0.45);
-}
-
-/*
- * The shop said it arrived and the reader says it did not.
- *
- * Louder than a late order, because it is a worse thing: late means waiting, this means chasing
- * someone. The dot keeps the same warm colour as late with a ring around it, and the label is the
- * only filled-in pill on either page — nothing else needs to shout, so nothing else does.
- */
-.entry.is-missing::before {
-    border-color: var(--bad);
-    background: var(--bad);
-    box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.25);
-}
-
-.pill.is-missing {
-    color: var(--bg);
-    background: var(--bad);
-    border-color: var(--bad);
-}
-
-/* The same act on the detail page, where there is room to say what it means. */
 .mark-row {
     display: flex;
-    align-items: center;
-    gap: 12px;
     flex-wrap: wrap;
-    margin-top: 18px;
+    align-items: center;
+    gap: 8px 14px;
+    margin-top: 16px;
     padding-top: 16px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--rule);
+}
+
+.mark-row + .mark-row {
+    border-top: 0;
+    padding-top: 0;
+    margin-top: 10px;
 }
 
 .mark-row .mark {
-    font-size: 0.85rem;
-    padding: 8px 16px;
+    height: 44px;
+    padding: 0 16px;
+    font-size: 15px;
+}
+
+.mark-row .mark.is-undo {
+    border-color: var(--rule-strong);
+    background: var(--slip);
+    color: var(--ink);
+    text-decoration: none;
 }
 
 .mark-note {
-    font-size: 0.85rem;
-    color: var(--text-faint);
+    color: var(--ink-2);
+    font-size: 15px;
 }
 
-/* A mention of another order, inside a sentence about this one. */
 .orderlink {
-    color: var(--accent);
-    text-decoration: none;
-    border-bottom: 1px solid var(--accent-soft);
+    color: var(--moving);
+    font-weight: 650;
+    text-underline-offset: 3px;
 }
 
-.orderlink:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-    border-radius: 2px;
+.section {
+    margin-bottom: 28px;
 }
 
-/*
- * Choosing which order stood in for this one. It takes the whole width under the button because
- * order numbers are long, and nothing here can be shortened without making the choice harder.
- */
-.picker {
-    flex-basis: 100%;
-    /* Without this the list takes its width from the longest product name inside it and pushes the
-     * whole page sideways on a phone, instead of the names being shortened to fit. */
-    min-width: 0;
+.section > h2 {
+    margin: 0 0 10px;
+    font-size: 24px;
+    line-height: 1.1;
+    font-weight: 850;
+    font-stretch: 70%;
+}
+
+.parcel {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 4px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 14px 16px;
+    background: var(--slip);
+    border-radius: 12px;
+    margin-bottom: 8px;
 }
 
-.picker[hidden] {
+.parcel .carrier {
+    font-weight: 750;
+}
+
+.parcel .num {
+    font-size: 15px;
+    color: var(--ink-2);
+    letter-spacing: 0.02em;
+    overflow-wrap: anywhere;
+}
+
+.parcel a {
+    margin-left: auto;
+    color: var(--moving);
+    font-weight: 650;
+    text-underline-offset: 3px;
+}
+
+/* The emails, as the sequence they are: a line down the left with a stop for each message. */
+.mails {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.mail {
+    position: relative;
+    padding: 0 0 18px 26px;
+}
+
+.mail::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 7px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--floor);
+    border: 2px solid var(--ink-2);
+}
+
+.mail::after {
+    content: "";
+    position: absolute;
+    left: 9px;
+    top: 21px;
+    bottom: 2px;
+    width: 2px;
+    background: var(--rule-strong);
+}
+
+.mail:last-child::before {
+    background: var(--ink);
+    border-color: var(--ink);
+}
+
+.mail:last-child::after {
     display: none;
 }
 
+.mail .subj {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.mail .when {
+    color: var(--ink-2);
+    font-size: 14px;
+}
+
+.skel {
+    border-radius: 6px;
+    background: var(--rule);
+}
+
+.mail.is-waiting .skel-subj {
+    height: 18px;
+    width: 60%;
+    margin-bottom: 6px;
+}
+
+.mail.is-waiting .skel-when {
+    height: 14px;
+    width: 34%;
+}
+
+/* ---------------------------------------------------------------------------
+ * Choosing the order that replaced this one.
+ * ------------------------------------------------------------------------- */
+
+.picker {
+    flex: 1 1 100%;
+    min-width: 0;
+    display: grid;
+    gap: 8px;
+}
+
 .picker > .mark-note {
-    margin: 0;
+    margin: 4px 0 0;
+    color: var(--ink);
+    font-weight: 600;
 }
 
 .pick {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 10px 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--bg-soft);
+    padding: 12px 14px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 10px;
+    min-width: 0;
 }
 
-/* The one the shop's own words point at, lifted out of an otherwise flat list. */
 .pick.is-suggested {
-    border-color: var(--accent-soft);
-    background: var(--accent-glow);
+    border-color: var(--moving);
+    box-shadow: inset 4px 0 0 var(--moving);
 }
 
 .pickwords {
+    flex: 1 1 auto;
     min-width: 0;
-    flex: 1;
 }
 
 .pickline {
     display: flex;
-    align-items: baseline;
-    gap: 10px;
     flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 14px;
 }
 
 .picknum {
-    color: var(--text);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+    font-weight: 750;
+    overflow-wrap: anywhere;
 }
 
 .pick .amount {
-    color: var(--text-dim);
-    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+}
+
+.pick .mark-note {
+    font-size: 14px;
 }
 
 .pick .meta {
-    margin-top: 4px;
-    color: var(--text-faint);
-    font-size: 0.82rem;
+    margin-top: 2px;
+    color: var(--ink-2);
+    font-size: 14px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -918,221 +905,263 @@ header.top .sidelink {
 
 .pickwhy {
     margin-top: 4px;
-    color: var(--accent);
-    font-size: 0.8rem;
+    color: var(--moving);
+    font-size: 14px;
+    font-weight: 600;
 }
 
 .pick .mark {
-    font-size: 0.8rem;
-    padding: 6px 14px;
-}
-
-/*
- * Hover styling, kept away from touch screens.
- *
- * A phone has no pointer to move away, so it leaves the last thing tapped stuck in its hover
- * state until something else is tapped — a button that stays lit long after it was pressed.
- * Everything below is decoration for a real pointer; the keyboard's :focus-visible styling
- * lives with each component above and applies everywhere.
- */
-@media (hover: hover) and (pointer: fine) {
-    .entry:hover {
-        border-color: var(--accent-soft);
-        transform: translateX(2px);
-        outline: none;
-    }
-
-    .back:hover {
-        color: var(--accent);
-    }
-
-    .parcel a:hover {
-        text-decoration: underline;
-    }
-
-    .ghost:hover {
-        color: var(--accent);
-        border-color: var(--accent-soft);
-        background: var(--accent-glow);
-    }
-
-    .mark:hover {
-        color: var(--ok);
-        border-color: var(--ok);
-        background: rgba(122, 158, 122, 0.12);
-    }
-
-    .mark.is-undo:hover {
-        color: var(--text-dim);
-        border-color: var(--text-faint);
-        background: transparent;
-    }
-
-    .orderlink:hover {
-        border-bottom-color: var(--accent);
-    }
-
-    .pick:hover {
-        border-color: var(--accent-soft);
-    }
+    flex: none;
 }
 
 /* ---------------------------------------------------------------------------
  * The numbers.
- *
- * A page rather than a strip. The figures are worth reading once in a while and worth carrying
- * around never, so they sit behind a link instead of on top of the list. Same cards, same warm
- * kraft as everything else here: a page of counts about things that mostly went fine should not
- * look like a fault report, so red is kept for the one figure that genuinely means something is
- * wrong, and everything else is simply written down.
  * ------------------------------------------------------------------------- */
+
+.stats .section {
+    background: var(--slip);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+}
 
 .figures {
     display: flex;
     flex-wrap: wrap;
-    gap: 18px 34px;
+    gap: 16px 36px;
 }
 
 .figure {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
+    display: grid;
+    align-content: start;
+    max-width: 16ch;
 }
 
 .figvalue {
-    font-size: 1.6rem;
-    font-weight: 700;
-    line-height: 1.1;
-    color: var(--accent);
-    font-variant-numeric: tabular-nums;
+    font-size: 44px;
+    line-height: 1.05;
+    font-weight: 850;
+    font-stretch: 62%;
 }
 
 .figlabel {
-    font-size: 0.82rem;
-    color: var(--text-faint);
+    color: var(--ink-2);
+    font-size: 15px;
+    line-height: 1.3;
 }
 
-.figure.is-good .figvalue {
-    color: var(--ok);
-}
-
-/* The one figure on the page that means something needs doing. */
+.figure.is-good .figvalue { color: var(--done); }
 .figure.is-late .figvalue,
-.figure.is-missing .figvalue {
-    color: var(--bad);
-}
+.figure.is-missing .figvalue { color: var(--trouble); }
 
-/* A remark under the figures, saying what they do and do not cover. */
 .stats .aside {
     margin: 14px 0 0;
-    font-size: 0.85rem;
-    color: var(--text-faint);
+    max-width: 62ch;
+    color: var(--ink-2);
+    font-size: 15px;
 }
 
-.stats .card .figures + .aside {
-    border-top: 1px solid var(--line);
-    padding-top: 12px;
+.barrows {
+    display: grid;
+    gap: 8px;
 }
 
-/*
- * A count as a bar. No axis and no gridlines: the only question these answer is which is bigger and
- * roughly by how much, and a bar answers that on its own.
- */
 .barrow {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(84px, 9rem) minmax(0, 1fr) 2.5rem;
     align-items: center;
     gap: 12px;
-    padding: 5px 0;
 }
 
 .barname {
-    flex: 0 0 auto;
-    flex-basis: 132px;
-    font-size: 0.9rem;
-    color: var(--text-dim);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .bartrack {
-    flex: 1;
-    min-width: 0;
-    height: 9px;
-    border-radius: 999px;
-    background: var(--bg-soft);
+    height: 12px;
+    background: var(--slip-quiet);
+    border-radius: 3px;
     overflow: hidden;
 }
 
 .barfill {
     display: block;
     height: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--accent-soft), var(--accent));
+    background: var(--ink);
+    border-radius: 3px;
 }
 
 .barcount {
-    flex: 0 0 auto;
-    min-width: 2.2em;
     text-align: right;
-    font-size: 0.85rem;
-    color: var(--text-dim);
-    font-variant-numeric: tabular-nums;
+    font-weight: 650;
 }
 
-/*
- * Reaching the end of the outstanding orders is the good outcome, so it is written as one. The
- * first line carries the accent; nothing here is grey-on-grey, which is what "no results" pages
- * usually look like and what makes them read as a failure rather than as an answer.
- */
-.allclear {
-    text-align: left;
+/* ---------------------------------------------------------------------------
+ * Hover, only where there is a pointer that can hover.
+ * ------------------------------------------------------------------------- */
+
+@media (hover: hover) and (pointer: fine) {
+    .entrylink:hover .shop {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        text-decoration-thickness: 2px;
+    }
+
+    .btn:hover,
+    .mark:hover:not(:disabled) {
+        border-color: var(--ink);
+    }
+
+    .btn.is-on:hover {
+        opacity: 0.88;
+    }
+
+    .mark.is-undo:hover:not(:disabled) {
+        color: var(--ink);
+        border-color: transparent;
+    }
+
+    .back:hover {
+        color: var(--ink);
+    }
 }
 
-.allclear p {
-    margin: 0 0 8px;
+/* ---------------------------------------------------------------------------
+ * Narrow screens.
+ * ------------------------------------------------------------------------- */
+
+@media (max-width: 560px) {
+    .brand {
+        font-size: 26px;
+    }
+
+    .day {
+        grid-template-columns: 44px minmax(0, 1fr);
+        gap: 0 10px;
+    }
+
+    .daymark .dnum {
+        font-size: 34px;
+    }
+
+    .daymark .dmon,
+    .daymark .dwk {
+        font-size: 13px;
+    }
+
+    .daymark.is-undated {
+        font-size: 13px;
+    }
+
+    /* The state and the button move under the order, where they can have the whole width. */
+    .entry {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .entrylink {
+        padding: 12px 14px 4px;
+    }
+
+    .entryside {
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding: 4px 14px 12px;
+    }
+
+    .entry .shop {
+        font-size: 17px;
+    }
+
+    .thumb {
+        width: 48px;
+        height: 48px;
+    }
+
+    .nowmark {
+        flex-wrap: wrap;
+        gap: 2px 10px;
+        margin: 14px -6px;
+    }
+
+    .nowmark .ahead {
+        display: none;
+    }
+
+    .pagehead h1 {
+        font-size: 38px;
+    }
+
+    .sheet,
+    .stats .section {
+        padding: 16px;
+    }
+
+    .shot {
+        width: 72px;
+        height: 72px;
+    }
+
+    .figvalue {
+        font-size: 38px;
+    }
+
+    .figures {
+        gap: 14px 26px;
+    }
+
+    .barrow {
+        grid-template-columns: minmax(70px, 6.5rem) minmax(0, 1fr) 2rem;
+        gap: 10px;
+    }
 }
 
-.allclear p:last-child {
-    margin-bottom: 0;
+/* ---------------------------------------------------------------------------
+ * Motion. Only in answer to something the reader did, plus the tape going down once.
+ * ------------------------------------------------------------------------- */
+
+@keyframes slide-from-right {
+    from { opacity: 0; transform: translateX(18px); }
+    to { opacity: 1; transform: none; }
 }
 
-.allclear-line {
-    color: var(--accent);
-    font-size: 1.1rem;
-    font-weight: 600;
+@keyframes slide-from-left {
+    from { opacity: 0; transform: translateX(-18px); }
+    to { opacity: 1; transform: none; }
 }
 
-/*
- * The completed orders arriving and leaving.
- *
- * Forty rows appearing in one frame reads as the page having jumped rather than as an answer to
- * what was just pressed, so they rise into place a beat apart. Short, small, and only on the rows
- * that actually changed — the rest of the list must not move at all, or the reveal turns into a
- * relayout the reader has to re-find their place in.
- */
+.slide-from-right { animation: slide-from-right 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.slide-from-left { animation: slide-from-left 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
+
 @keyframes settled-in {
-    from { opacity: 0; transform: translateY(7px); }
-    to   { opacity: 1; transform: none; }
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
 }
 
 .entry.arriving {
-    animation: settled-in 0.26s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    animation: settled-in 0.26s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
 
 .entry.leaving {
     opacity: 0;
-    transform: translateY(4px);
-    transition: opacity 0.14s ease, transform 0.14s ease;
+    transition: opacity 0.14s ease;
+}
+
+/* Pressed down from one end, the way tape is laid: once, when the list first appears. */
+@keyframes tape-down {
+    from { clip-path: polygon(0 8%, 1.2% 0, 1.2% 0, 1.2% 14%, 1.2% 50%, 1.2% 86%, 1.2% 100%,
+                              1% 100%, 0 90%, 0.8% 50%); }
+}
+
+.nowmark.is-laying {
+    animation: tape-down 0.5s cubic-bezier(0.3, 0.8, 0.3, 1) 0.1s backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .entry.arriving,
-    .entry.leaving {
-        animation: none;
-        transition: none;
-        opacity: 1;
-        transform: none;
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
     }
 }
