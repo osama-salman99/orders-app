@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#e6e9ed" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1d21" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -53,7 +54,6 @@
     <a class="back" id="statsback" href="/">All orders</a>
     <header class="pagehead">
       <h1>The numbers</h1>
-      <p class="sub">What all the order emails add up to.</p>
     </header>
     <div id="statsbody" class="empty">Adding it up…</div>
   </div>
@@ -156,14 +156,17 @@
   // added for the one case that is none of them — a parcel a shop swears it delivered and the
   // reader says never turned up, which needs chasing and so must not look settled.
   function moodOf(order) {
+    return moodOfStage(order.stage);
+  }
+
+  function moodOfStage(stage) {
     // Settled, but not by arriving. It belongs with returned and cancelled: the matter is closed
     // and nothing came of this particular order.
-    if (order.stage === 'REPLACED') { return 'is-stopped'; }
-    if (order.stage === 'NOT_HERE') { return 'is-missing'; }
-    if (order.stage === 'DELIVERED') { return 'is-done'; }
-    if (order.stage === 'RETURNED' || order.stage === 'CANCELLED') { return 'is-stopped'; }
-    if (order.stage === 'SHIPPED' || order.stage === 'OUT_FOR_DELIVERY'
-        || order.stage === 'READY_FOR_PICKUP') { return 'is-moving'; }
+    if (stage === 'REPLACED' || stage === 'DISMISSED') { return 'is-stopped'; }
+    if (stage === 'NOT_HERE') { return 'is-missing'; }
+    if (stage === 'DELIVERED') { return 'is-done'; }
+    if (stage === 'RETURNED' || stage === 'CANCELLED') { return 'is-stopped'; }
+    if (stage === 'SHIPPED' || stage === 'OUT_FOR_DELIVERY' || stage === 'READY_FOR_PICKUP') { return 'is-moving'; }
     return '';
   }
 
@@ -179,6 +182,15 @@
    * in which of the two things a press actually does.
    */
   function markChoice(order) {
+    // Set aside as not a real order: bringing it back is the only thing left to say about it.
+    if (order.dismissed) {
+      return {
+        what: 'dismissed', on: false, undo: true,
+        short: 'Undo', long: 'It is a real order',
+        hint: 'Bring this back to the list',
+        note: ''
+      };
+    }
     // The link closes the order, so while it stands it is the only thing left to say about it.
     // Offering "it turned up after all" underneath would be offering to reopen an order by a route
     // that leaves the replacement still standing in for it.
@@ -188,7 +200,7 @@
         // "Undo" would sit in a list beside other buttons that undo something else entirely.
         short: 'Not re-ordered', long: 'Not re-ordered after all',
         hint: 'Unlink ' + order.replacedBy.name + ' and bring this back to the outstanding orders',
-        note: 'You said this one was re-ordered as ' + order.replacedBy.name + '.'
+        note: ''
       };
     }
     if (order.markedNotDelivered) {
@@ -256,6 +268,28 @@
     return frame;
   }
 
+  /**
+   * The square at the start of every row in the list. Every row has one, so the words of every row
+   * start at the same place and every row is the same height: it holds the shop's first letter, and
+   * the item's picture takes its place once the picture has actually been drawn. A picture that
+   * never arrives just leaves the letter.
+   */
+  function slotOf(order) {
+    var slot = text('span', 'thumb');
+    slot.appendChild(text('span', 'initial', (order.shop || '?').trim().charAt(0).toUpperCase() || '?'));
+    slot.firstChild.setAttribute('aria-hidden', 'true');
+    if (order.image) {
+      var img = document.createElement('img');
+      img.src = order.image;
+      img.alt = '';
+      img.setAttribute('aria-hidden', 'true');
+      img.addEventListener('load', function () { slot.classList.add('has-picture'); });
+      img.addEventListener('error', function () { slot.removeChild(img); });
+      slot.appendChild(img);
+    }
+    return slot;
+  }
+
   // ---- the timeline ---------------------------------------------------------------------------
 
   function entryOf(order) {
@@ -293,8 +327,7 @@
     if (order.parcels.length > 1) { meta.appendChild(text('span', null, order.parcels.length + ' parcels')); }
     if (meta.childNodes.length) { words.appendChild(meta); }
 
-    var thumb = thumbOf(order, 'thumb');
-    if (thumb) { a.appendChild(thumb); }
+    a.appendChild(slotOf(order));
     a.appendChild(words);
     row.appendChild(a);
 
@@ -577,6 +610,29 @@
     return wrapper;
   }
 
+  /** Setting aside mail that looks like an order and is not one: it leaves the list and the numbers. */
+  function dismissControl(order) {
+    var wrapper = text('div', 'mark-row');
+    var button = text('button', 'mark', 'Not a real order');
+    button.type = 'button';
+    var note = text('span', 'mark-note', '');
+    button.addEventListener('click', function () {
+      button.disabled = true;
+      sendMark(order, 'dismissed', true, false)
+        .then(function (updated) {
+          remember(updated);
+          renderDetail(updated, emailsOf(updated.id));
+        })
+        .catch(function () {
+          button.disabled = false;
+          note.textContent = 'That did not save. Try again?';
+        });
+    });
+    wrapper.appendChild(button);
+    wrapper.appendChild(note);
+    return wrapper;
+  }
+
   /** A link to another order, which opens in the same way a row does rather than reloading. */
   function orderLink(link) {
     var a = text('a', 'orderlink', link.name);
@@ -613,7 +669,6 @@
     var wrapper = text('div', 'mark-row');
     var button = text('button', 'mark', 'It was re-ordered');
     button.type = 'button';
-    var note = text('span', 'mark-note', 'Never turned up and the shop sent it out again under a new number?');
     var panel = text('div', 'picker');
     panel.hidden = true;
 
@@ -651,7 +706,6 @@
     });
 
     wrapper.appendChild(button);
-    wrapper.appendChild(note);
     wrapper.appendChild(panel);
     return wrapper;
   }
@@ -719,45 +773,27 @@
     if (order.total) { facts.appendChild(fact('Total', order.total)); }
     facts.appendChild(fact('Emails', String(order.emailCount)));
     summary.appendChild(facts);
-    if (order.dateAssumed) {
-      summary.appendChild(text('p', null,
-        'No delivery date was ever stated, so this sits on the timeline by the date of its most '
-        + 'recent email.'));
-    }
-    if (order.quiet) {
-      summary.appendChild(text('p', null,
-        'Nothing has been heard about this one in over a month. Many shops simply stop writing once '
-        + 'a parcel is delivered, so it may well have arrived — but nothing here knows that, and it '
-        + 'stays on the list until you say so.'));
-    }
-    // Not said once the order has been replaced: it would claim the order is still outstanding, and
-    // the paragraph below says the opposite and is the truer of the two by then.
-    if (order.markedNotDelivered && !order.replacedBy) {
-      summary.appendChild(text('p', null,
-        'The shop’s emails say this was delivered and you have said it was not, so it stays '
-        + 'among the outstanding orders. Nothing about the emails below has been changed. If the '
-        + 'shop writes again about this order, that newer word takes over from yours.'));
-    }
     if (order.replacedBy) {
-      summary.appendChild(sentenceAbout(
-        'This one never turned up, and the shop sent out ', order.replacedBy,
-        ' to make up for it. Both are kept — they are two orders with their own numbers and their '
-        + 'own emails — but there is nothing left to wait for on this one, so it sits with the '
-        + 'finished orders and only the replacement is still counted as owed.'));
+      summary.appendChild(sentenceAbout('Replaced by ', order.replacedBy, '.'));
     }
     order.replaces.forEach(function (earlier) {
-      summary.appendChild(sentenceAbout(
-        'This was sent out to make up for ', earlier, ', which never arrived.'));
+      summary.appendChild(sentenceAbout('Replaces ', earlier, ', which never arrived.'));
     });
     // Always offered, and on a shop-confirmed order it is the more useful of the two directions:
     // see markChoice for which way round it goes.
     summary.appendChild(markControl(order));
-    if (!order.replacedBy && !order.finished) {
-      // Only on an order that is still outstanding, and only here rather than on the timeline row:
-      // telephoning a shop about a parcel that never came is a rare thing to have done, and the row
-      // has room for the answer but not for the question.
-      summary.appendChild(reorderControl(order));
+    // The two rarer answers share one row, and only on an order that is still outstanding: a
+    // delivered order was real, and a finished one has nothing left to wait for.
+    var rare = text('div', 'mark-row is-rare');
+    if (!order.dismissed && !order.finished) {
+      rare.appendChild(dismissControl(order));
     }
+    if (!order.replacedBy && !order.finished) {
+      // Only here rather than on the timeline row: telephoning a shop about a parcel that never
+      // came is a rare thing to have done, and the row has room for the answer but not the question.
+      rare.appendChild(reorderControl(order));
+    }
+    if (rare.childNodes.length) { summary.appendChild(rare); }
     host.appendChild(summary);
 
     if (order.parcels.length) {
@@ -783,10 +819,11 @@
     var list = text('ol', 'mails');
     if (emails) {
       emails.forEach(function (email) {
-        var row = text('li', 'mail');
+        var row = text('li', 'mail' + (email.became ? ' ' + (moodOfStage(email.became) || 'is-placed') : ''));
         row.appendChild(text('div', 'subj', email.subject || '(no subject)'));
         row.appendChild(text('div', 'when', (email.sender || 'Unknown sender') + ', '
             + (email.sentAt ? whenText(email.sentAt) : 'date unknown')));
+        row.appendChild(changesOf(email));
         list.appendChild(row);
       });
     } else {
@@ -801,6 +838,33 @@
     }
     story.appendChild(list);
     host.appendChild(story);
+  }
+
+  /** What one email changed about its order: the state, the delivery date, new parcel numbers. */
+  function changesOf(email) {
+    var line = text('div', 'changes');
+    if (email.became) {
+      line.appendChild(text('span', 'status ' + moodOfStage(email.became), email.becameLabel));
+    }
+    // A delivery email's date is the day it came, which the state beside it already says.
+    if (email.expectedFrom && email.became !== 'DELIVERED' && email.stage !== 'DELIVERED') {
+      var due = email.expectedTo && email.expectedTo !== email.expectedFrom
+          ? shortDay(email.expectedFrom) + ' – ' + shortDay(email.expectedTo)
+          : shortDay(email.expectedFrom);
+      line.appendChild(text('span', 'change', 'Expected ' + due));
+    }
+    email.newParcels.forEach(function (number) {
+      line.appendChild(text('span', 'change', 'Parcel ' + number));
+    });
+    if (!line.childNodes.length) {
+      line.appendChild(text('span', 'change is-none', 'No change'));
+    }
+    return line;
+  }
+
+  function shortDay(iso) {
+    var d = parseDay(iso);
+    return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH[d.getMonth()];
   }
 
   // ---- the numbers ----------------------------------------------------------------------------
@@ -877,7 +941,13 @@
       .sort(function (a, b) { return b.count - a.count; });
   }
 
+  // Orders the reader has said are not real orders are left out of every figure.
+  function countable() {
+    return all.filter(function (o) { return !o.dismissed; });
+  }
+
   function renderStats() {
+    var all = countable();
     var host = document.getElementById('statsbody');
     host.className = 'stats';
     host.textContent = '';
@@ -941,8 +1011,6 @@
     if (returned) { endedRow.appendChild(figure(String(returned), 'went back')); }
     if (cancelled) { endedRow.appendChild(figure(String(cancelled), 'never happened')); }
     ended.appendChild(endedRow);
-    ended.appendChild(text('p', 'aside', 'Most shops stop writing once a parcel lands and never send a '
-        + 'delivery email at all, so "confirmed" is a floor, not a count of what arrived.'));
     host.appendChild(ended);
 
     // What it came to ---------------------------------------------------------------------------
@@ -962,16 +1030,6 @@
       costRow.appendChild(figure(money(spent), 'across ' + priced + ' orders that named a price'));
       costRow.appendChild(figure(money(spent / priced), 'the average of those'));
       cost.appendChild(costRow);
-      if (priced < spendable.length) {
-        cost.appendChild(text('p', 'aside', (spendable.length - priced) + ' orders never stated a total in a '
-            + 'form worth trusting, so they are left out rather than guessed at.'));
-      }
-      if (reordered) {
-        cost.appendChild(text('p', 'aside', reordered === 1
-            ? 'One order that was sent out again is left out too, so the same purchase is not counted twice.'
-            : reordered + ' orders that were sent out again are left out too, so the same purchase is '
-              + 'not counted twice.'));
-      }
       host.appendChild(cost);
     }
 
@@ -998,8 +1056,6 @@
       var yearBars = text('div', 'barrows');
       years.forEach(function (y) { yearBars.appendChild(barRow(y.name, y.count, busiest)); });
       overTime.appendChild(yearBars);
-      overTime.appendChild(text('p', 'aside', 'By expected delivery, or by the last email about the '
-          + 'order where nobody ever named a day.'));
       host.appendChild(overTime);
     }
 
@@ -1010,8 +1066,6 @@
       mailRow.appendChild(figure(String(mailStats.total), 'emails read'));
       mailRow.appendChild(figure(String(mailStats.ignored), 'set aside as not an order'));
       mail.appendChild(mailRow);
-      mail.appendChild(text('p', 'aside', 'Every message is kept exactly as it arrived, so improving '
-          + 'the reading rules re-reads the whole history rather than only tomorrow’s post.'));
       host.appendChild(mail);
     }
   }

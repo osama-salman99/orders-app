@@ -5,10 +5,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -65,6 +68,7 @@ public class OrdersController {
      *     was one. Its presence is what closes this order
      * @param replaces the orders this one was sent out to make up for, usually none and occasionally
      *     more than one
+     * @param dismissed whether the reader said this is not a real order
      */
     public record OrderRow(
             Long id,
@@ -87,7 +91,8 @@ public class OrdersController {
             String image,
             List<Parcel> parcels,
             Link replacedBy,
-            List<Link> replaces) {}
+            List<Link> replaces,
+            boolean dismissed) {}
 
     /**
      * Another order, named the way a person would recognise it.
@@ -118,9 +123,23 @@ public class OrdersController {
     /** A parcel number with the page that will show where it is, when the carrier is known. */
     public record Parcel(String carrier, String number, String url) {}
 
-    /** One of the emails an order was assembled from. */
+    /**
+     * One of the emails an order was assembled from, with what it changed about the order: the state
+     * it moved the order to, the delivery date it set, and the parcel numbers it first mentioned.
+     * Each is null or empty when the email left that part as it was.
+     */
     public record EmailRow(
-            Long id, String subject, String sender, String sentAt, String stage, String stageLabel) {}
+            Long id,
+            String subject,
+            String sender,
+            String sentAt,
+            String stage,
+            String stageLabel,
+            String became,
+            String becameLabel,
+            String expectedFrom,
+            String expectedTo,
+            List<String> newParcels) {}
 
     public record OrderDetail(OrderRow order, List<EmailRow> emails) {}
 
@@ -154,8 +173,31 @@ public class OrdersController {
             return ResponseEntity.notFound().build();
         }
         List<EmailRow> story = new ArrayList<>();
+        // Replayed alongside the story, email by email, so each row can say what it changed.
+        Stage standing = Stage.UNKNOWN;
+        LocalDate knownFrom = null;
+        LocalDate knownTo = null;
+        Set<String> knownParcels = new HashSet<>();
         for (ReceivedEmail email : emails.findByOrderIdOrderBySentAtAscIdAsc(id)) {
             Stage stage = email.getStage() == null ? Stage.UNKNOWN : email.getStage();
+            Stage after = OrderAssembler.advance(standing, stage);
+            Stage became = after == standing ? null : after;
+            standing = after;
+            LocalDate setFrom = null;
+            LocalDate setTo = null;
+            if (email.getExpectedFrom() != null
+                    && !(email.getExpectedFrom().equals(knownFrom) && Objects.equals(email.getExpectedTo(), knownTo))) {
+                setFrom = email.getExpectedFrom();
+                setTo = email.getExpectedTo();
+                knownFrom = setFrom;
+                knownTo = setTo;
+            }
+            List<String> newParcels = new ArrayList<>();
+            for (TrackingNumber tracking : OrderAssembler.parseTracking(email.getTrackingNumbers())) {
+                if (knownParcels.add(tracking.number())) {
+                    newParcels.add(tracking.number());
+                }
+            }
             story.add(new EmailRow(
                     email.getId(),
                     email.getSubject(),
@@ -164,7 +206,12 @@ public class OrdersController {
                             : email.getSenderName(),
                     email.getSentAt() == null ? null : email.getSentAt().toString(),
                     stage.name(),
-                    stage.label()));
+                    stage.label(),
+                    became == null ? null : became.name(),
+                    became == null ? null : became.label(),
+                    setFrom == null ? null : setFrom.toString(),
+                    setTo == null ? null : setTo.toString(),
+                    newParcels));
         }
         return ResponseEntity.ok(new OrderDetail(rowOf(found.get()), story));
     }
@@ -218,7 +265,8 @@ public class OrdersController {
                         : "/api/orders/" + order.getId() + "/image",
                 parcelsOf(order.getId()),
                 linkTo(replacement),
-                replaces.stream().map(OrdersController::linkTo).toList());
+                replaces.stream().map(OrdersController::linkTo).toList(),
+                order.getDismissedAt() != null);
     }
 
     /** How another order is named on this one: the shop's reference if it has one, else the goods. */
@@ -237,6 +285,9 @@ public class OrdersController {
     }
 
     private static String stateOf(Order order, Stage stage, boolean quiet) {
+        if (order.getDismissedAt() != null) {
+            return "DISMISSED";
+        }
         // Checked before everything else, because it exists precisely to contradict what follows.
         if (order.readerSaysNotHere()) {
             // ...except by the thing that closes the question for good. An order that never turned up
@@ -254,6 +305,9 @@ public class OrdersController {
     }
 
     private static String labelOf(Order order, Stage stage, boolean quiet) {
+        if (order.getDismissedAt() != null) {
+            return "Not a real order";
+        }
         // Short enough for the badge on a row, and it says the part that is news: this order is over
         // because another one took its place. Which order that was is written out underneath, where
         // there is room for it and for the link.
@@ -311,6 +365,20 @@ public class OrdersController {
     @DeleteMapping("/api/orders/{id}/not-delivered")
     public ResponseEntity<OrderRow> unmarkNotDelivered(@PathVariable Long id) {
         return setNotHere(id, null);
+    }
+
+    /**
+     * The reader's word that this is not a real order at all, so it leaves the list and the numbers.
+     * Nothing about its emails changes, and it is undone the same way as the other marks.
+     */
+    @PostMapping("/api/orders/{id}/dismissed")
+    public ResponseEntity<OrderRow> dismiss(@PathVariable Long id) {
+        return update(id, order -> order.setDismissedAt(Instant.now()));
+    }
+
+    @DeleteMapping("/api/orders/{id}/dismissed")
+    public ResponseEntity<OrderRow> undismiss(@PathVariable Long id) {
+        return update(id, order -> order.setDismissedAt(null));
     }
 
     private ResponseEntity<OrderRow> setMark(Long id, Instant when) {

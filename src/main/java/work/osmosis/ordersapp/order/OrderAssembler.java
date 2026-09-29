@@ -283,6 +283,9 @@ public class OrderAssembler {
             if (earlier(source.getMarkedNotDeliveredAt(), target.getMarkedNotDeliveredAt())) {
                 target.setMarkedNotDeliveredAt(source.getMarkedNotDeliveredAt());
             }
+            if (earlier(source.getDismissedAt(), target.getDismissedAt())) {
+                target.setDismissedAt(source.getDismissedAt());
+            }
             // Same reasoning, third statement of the same kind: the reader said this order was made
             // good by another one, and no email will ever say it again.
             if (target.getReplacedByOrderId() == null) {
@@ -420,17 +423,24 @@ public class OrderAssembler {
     private static Stage stageFrom(List<ReceivedEmail> oldestFirst) {
         Stage current = Stage.UNKNOWN;
         for (ReceivedEmail email : oldestFirst) {
-            Stage said = email.getStage();
-            if (said == null || said == Stage.UNKNOWN) {
-                continue;
-            }
-            if (said.finished()) {
-                current = said;
-            } else if (!current.finished() && said.rank() > current.rank()) {
-                current = said;
-            }
+            current = advance(current, email.getStage());
         }
         return current;
+    }
+
+    /**
+     * Where an order stands after one more email, given where it stood before. The single step of
+     * {@link #stageFrom}, public so the order page can say what each email changed by the very same
+     * rule that decided the order's state.
+     */
+    public static Stage advance(Stage current, Stage said) {
+        if (said == null || said == Stage.UNKNOWN) {
+            return current;
+        }
+        if (said.finished()) {
+            return said;
+        }
+        return !current.finished() && said.rank() > current.rank() ? said : current;
     }
 
     /**

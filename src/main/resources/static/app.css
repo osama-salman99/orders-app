@@ -342,7 +342,8 @@ button {
 
 .entrylink {
     display: flex;
-    gap: 12px;
+    align-items: center;
+    gap: 14px;
     min-width: 0;
     padding: 14px 4px 14px 16px;
     text-decoration: none;
@@ -353,9 +354,23 @@ button {
     outline-offset: -3px;
 }
 
+/* Every row is the same height whatever it knows: the words sit in a block tall enough for all
+   three lines (shop, item, figures), centred, and each line is cut short rather than wrapped. */
 .entrywords {
     min-width: 0;
     flex: 1 1 auto;
+    min-height: 72px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.entry .shop,
+.entry .what,
+.entry .meta {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .entry .shop {
@@ -363,7 +378,6 @@ button {
     font-size: 18px;
     font-weight: 750;
     line-height: 1.2;
-    overflow-wrap: anywhere;
 }
 
 .entry .what {
@@ -371,17 +385,11 @@ button {
     color: var(--ink);
     font-size: 15px;
     line-height: 1.35;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    overflow-wrap: anywhere;
 }
 
 .entry .meta {
     display: flex;
-    flex-wrap: wrap;
-    gap: 2px 14px;
+    gap: 14px;
     margin-top: 6px;
     color: var(--ink-2);
     font-size: 14px;
@@ -459,28 +467,50 @@ button {
     font-weight: 650;
 }
 
+/* The square every row starts with: the shop's first letter, or the item's picture once it is in. */
 .thumb {
     flex: none;
     width: 56px;
     height: 56px;
     border-radius: 8px;
-    background: #fff;
-    border: 1px solid var(--rule);
+    background: var(--floor);
+    border: 1px solid transparent;
     overflow: hidden;
     display: grid;
     place-items: center;
-    opacity: 0;
-    transition: opacity 0.2s ease;
 }
 
-.thumb.is-ready {
-    opacity: 1;
+.thumb .initial {
+    font-size: 26px;
+    font-weight: 850;
+    font-stretch: 70%;
+    line-height: 1;
+    color: var(--ink-2);
 }
 
 .thumb img {
+    display: none;
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
+}
+
+.thumb.has-picture {
+    background: #fff;
+    border-color: var(--rule);
+}
+
+.thumb.has-picture .initial {
+    display: none;
+}
+
+.thumb.has-picture img {
+    display: block;
+    animation: picture-in 0.2s ease;
+}
+
+@keyframes picture-in {
+    from { opacity: 0; }
 }
 
 /* The one thing that can be done from the list. */
@@ -703,6 +733,15 @@ button {
     margin-top: 10px;
 }
 
+/* The rarer answers sit side by side: each control's own row dissolves into this one. */
+.mark-row.is-rare > .mark-row {
+    display: contents;
+}
+
+.mark-row .mark-note:empty {
+    display: none;
+}
+
 .mark-row .mark {
     height: 44px;
     padding: 0 16px;
@@ -802,10 +841,12 @@ button {
     background: var(--rule-strong);
 }
 
-.mail:last-child::before {
-    background: var(--ink);
-    border-color: var(--ink);
-}
+/* The dot of an email that moved the order on takes the colour of where it moved it to. */
+.mail.is-placed::before { background: var(--ink-2); }
+.mail.is-moving::before { background: var(--moving); border-color: var(--moving); }
+.mail.is-done::before { background: var(--done); border-color: var(--done); }
+.mail.is-stopped::before { background: var(--stopped); border-color: var(--stopped); }
+.mail.is-missing::before { background: var(--trouble); border-color: var(--trouble); }
 
 .mail:last-child::after {
     display: none;
@@ -819,6 +860,25 @@ button {
 .mail .when {
     color: var(--ink-2);
     font-size: 14px;
+}
+
+/* What the email changed: the new state, a delivery date, a parcel number — or nothing. */
+.mail .changes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 5px;
+    font-size: 14px;
+}
+
+.mail .change {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.mail .change.is-none {
+    color: var(--ink-2);
+    font-weight: 400;
 }
 
 .skel {
@@ -1076,6 +1136,10 @@ button {
     .thumb {
         width: 48px;
         height: 48px;
+    }
+
+    .thumb .initial {
+        font-size: 22px;
     }
 
     .nowmark {

@@ -109,6 +109,14 @@ public class Order {
     private Instant markedNotDeliveredAt;
 
     /**
+     * When the reader said this is not a real order: mail that looks like an order and is about
+     * nothing they are waiting for — a carrier announcing a parcel nobody sent, for instance. The
+     * emails are real and are kept; the order is just set aside, out of the list and the numbers.
+     * Nullable for the same reason as {@link #markedDeliveredAt}.
+     */
+    private Instant dismissedAt;
+
+    /**
      * The order that was sent out to make up for this one, when the reader has said there was one.
      *
      * <p>Two order numbers really are two orders — the shop billed them separately, wrote about them
@@ -286,13 +294,20 @@ public class Order {
     /**
      * True when this order is over, whichever way it ended.
      *
-     * <p>Wider than {@link #isDelivered()} by exactly one case: an order the reader has said was
-     * re-ordered never arrived and never will, but it is finished with all the same, and the list of
-     * outstanding orders is the wrong place to keep asking about it. The replacement is on that list
-     * instead, which is the order there is actually still something to wait for.
+     * <p>Wider than {@link #isDelivered()} by two cases. An order the reader has said was re-ordered
+     * never arrived and never will, but it is finished with all the same: the replacement is the one
+     * still to wait for. And one they have said is not a real order was never anything to wait for.
      */
     public boolean isSettled() {
-        return replacedByOrderId != null || isDelivered();
+        return dismissedAt != null || replacedByOrderId != null || isDelivered();
+    }
+
+    public Instant getDismissedAt() {
+        return dismissedAt;
+    }
+
+    public void setDismissedAt(Instant dismissedAt) {
+        this.dismissedAt = dismissedAt;
     }
 
     public String getTitle() {

@@ -1,15 +1,16 @@
 <!--
-  A cardboard box seen head-on, drawn for 16 pixels.
+  A parcel with a strip of packing tape down it, in Orders' kraft on the near-black the fleet draws
+  every icon on. The tape is the same yellow as the "today" strip on the page.
 
-  Every edge is on a multiple of 4 in this 64-unit grid, which is exactly one pixel at the size the
-  icon is actually shown. Filled masses only: the flap is a gap in the fill rather than a drawn line,
-  because a hairline of one colour sitting on another dissolves at 16px.
+  Drawn for 16 pixels: every edge is on a multiple of 4 in this 64-unit grid, which is exactly one
+  pixel at that size. The lid is wider than the box, and that overhang is what makes it read as a
+  parcel rather than a letter T.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="12" fill="#14120f"/>
-  <!-- lid -->
-  <rect x="12" y="16" width="40" height="12" fill="#c8a06a"/>
-  <!-- body, split by a 4-unit gap that reads as the seam between the two flaps -->
-  <rect x="12" y="32" width="16" height="20" fill="#a37f4e"/>
-  <rect x="36" y="32" width="16" height="20" fill="#a37f4e"/>
+  <rect width="64" height="64" rx="14" fill="#14120f"/>
+  <!-- lid, then the box under it, one pixel apart -->
+  <rect x="8" y="12" width="48" height="12" fill="#C08A45"/>
+  <rect x="12" y="28" width="40" height="24" fill="#C08A45"/>
+  <!-- the tape, running over both -->
+  <rect x="28" y="12" width="8" height="40" fill="#F6C945"/>
 </svg>
