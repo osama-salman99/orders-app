@@ -140,6 +140,11 @@ button {
     color: #f87171;
 }
 
+/* Opened from the home screen, the page runs into the phone's rounded corners and under the
+   home bar, which clip a tab pinned to the corner. There it floats as a small badge instead,
+   above the home bar and clear of the curve. */
+@media (display-mode:standalone){#osmosis-ver{left:14px;bottom:max(10px,env(safe-area-inset-bottom));margin-bottom:0;border:1px solid rgba(128,128,128,.28);border-radius:6px}}
+
 /* ---------------------------------------------------------------------------
  * The bar.
  *
