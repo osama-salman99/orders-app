@@ -57,6 +57,14 @@ public class ExtractionRunner implements SmartLifecycle {
     private final ReceivedEmailRepository emails;
     private final OrderAssembler assembler;
     private final ArchiveBackup backup;
+    private final ArchiveCatchUp catchUp;
+    private final ReaderMarks marks;
+
+    /** The archive is compared with the database once, on the first pass after a start. */
+    private boolean caughtUp;
+
+    /** Set at start and after every re-read: put back any of the reader's marks the database lacks. */
+    private boolean marksToRestore = true;
 
     /** Only for the log: says nothing about correctness, but a silent full replay is unnerving. */
     private boolean replayInProgress;
@@ -70,10 +78,16 @@ public class ExtractionRunner implements SmartLifecycle {
     private volatile boolean running;
 
     public ExtractionRunner(
-            ReceivedEmailRepository emails, OrderAssembler assembler, ArchiveBackup backup) {
+            ReceivedEmailRepository emails,
+            OrderAssembler assembler,
+            ArchiveBackup backup,
+            ArchiveCatchUp catchUp,
+            ReaderMarks marks) {
         this.emails = emails;
         this.assembler = assembler;
         this.backup = backup;
+        this.catchUp = catchUp;
+        this.marks = marks;
     }
 
     @Scheduled(initialDelayString = "PT5S", fixedDelayString = "PT10S")
@@ -90,12 +104,25 @@ public class ExtractionRunner implements SmartLifecycle {
     }
 
     private void readABatch() {
+        if (!caughtUp) {
+            caughtUp = true;
+            catchUp.run();
+        }
         List<ReceivedEmail> behind = emails.findByExtractorVersionLessThanOrderByIdAsc(
                 EmailExtractor.VERSION, PageRequest.of(0, BATCH));
         if (behind.isEmpty()) {
             if (replayInProgress) {
                 log.info("Finished re-reading the archive with version {} of the rules", EmailExtractor.VERSION);
                 replayInProgress = false;
+                marksToRestore = true;
+            }
+            if (marksToRestore) {
+                marksToRestore = false;
+                try {
+                    marks.restore();
+                } catch (Exception e) {
+                    log.warn("Could not put back the reader's marks", e);
+                }
             }
             return;
         }

@@ -3,10 +3,15 @@ package work.osmosis.ordersapp.domain;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface ReceivedEmailRepository extends JpaRepository<ReceivedEmail, Long> {
 
     Optional<ReceivedEmail> findByMessageId(String messageId);
+
+    /** Which archived files the database knows about, to spot any it has lost. */
+    @Query("select e.archivePath from ReceivedEmail e where e.archivePath is not null")
+    List<String> archivePaths();
 
     List<ReceivedEmail> findByStatusOrderByReceivedAtDesc(ReceivedEmail.Status status);
 

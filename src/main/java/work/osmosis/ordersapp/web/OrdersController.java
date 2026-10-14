@@ -28,6 +28,7 @@ import work.osmosis.ordersapp.extract.ReplacementRules;
 import work.osmosis.ordersapp.extract.Stage;
 import work.osmosis.ordersapp.extract.TrackingNumber;
 import work.osmosis.ordersapp.order.OrderAssembler;
+import work.osmosis.ordersapp.order.ReaderMarks;
 
 /**
  * What the two pages read.
@@ -42,14 +43,17 @@ public class OrdersController {
     private final OrderRepository orders;
     private final ReceivedEmailRepository emails;
     private final String deliveryPostcode;
+    private final ReaderMarks marks;
 
     public OrdersController(
             OrderRepository orders,
             ReceivedEmailRepository emails,
-            @Value("${orders.delivery-postcode:}") String deliveryPostcode) {
+            @Value("${orders.delivery-postcode:}") String deliveryPostcode,
+            ReaderMarks marks) {
         this.orders = orders;
         this.emails = emails;
         this.deliveryPostcode = deliveryPostcode;
+        this.marks = marks;
     }
 
     /**
@@ -516,6 +520,8 @@ public class OrdersController {
         Order order = found.get();
         change.accept(order);
         orders.save(order);
+        // Also kept outside the database: these are the one thing the archive cannot rebuild.
+        marks.save();
         return ResponseEntity.ok(rowOf(order));
     }
 

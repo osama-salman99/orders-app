@@ -58,7 +58,36 @@ public class EmailIngestService {
             log.error("Could not archive an incoming message", e);
             throw new IllegalStateException("archive write failed", e);
         }
+        return record(raw, receivedAt, archivePath);
+    }
 
+    /**
+     * Takes in a message that is already in the archive but missing from the database.
+     *
+     * <p>The archive is the record and the database only a reading of it, so a database that has
+     * lost rows — restored from an old copy, or rolled back by the store itself — is repaired by
+     * reading the missing files back in rather than by asking for the mail again. An older copy of a
+     * message the database already holds is left alone: the newest send is the one to believe.
+     *
+     * @return whether the database changed
+     */
+    @Transactional
+    public boolean adopt(String archivePath, Instant receivedAt) throws java.io.IOException {
+        byte[] raw = archive.read(archivePath);
+        try {
+            ParsedEmail parsed = reader.read(raw, selfAddresses);
+            var existing = repository.findByMessageId(parsed.messageId());
+            if (existing.isPresent() && !existing.get().getReceivedAt().isBefore(receivedAt)) {
+                return false;
+            }
+        } catch (Exception e) {
+            // Unreadable: record() below files it as such, exactly as it did the first time.
+        }
+        record(raw, receivedAt, archivePath);
+        return true;
+    }
+
+    private String record(byte[] raw, Instant receivedAt, String archivePath) {
         ParsedEmail parsed;
         try {
             parsed = reader.read(raw, selfAddresses);

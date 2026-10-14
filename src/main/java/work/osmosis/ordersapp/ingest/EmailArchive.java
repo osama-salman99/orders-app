@@ -9,6 +9,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -78,6 +80,22 @@ public class EmailArchive {
             throw new IOException("Archive path escapes the archive directory: " + relativePath);
         }
         return Files.readAllBytes(target);
+    }
+
+    /** Every archived message, oldest first: the names start with the arrival time. */
+    public List<String> listAll() throws IOException {
+        try (Stream<Path> files = Files.walk(root)) {
+            return files.filter(f -> f.getFileName().toString().endsWith(".eml"))
+                    .map(f -> root.relativize(f).toString().replace('\\', '/'))
+                    .sorted()
+                    .toList();
+        }
+    }
+
+    /** When a message arrived, read back from the name {@link #store} gave it. */
+    public static Instant arrivalOf(String relativePath) {
+        String name = Path.of(relativePath).getFileName().toString();
+        return FILE_STAMP.parse(name.substring(0, 15), Instant::from);
     }
 
     public Path getRoot() {
