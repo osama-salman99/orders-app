@@ -395,6 +395,14 @@
 
   var tapeLaid = false;
 
+  /** Today in the middle of the screen, jumped to rather than scrolled: this is where the page sits. */
+  function restAtToday() {
+    var mark = document.querySelector('.nowmark');
+    if (!mark) { window.scrollTo(0, document.body.scrollHeight); return; }
+    var box = mark.getBoundingClientRect();
+    window.scrollTo({ top: Math.max(0, box.top + window.scrollY - (window.innerHeight - box.height) / 2), behavior: 'instant' });
+  }
+
   function scrollToNow() {
     var mark = document.querySelector('.nowmark');
     if (mark) { mark.scrollIntoView({ block: 'center' }); }
@@ -474,7 +482,6 @@
     var lastDay = null;
     var slips = null;
     var nowMarkPlaced = false;
-    var undatedHeading = null;
 
     // A day is its date on the rail and a column of that day's slips beside it.
     function startDay(mark, className) {
@@ -498,7 +505,7 @@
       var heading = text('div', 'daymark is-undated', 'No date given');
       heading.setAttribute('role', 'heading');
       heading.setAttribute('aria-level', '2');
-      undatedHeading = startDay(heading, 'is-undated');
+      startDay(heading, 'is-undated');
       undated.forEach(function (order) { slips.appendChild(entryOf(order)); });
     }
 
@@ -521,18 +528,9 @@
     if (!nowMarkPlaced) { host.appendChild(nowMark()); }
     if (!undatedOnTop) { addUndated(); }
 
-    // The nearest arrival is at the end of the timeline, so that is where the page starts. Where
-    // there are dateless orders below it, the resting position is the end of the dated part rather
-    // than the true bottom of the page — otherwise opening the page shows a pile of orders with no
-    // date instead of what is about to turn up. Jumping without animation: this is where the page
-    // sits, not somewhere the reader was taken.
-    if (anchor !== 'keep') {
-      var restAt = document.body.scrollHeight;
-      if (undatedHeading && !undatedOnTop) {
-        restAt = undatedHeading.getBoundingClientRect().top + window.scrollY - window.innerHeight + 40;
-      }
-      window.scrollTo(0, Math.max(0, restAt));
-    }
+    // The page always starts at today, with what has just happened above it and what is still to
+    // come below, however many completed or undated orders sit on either side.
+    if (anchor !== 'keep') { restAtToday(); }
   }
 
   /**
@@ -1210,11 +1208,11 @@
     }
 
     if (listAtRest) {
-      // The timeline was never actually left, so there is nowhere to go back to: the end of it is
-      // where it belongs. This is the way in for a reader who opened an order's own address, whose
-      // height could not be measured while it sat hidden behind that order.
+      // The timeline was never actually left, so there is nowhere to go back to: today is where it
+      // belongs. This is the way in for a reader who opened an order's own address, whose height
+      // could not be measured while it sat hidden behind that order.
       listAtRest = false;
-      window.scrollTo(0, document.body.scrollHeight);
+      restAtToday();
     } else if (changed) {
       // A row folding away shortens the page, so the distance to the end is the honest thing to keep.
       window.scrollTo(0, Math.max(0, document.body.scrollHeight - listFromBottom));
