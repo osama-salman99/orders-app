@@ -95,6 +95,14 @@ orders:
   # Addresses belonging to the person forwarding. When mail arrives *from* one of these, the real
   # retailer is named in a forward banner inside the body rather than in the From header.
   self-addresses: ${ORDERS_SELF_ADDRESSES:}
+  # Reading the order mail straight from Gmail, with mail-sorter's Google sign-in. All three blank
+  # (the default) leaves it off and the app relies on forwarded mail alone.
+  gmail:
+    client-id: ${ORDERS_GMAIL_CLIENT_ID:}
+    client-secret: ${ORDERS_GMAIL_CLIENT_SECRET:}
+    refresh-token: ${ORDERS_GMAIL_REFRESH_TOKEN:}
+    # Which mail counts as order mail: the label mail-sorter files it under.
+    query: ${ORDERS_GMAIL_QUERY:label:Orders}
 
 logging:
   level:

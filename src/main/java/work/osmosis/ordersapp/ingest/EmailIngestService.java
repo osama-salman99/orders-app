@@ -61,6 +61,35 @@ public class EmailIngestService {
         return record(raw, receivedAt, archivePath);
     }
 
+    public boolean holds(String messageId) {
+        return !messageId.isBlank() && repository.findByMessageId(messageId).isPresent();
+    }
+
+    /**
+     * Takes in a message read from the mailbox, unless the database already holds it.
+     *
+     * <p>Unlike {@link #ingest}, which is handed each message once, the mailbox is read over and
+     * over, so a message already held is left exactly as it is rather than refreshed and queued
+     * again. A message that cannot be parsed is skipped: it is still in the mailbox.
+     *
+     * @return whether the database gained the message
+     */
+    @Transactional
+    public boolean ingestIfNew(byte[] raw, Instant receivedAt) throws java.io.IOException {
+        ParsedEmail parsed;
+        try {
+            parsed = reader.read(raw, selfAddresses);
+        } catch (Exception e) {
+            log.warn("Skipped a mailbox message that could not be parsed: {}", e.toString());
+            return false;
+        }
+        if (repository.findByMessageId(parsed.messageId()).isPresent()) {
+            return false;
+        }
+        record(raw, receivedAt, archive.store(raw, receivedAt));
+        return true;
+    }
+
     /**
      * Takes in a message that is already in the archive but missing from the database.
      *
