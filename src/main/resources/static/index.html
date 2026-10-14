@@ -474,7 +474,6 @@
     var lastDay = null;
     var slips = null;
     var nowMarkPlaced = false;
-    var undatedStarted = false;
     var undatedHeading = null;
 
     // A day is its date on the rail and a column of that day's slips beside it.
@@ -487,25 +486,25 @@
       return day;
     }
 
+    // Orders nobody gave a date for sit apart from the timeline, under one heading of their own:
+    // dating them by their last email would put 2025 day marks underneath next week's, which reads
+    // as a bug rather than as a group. Normally they come last, below today. With the completed
+    // orders showing they go to the very top instead, ahead of the oldest dated ones, so the end of
+    // the list stays what is about to turn up.
+    var undated = orders.filter(function (o) { return o.dateAssumed; });
+    var undatedOnTop = showDone;
+    function addUndated() {
+      if (!undated.length) { return; }
+      var heading = text('div', 'daymark is-undated', 'No date given');
+      heading.setAttribute('role', 'heading');
+      heading.setAttribute('aria-level', '2');
+      undatedHeading = startDay(heading, 'is-undated');
+      undated.forEach(function (order) { slips.appendChild(entryOf(order)); });
+    }
+
+    if (undatedOnTop) { addUndated(); }
     orders.forEach(function (order) {
-      // Orders nobody gave a date for come last, below the timeline rather than inside it. They
-      // get one heading of their own: dating them by their last email would put 2025 day marks
-      // underneath next week's, which reads as a bug rather than as a group.
-      if (order.dateAssumed && !undatedStarted) {
-        undatedStarted = true;
-        if (!nowMarkPlaced) {
-          nowMarkPlaced = true;
-          host.appendChild(nowMark());
-        }
-        var heading = text('div', 'daymark is-undated', 'No date given');
-        heading.setAttribute('role', 'heading');
-        heading.setAttribute('aria-level', '2');
-        undatedHeading = startDay(heading, 'is-undated');
-      }
-      if (undatedStarted) {
-        slips.appendChild(entryOf(order));
-        return;
-      }
+      if (order.dateAssumed) { return; }
       // Everything below this line is still to come. The list is already in date order, so the
       // marker belongs at the first order that is not in the past.
       if (!nowMarkPlaced && order.sortDate >= todayIso) {
@@ -520,6 +519,7 @@
     });
     // Everything shown is in the past: today still belongs at the end, where the next thing would go.
     if (!nowMarkPlaced) { host.appendChild(nowMark()); }
+    if (!undatedOnTop) { addUndated(); }
 
     // The nearest arrival is at the end of the timeline, so that is where the page starts. Where
     // there are dateless orders below it, the resting position is the end of the dated part rather
@@ -528,7 +528,7 @@
     // sits, not somewhere the reader was taken.
     if (anchor !== 'keep') {
       var restAt = document.body.scrollHeight;
-      if (undatedHeading) {
+      if (undatedHeading && !undatedOnTop) {
         restAt = undatedHeading.getBoundingClientRect().top + window.scrollY - window.innerHeight + 40;
       }
       window.scrollTo(0, Math.max(0, restAt));
