@@ -35,7 +35,6 @@
                  spellcheck="false" aria-label="Search the orders">
           <span id="filtercount" class="filtercount"></span>
         </div>
-        <button id="donebtn" class="btn" type="button" hidden></button>
       </div>
     </header>
 
@@ -81,7 +80,6 @@
   var LATE_WINDOW_DAYS = 30;
 
   var all = [];
-  var showDone = false;
   var mailStats = null;
   var todayIso = isoOf(new Date());
 
@@ -396,17 +394,34 @@
   var tapeLaid = false;
 
   /** Today in the middle of the screen, jumped to rather than scrolled: this is where the page sits. */
+  /**
+   * Today near the top of the screen, just under the bar, with a strip of the faded finished orders
+   * above it so the past is visibly there to scroll back into.
+   *
+   * <p>When little is still to come there is not enough page below today to scroll that far, so the
+   * list is given just enough room at its end to let today rise into place.
+   */
+  var PAST_SHOWN = 120;
+  function todayTop(mark) {
+    var host = document.getElementById('timeline');
+    host.style.paddingBottom = '';
+    var bar = document.getElementById('topbar').getBoundingClientRect().height;
+    var markAt = mark.getBoundingClientRect().top + window.scrollY;
+    var target = Math.max(0, markAt - bar - PAST_SHOWN);
+    var short = target + window.innerHeight - document.documentElement.scrollHeight;
+    if (short > 0) { host.style.paddingBottom = short + 'px'; }
+    return target;
+  }
+
   function restAtToday() {
     var mark = document.querySelector('.nowmark');
-    if (!mark) { window.scrollTo(0, document.body.scrollHeight); return; }
-    var box = mark.getBoundingClientRect();
-    window.scrollTo({ top: Math.max(0, box.top + window.scrollY - (window.innerHeight - box.height) / 2), behavior: 'instant' });
+    if (!mark) { return; }
+    window.scrollTo({ top: todayTop(mark), behavior: 'instant' });
   }
 
   function scrollToNow() {
     var mark = document.querySelector('.nowmark');
-    if (mark) { mark.scrollIntoView({ block: 'center' }); }
-    else { window.scrollTo(0, document.body.scrollHeight); }
+    if (mark) { window.scrollTo({ top: todayTop(mark), behavior: 'smooth' }); }
   }
 
   function matches(order, needle) {
@@ -424,31 +439,11 @@
     window.scrollTo(0, Math.max(0, document.body.scrollHeight - fromBottom));
   }
 
-  /**
-   * The one control that changes what the list is: outstanding orders only, or everything.
-   *
-   * <p>It says how many are being kept back rather than making the reader guess, and it holds itself
-   * lit while they are showing, so the state of the list is readable without counting rows.
-   */
-  function renderDoneButton() {
-    var button = document.getElementById('donebtn');
-    var done = all.filter(isDone).length;
-    button.hidden = done === 0;
-    button.textContent = '';
-    button.appendChild(document.createTextNode(showDone ? 'Hide completed' : 'Show completed'));
-    if (!showDone) { button.appendChild(text('span', 'count', String(done))); }
-    button.title = showDone
-      ? 'Show only what is still on its way'
-      : 'Also show the ' + done + ' that arrived, went back, or were called off';
-    button.setAttribute('aria-expanded', showDone ? 'true' : 'false');
-    button.className = 'btn' + (showDone ? ' is-on' : '');
-  }
-
   function render(anchor) {
     var host = document.getElementById('timeline');
     var needle = document.getElementById('filter').value.trim().toLowerCase();
     var orders = all.filter(function (o) {
-      return (showDone || !isDone(o)) && matches(o, needle);
+      return matches(o, needle);
     });
 
     document.getElementById('filtercount').textContent =
@@ -472,7 +467,7 @@
         // centimetres above this line and hunting for it is the only thing left to get wrong.
         host.appendChild(text('p', 'allclear-line', 'Nothing is on its way.'));
         host.appendChild(text('p', null, all.length
-            ? 'All ' + all.length + ' orders on record are done with. "Show completed" up top brings them back.'
+            ? 'All ' + all.length + ' orders on record are done with.'
             : 'Orders will appear here as their emails come in.'));
       }
       return;
@@ -493,31 +488,31 @@
       return day;
     }
 
-    // Orders nobody gave a date for sit apart from the timeline, under one heading of their own:
+    // Orders nobody gave a date for sit apart from the timeline, under a heading of their own:
     // dating them by their last email would put 2025 day marks underneath next week's, which reads
-    // as a bug rather than as a group. Normally they come last, below today. With the completed
-    // orders showing they go to the very top instead, ahead of the oldest dated ones, so the end of
-    // the list stays what is about to turn up.
-    var undated = orders.filter(function (o) { return o.dateAssumed; });
-    var undatedOnTop = showDone;
-    function addUndated() {
-      if (!undated.length) { return; }
+    // as a bug rather than as a group. The finished ones go to the very top, ahead of the oldest
+    // dated orders; the ones still open sit just under today, where they cannot be missed.
+    function addUndated(group) {
+      if (!group.length) { return; }
       var heading = text('div', 'daymark is-undated', 'No date given');
       heading.setAttribute('role', 'heading');
       heading.setAttribute('aria-level', '2');
       startDay(heading, 'is-undated');
-      undated.forEach(function (order) { slips.appendChild(entryOf(order)); });
+      group.forEach(function (order) { slips.appendChild(entryOf(order)); });
+    }
+    function placeNow() {
+      nowMarkPlaced = true;
+      host.appendChild(nowMark());
+      addUndated(orders.filter(function (o) { return o.dateAssumed && !isDone(o); }));
+      lastDay = null;
     }
 
-    if (undatedOnTop) { addUndated(); }
+    addUndated(orders.filter(function (o) { return o.dateAssumed && isDone(o); }));
     orders.forEach(function (order) {
       if (order.dateAssumed) { return; }
       // Everything below this line is still to come. The list is already in date order, so the
       // marker belongs at the first order that is not in the past.
-      if (!nowMarkPlaced && order.sortDate >= todayIso) {
-        nowMarkPlaced = true;
-        host.appendChild(nowMark());
-      }
+      if (!nowMarkPlaced && order.sortDate >= todayIso) { placeNow(); }
       if (order.sortDate !== lastDay) {
         lastDay = order.sortDate;
         startDay(dayMark(order.sortDate), order.sortDate < todayIso ? 'is-past' : '');
@@ -525,40 +520,11 @@
       slips.appendChild(entryOf(order));
     });
     // Everything shown is in the past: today still belongs at the end, where the next thing would go.
-    if (!nowMarkPlaced) { host.appendChild(nowMark()); }
-    if (!undatedOnTop) { addUndated(); }
+    if (!nowMarkPlaced) { placeNow(); }
 
     // The page always starts at today, with what has just happened above it and what is still to
     // come below, however many completed or undated orders sit on either side.
     if (anchor !== 'keep') { restAtToday(); }
-  }
-
-  /**
-   * The completed orders arriving, one just after another.
-   *
-   * <p>Forty rows appearing in the same instant reads as the page having jumped rather than as an
-   * answer to what was just pressed. A short rise, staggered a little and capped so the last row
-   * never waits, and the eye follows the change instead of hunting for it. The stagger is capped at
-   * ten steps because beyond that it stops being a flourish and starts being a wait.
-   */
-  function revealSettled() {
-    if (!MOTION) { return; }
-    var rows = document.querySelectorAll('#timeline .entry.is-settled');
-    for (var i = 0; i < rows.length; i++) {
-      rows[i].style.animationDelay = Math.min(i, 10) * 22 + 'ms';
-      rows[i].classList.add('arriving');
-    }
-  }
-
-  /** The same in reverse: they fade before they go, so the list does not simply lurch shorter. */
-  function hideSettled(andThen) {
-    var rows = document.querySelectorAll('#timeline .entry.is-settled');
-    if (!MOTION || !rows.length) {
-      andThen();
-      return;
-    }
-    for (var i = 0; i < rows.length; i++) { rows[i].classList.add('leaving'); }
-    window.setTimeout(andThen, 140);
   }
 
   // ---- one order in full ----------------------------------------------------------------------
@@ -1203,7 +1169,6 @@
     var changed = listDirty;
     if (changed) {
       listDirty = false;
-      renderDoneButton();
       render('keep');
     }
 
@@ -1318,7 +1283,6 @@
       .then(function (updated) {
         remember(updated);
         listDirty = false;
-        renderDoneButton();
         keepingPlace(function () { render('keep'); });
       })
       .catch(function () {
@@ -1374,7 +1338,6 @@
     .then(function (orders) {
       all = orders;
       document.getElementById('bar').hidden = false;
-      renderDoneButton();
       render('bottom');
       if (onStats) { renderStats(); }
       if (openId !== null || onStats) {
@@ -1395,19 +1358,6 @@
 
   document.getElementById('filter').addEventListener('input', function () { render('bottom'); });
   document.getElementById('todaybtn').addEventListener('click', scrollToNow);
-  document.getElementById('donebtn').addEventListener('click', function () {
-    var revealing = !showDone;
-    // Completed orders belong at their own date, which is above: holding the distance to the end of
-    // the list steady leaves whatever was being read exactly where it was, however many rows appear
-    // or disappear over it.
-    var redraw = function () {
-      showDone = revealing;
-      renderDoneButton();
-      keepingPlace(function () { render('keep'); });
-      if (revealing) { revealSettled(); }
-    };
-    if (revealing) { redraw(); } else { hideSettled(redraw); }
-  });
 
   fetch('/api/stats', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })

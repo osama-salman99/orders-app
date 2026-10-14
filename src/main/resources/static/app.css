@@ -149,8 +149,8 @@ button {
  * The bar.
  *
  * The only thing at the top of the list, and it stays there: the name of the page, the search, the
- * switch for completed orders, and the two ways out of the list. The list rests at its bottom end,
- * so these are the controls the reader must never have to scroll back for.
+ * Today button, and the two ways out of the list. The list opens at today, with the finished orders
+ * above, so these are the controls the reader must never have to scroll back for.
  * ------------------------------------------------------------------------- */
 
 .bar {
@@ -463,9 +463,10 @@ button {
     box-shadow: inset 4px 0 0 var(--trouble);
 }
 
-/* Finished orders are shown when asked for, and step back a little so the open ones still lead. */
+/* Finished orders are always there, at their own date, but faded so the open ones still lead. */
 .entry.is-settled {
     background: var(--slip-quiet);
+    opacity: 0.5;
 }
 
 .entry.is-settled .shop {
