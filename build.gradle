@@ -2,7 +2,7 @@ import org.apache.tools.ant.filters.ReplaceTokens
 
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '3.4.4'
+    id 'org.springframework.boot' version '4.1.1'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 
@@ -11,7 +11,7 @@ version = '1.0.0'
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(25)
     }
 }
 
@@ -26,7 +26,7 @@ dependencies {
     // The shared /version endpoint, which reads the osmosis-version resource written below.
     implementation project(':version-core')
 
-    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 
@@ -38,14 +38,17 @@ dependencies {
     // Jakarta Mail parses the raw RFC-822 the Cloudflare worker posts. It handles the
     // quoted-printable and base64 bodies that retailer mail arrives in; hand-rolling that decoding
     // is where an ingest silently loses the tracking number.
-    implementation 'org.eclipse.angus:angus-mail:2.0.3'
+    implementation 'org.eclipse.angus:angus-mail:2.0.5'
 
     // Retailer mail is overwhelmingly HTML. jsoup turns it into readable text while keeping the
     // structure the rules need — a table cell boundary is the difference between "Total 42,00" and
     // a number glued to the label beside it.
-    implementation 'org.jsoup:jsoup:1.18.3'
+    implementation 'org.jsoup:jsoup:1.23.2'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-resttestclient'
+    testImplementation 'org.springframework.boot:spring-boot-restclient'
 }
 
 tasks.named('test') {

@@ -1,6 +1,7 @@
 package work.osmosis.ordersapp.order;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -131,7 +132,7 @@ public class ReaderMarks {
         List<Entry> entries;
         try {
             entries = List.of(json.readValue(file.toFile(), Entry[].class));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             // Leave the file exactly as it is: it may be the only copy of these marks.
             log.warn("Could not read the reader's marks from {}; leaving it untouched", file, e);
             return 0;
