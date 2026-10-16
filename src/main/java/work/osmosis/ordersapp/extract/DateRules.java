@@ -35,8 +35,10 @@ public final class DateRules {
      * the date is looked for — a date found anywhere else in the email is far more likely to be the
      * order date, a returns deadline or an offer expiry.
      *
-     * <p>A phrase written as a label, ending its line on a colon, is followed onto the next line:
-     * IKEA prints "Delivery date:" and puts "Thursday 12 March 2026" underneath it.
+     * <p>A phrase written as a heading — ending its line, with or without a colon — is followed onto
+     * the next line: IKEA prints "Delivery date:" and puts "Thursday 12 March 2026" underneath it,
+     * Coolblue does the same under "Your delivery day". A pick-up date counts as the delivery date:
+     * it is the day the parcel can be collected.
      */
     private static final Pattern ANCHOR = Pattern.compile(
             "(?:bezorgdatum|bezorgmoment|leverdatum|leveringsdatum|afleverdatum|verwachte?\\s+(?:levering|bezorging"
@@ -44,8 +46,9 @@ public final class DateRules {
                     + "|komen\\s+we\\s+bij\\s+je\\s+langs|bezorgd\\s+op|in\\s+huis\\s+op|verwacht"
                     + "|delivery\\s+date|estimated\\s+delivery|scheduled\\s+delivery|expected\\s+delivery"
                     + "|expected\\s+to\\s+arrive|will\\s+(?:be\\s+delivered|arrive|deliver)|arriving"
-                    + "|out\\s+for\\s+delivery|delivered\\s+on|deliver(?:y|ed)?\\s+between)"
-                    + "((?:\\h*:\\h*(?:\\R\\h*)+)?[^\\n]{0,90})",
+                    + "|out\\s+for\\s+delivery|delivered\\s+on|deliver(?:y|ed)?\\s+between|delivery\\s+day|bezorgdag"
+                    + "|pick\\s+up\\s+your\\s+(?:order|parcel|package)\\s+from|ophalen\\s+vanaf|beschikbaar\\s+vanaf)"
+                    + "((?:\\h*:?\\h*(?:\\R\\h*)+)?[^\\n]{0,90})",
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern SLASHED = Pattern.compile("\\b(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4})\\b");
@@ -99,7 +102,7 @@ public final class DateRules {
 
     /**
      * The promise written the other way round, with the day at the front: "Morgen komen we uw pakket
-     * van <verkoper> afleveren". Every anchor above expects the delivering word to come first, so a
+     * van <verkoper> afleveren", or DHL's "Dinsdag komen we bij je langs". Every anchor above expects the delivering word to come first, so a
      * sentence that opens on the day slips past all of them and the email promises nothing. Read only
      * when nothing else in the email gave a date, since a day word on its own means very little.
      */
@@ -109,11 +112,14 @@ public final class DateRules {
             return null;
         }
         String day = m.group(1).toLowerCase(Locale.ROOT);
+        if (WEEKDAYS.containsKey(day)) {
+            return DeliveryEstimate.on(nextOccurrence(WEEKDAYS.get(day), sentOn));
+        }
         return DeliveryEstimate.on(day.equals("morgen") || day.equals("tomorrow") ? sentOn.plusDays(1) : sentOn);
     }
 
     private static final Pattern DAY_FIRST = Pattern.compile(
-            "\\b(vandaag|morgen|today|tomorrow)\\b[^\\n]{0,60}?"
+            "\\b(vandaag|morgen|today|tomorrow|" + String.join("|", WEEKDAYS.keySet()) + ")\\b[^\\n]{0,60}?"
                     + "\\b(?:bezorg\\w*|aflever\\w*|kom(?:t|en)\\s+we|deliver\\w*)",
             Pattern.CASE_INSENSITIVE);
 
