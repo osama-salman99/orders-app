@@ -316,9 +316,11 @@ button {
     color: var(--ink-2);
 }
 
+/* "Tomorrow" and "Yesterday" are wider than the phone's 44px rail; the day number's condensed cut fits them. */
 .daymark .dwk.is-near {
     color: var(--ink);
     font-weight: 700;
+    font-stretch: 62%;
 }
 
 .daymark.is-undated {
