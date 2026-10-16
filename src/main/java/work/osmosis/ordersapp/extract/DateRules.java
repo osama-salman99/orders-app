@@ -34,6 +34,9 @@ public final class DateRules {
      * Phrases that introduce a delivery date. Everything within the next stretch of text is where
      * the date is looked for — a date found anywhere else in the email is far more likely to be the
      * order date, a returns deadline or an offer expiry.
+     *
+     * <p>A phrase written as a label, ending its line on a colon, is followed onto the next line:
+     * IKEA prints "Delivery date:" and puts "Thursday 12 March 2026" underneath it.
      */
     private static final Pattern ANCHOR = Pattern.compile(
             "(?:bezorgdatum|bezorgmoment|leverdatum|leveringsdatum|afleverdatum|verwachte?\\s+(?:levering|bezorging"
@@ -42,7 +45,7 @@ public final class DateRules {
                     + "|delivery\\s+date|estimated\\s+delivery|scheduled\\s+delivery|expected\\s+delivery"
                     + "|expected\\s+to\\s+arrive|will\\s+(?:be\\s+delivered|arrive|deliver)|arriving"
                     + "|out\\s+for\\s+delivery|delivered\\s+on|deliver(?:y|ed)?\\s+between)"
-                    + "([^\\n]{0,90})",
+                    + "((?:\\h*:\\h*(?:\\R\\h*)+)?[^\\n]{0,90})",
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern SLASHED = Pattern.compile("\\b(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4})\\b");
