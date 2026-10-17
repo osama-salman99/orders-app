@@ -10,7 +10,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,6 +24,7 @@ import work.osmosis.ordersapp.domain.Order;
 import work.osmosis.ordersapp.domain.OrderRepository;
 import work.osmosis.ordersapp.domain.ReceivedEmail;
 import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
+import work.osmosis.ordersapp.extract.Stage;
 import work.osmosis.ordersapp.extract.TrackingNumber;
 
 /**
@@ -31,6 +35,12 @@ import work.osmosis.ordersapp.extract.TrackingNumber;
  * the day itself, a two-hour slot — actually lives. So every half hour, each order that is still
  * open and has a PostNL barcode is looked up there, and what comes back is stored on the order for
  * the rebuild to prefer over whatever the emails said.
+ *
+ * <p>An order is asked about until PostNL itself says the parcel was delivered or collected — not
+ * merely until an email says so, because PostNL's "Afgeleverd" mail is also what it sends when a
+ * parcel is left at a pickup point, and that one still has to be picked up. And new mail on an
+ * order, which is usually what brings the barcode in the first place, is looked up within a minute
+ * instead of waiting for the next half-hourly round.
  *
  * <p>Nothing happens without a delivery postcode: PostNL will not describe a parcel from its
  * barcode alone.
@@ -54,6 +64,12 @@ public class CarrierTracking {
     private final String postcode;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
 
+    /**
+     * When each order was last tried, answered or not. The minute-by-minute check for new mail goes
+     * by this, so a barcode PostNL does not recognise is not asked about again every minute.
+     */
+    private final Map<Long, Instant> lastTried = new ConcurrentHashMap<>();
+
     public CarrierTracking(
             OrderRepository orders,
             ReceivedEmailRepository emails,
@@ -69,6 +85,19 @@ public class CarrierTracking {
 
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT30M")
     public void lookUpOpenOrders() {
+        lookUpWhere(order -> true);
+    }
+
+    /** The orders that have had mail since they were last looked up. */
+    @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT1M")
+    public void lookUpNewMail() {
+        lookUpWhere(order -> {
+            Instant tried = lastTried.get(order.getId());
+            return tried == null || order.getLastEmailAt().isAfter(tried);
+        });
+    }
+
+    private void lookUpWhere(Predicate<Order> wanted) {
         if (postcode.isEmpty()) {
             return;
         }
@@ -78,9 +107,11 @@ public class CarrierTracking {
             if (Thread.currentThread().isInterrupted()) {
                 break;
             }
-            if (order.isSettled() || order.getLastEmailAt() == null || order.getLastEmailAt().isBefore(since)) {
+            if (!stillToCome(order) || order.getLastEmailAt() == null || order.getLastEmailAt().isBefore(since)
+                    || !wanted.test(order)) {
                 continue;
             }
+            lastTried.put(order.getId(), Instant.now());
             List<String> barcodes = postnlBarcodes(order.getId());
             if (barcodes.isEmpty()) {
                 continue;
@@ -106,6 +137,20 @@ public class CarrierTracking {
         if (updated > 0) {
             log.info("Looked up {} order(s) at PostNL", updated);
         }
+    }
+
+    /**
+     * Whether PostNL may still have something to say. An email saying "delivered" does not settle it
+     * — only PostNL's own word, or the reader's — so a parcel left at a pickup point keeps being
+     * looked up until it is collected.
+     */
+    private static boolean stillToCome(Order order) {
+        return order.getDismissedAt() == null
+                && order.getReplacedByOrderId() == null
+                && order.getMarkedDeliveredAt() == null
+                && order.getCarrierDeliveredAt() == null
+                && order.getStage() != Stage.RETURNED
+                && order.getStage() != Stage.CANCELLED;
     }
 
     private List<String> postnlBarcodes(Long orderId) {
