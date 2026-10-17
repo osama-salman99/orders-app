@@ -492,8 +492,8 @@
 
     // Orders nobody gave a date for sit apart from the timeline, under a heading of their own:
     // dating them by their last email would put 2025 day marks underneath next week's, which reads
-    // as a bug rather than as a group. The ones still to arrive head the whole list, where they
-    // cannot be missed; the finished ones go at the very bottom, after the last dated order.
+    // as a bug rather than as a group. The finished ones head the whole list, ahead of the oldest
+    // dated orders; the ones still to arrive go at the very bottom, after the last dated order.
     function addUndated(group) {
       if (!group.length) { return; }
       var heading = text('div', 'daymark is-undated', 'No date given');
@@ -508,7 +508,7 @@
       lastDay = null;
     }
 
-    addUndated(orders.filter(function (o) { return o.dateAssumed && !isDone(o); }));
+    addUndated(orders.filter(function (o) { return o.dateAssumed && isDone(o); }));
     orders.forEach(function (order) {
       if (order.dateAssumed) { return; }
       // Everything below this line is still to come. The list is already in date order, so the
@@ -522,7 +522,7 @@
     });
     // Everything shown is in the past: today still belongs at the end, where the next thing would go.
     if (!nowMarkPlaced) { placeNow(); }
-    addUndated(orders.filter(function (o) { return o.dateAssumed && isDone(o); }));
+    addUndated(orders.filter(function (o) { return o.dateAssumed && !isDone(o); }));
 
     // The page always starts at today, with what has just happened above it and what is still to
     // come below, however many completed or undated orders sit on either side.
