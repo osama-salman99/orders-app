@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
  * label, which also picks up mail that was labelled after it arrived — something forwarding never
  * saw. Later passes only look at the last few days.
  *
- * <p>Uses the same Google sign-in as mail-sorter (its client and refresh token, copied into this
+ * <p>Uses the same Google sign-in as Mail (its client and refresh token, copied into this
  * service's settings). With any of the three missing it does nothing, and forwarded mail still
  * arrives through the ingest endpoint as before.
  */
@@ -40,7 +40,7 @@ public class GmailReader {
     private static final Logger log = LoggerFactory.getLogger(GmailReader.class);
 
     private static final String BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
-    // Gmail allows far more, but there is never a hurry and the sign-in is shared with mail-sorter.
+    // Gmail allows far more, but there is never a hurry and the sign-in is shared with Mail.
     private static final Duration PACE = Duration.ofMillis(100);
 
     private final String clientId;
