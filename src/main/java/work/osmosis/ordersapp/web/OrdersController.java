@@ -96,7 +96,10 @@ public class OrdersController {
             List<Parcel> parcels,
             Link replacedBy,
             List<Link> replaces,
-            boolean dismissed) {}
+            boolean dismissed,
+            String carrierWindow,
+            String carrierNote,
+            Instant carrierCheckedAt) {}
 
     /**
      * Another order, named the way a person would recognise it.
@@ -270,7 +273,10 @@ public class OrdersController {
                 parcelsOf(order.getId()),
                 linkTo(replacement),
                 replaces.stream().map(OrdersController::linkTo).toList(),
-                order.getDismissedAt() != null);
+                order.getDismissedAt() != null,
+                order.getCarrierWindow(),
+                order.getCarrierNote(),
+                order.getCarrierCheckedAt());
     }
 
     /** How another order is named on this one: the shop's reference if it has one, else the goods. */

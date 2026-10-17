@@ -355,7 +355,9 @@
   /** The state of an order as a word and a colour, with lateness folded in where it applies. */
   function statusOf(order) {
     if (isLate(order)) { return { mood: 'is-late', label: order.stageLabel + ', but late' }; }
-    return { mood: moodOf(order), label: order.stageLabel };
+    // PostNL's two-hour slot, once it has given one: on the day, that is the thing worth knowing.
+    var slot = order.carrierWindow && !order.finished ? ', ' + order.carrierWindow : '';
+    return { mood: moodOf(order), label: order.stageLabel + slot };
   }
 
   /**
@@ -548,7 +550,17 @@
     if (order.expectedTo && order.expectedTo !== order.expectedFrom) {
       return dayText(order.expectedFrom) + ' – ' + dayText(order.expectedTo);
     }
-    return dayText(order.expectedFrom);
+    return dayText(order.expectedFrom) + (order.carrierWindow && !order.finished ? ', ' + order.carrierWindow : '');
+  }
+
+  /** What PostNL's own tracking said last, and when it was asked. */
+  function carrierText(order) {
+    var asked = new Date(order.carrierCheckedAt);
+    var clock = asked.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    if (asked.toDateString() !== new Date().toDateString()) {
+      clock = asked.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + clock;
+    }
+    return (order.carrierNote || 'No news') + ' (checked ' + clock + ')';
   }
 
   function markControl(order) {
@@ -735,6 +747,7 @@
     summary.appendChild(item);
     var facts = text('div', 'facts');
     facts.appendChild(fact('Expected', expectedText(order)));
+    if (order.carrierCheckedAt) { facts.appendChild(fact('PostNL', carrierText(order))); }
     if (order.orderNumber) { facts.appendChild(fact('Order number', order.orderNumber)); }
     if (order.total) { facts.appendChild(fact('Total', order.total)); }
     facts.appendChild(fact('Emails', String(order.emailCount)));

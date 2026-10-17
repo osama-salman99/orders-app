@@ -135,6 +135,31 @@ public class Order {
      */
     private Long replacedByOrderId;
 
+    /**
+     * What the carrier's own tracking said about the parcel when it was last looked up — see
+     * {@code CarrierTracking}. Like the reader's marks, none of this comes from an email, so
+     * rebuilding leaves it alone; the rebuild reads it instead, as the newest word on the parcel.
+     *
+     * <p>All nullable, so the columns can be added to a table that already has rows.
+     */
+    private LocalDate carrierFrom;
+
+    private LocalDate carrierTo;
+
+    /** The promised time slot, as "11:25–13:25", when the carrier has narrowed the day down to one. */
+    @Column(length = 20)
+    private String carrierWindow;
+
+    /** The carrier's own one-line description of where the parcel is. */
+    @Column(length = 200)
+    private String carrierNote;
+
+    private Instant carrierDeliveredAt;
+
+    private Boolean carrierAtPickupPoint;
+
+    private Instant carrierCheckedAt;
+
     /** The subject of the email that best describes the order — usually the confirmation. */
     @Column(length = 500)
     private String title;
@@ -324,5 +349,46 @@ public class Order {
 
     public void setImageUrl(String imageUrl) {
         this.imageUrl = imageUrl;
+    }
+
+    public LocalDate getCarrierFrom() {
+        return carrierFrom;
+    }
+
+    public LocalDate getCarrierTo() {
+        return carrierTo;
+    }
+
+    public String getCarrierWindow() {
+        return carrierWindow;
+    }
+
+    public String getCarrierNote() {
+        return carrierNote;
+    }
+
+    public Instant getCarrierDeliveredAt() {
+        return carrierDeliveredAt;
+    }
+
+    public boolean isCarrierAtPickupPoint() {
+        return Boolean.TRUE.equals(carrierAtPickupPoint);
+    }
+
+    public Instant getCarrierCheckedAt() {
+        return carrierCheckedAt;
+    }
+
+    /** Records one lookup at the carrier, replacing whatever the previous one said. */
+    public void setCarrierTracking(
+            LocalDate from, LocalDate to, String window, String note, Instant deliveredAt, boolean atPickupPoint,
+            Instant checkedAt) {
+        this.carrierFrom = from;
+        this.carrierTo = to;
+        this.carrierWindow = window;
+        this.carrierNote = note;
+        this.carrierDeliveredAt = deliveredAt;
+        this.carrierAtPickupPoint = atPickupPoint;
+        this.carrierCheckedAt = checkedAt;
     }
 }

@@ -286,6 +286,13 @@ public class OrderAssembler {
             if (earlier(source.getDismissedAt(), target.getDismissedAt())) {
                 target.setDismissedAt(source.getDismissedAt());
             }
+            // The carrier's tracking is not in any email either. Kept from whichever row looked
+            // it up last; the next lookup replaces it anyway.
+            if (later(source.getCarrierCheckedAt(), target.getCarrierCheckedAt())) {
+                target.setCarrierTracking(source.getCarrierFrom(), source.getCarrierTo(), source.getCarrierWindow(),
+                        source.getCarrierNote(), source.getCarrierDeliveredAt(), source.isCarrierAtPickupPoint(),
+                        source.getCarrierCheckedAt());
+            }
             // Same reasoning, third statement of the same kind: the reader said this order was made
             // good by another one, and no email will ever say it again.
             if (target.getReplacedByOrderId() == null) {
@@ -317,6 +324,10 @@ public class OrderAssembler {
     /** Whether the mark being kept is one the reader made, and made first. */
     private static boolean earlier(java.time.Instant candidate, java.time.Instant existing) {
         return candidate != null && (existing == null || candidate.isBefore(existing));
+    }
+
+    private static boolean later(java.time.Instant candidate, java.time.Instant existing) {
+        return candidate != null && (existing == null || candidate.isAfter(existing));
     }
 
     /**
@@ -392,11 +403,38 @@ public class OrderAssembler {
         order.setExpectedTo(withDate == null ? null : withDate.getExpectedTo());
         order.setDeliveryDateAssumed(withDate == null);
 
+        // What the carrier's own tracking said, which is newer than any email: PostNL never puts
+        // the day in its mails, and a shop's estimate is made before the parcel is even sorted. It
+        // is not allowed to undo a return or a cancellation, which are the shop's last word.
+        if (stage != Stage.RETURNED && stage != Stage.CANCELLED) {
+            if (order.getCarrierDeliveredAt() != null) {
+                stage = Stage.DELIVERED;
+                LocalDate day = dayOf(order.getCarrierDeliveredAt());
+                order.setExpectedFrom(day);
+                order.setExpectedTo(day);
+                order.setDeliveryDateAssumed(false);
+            } else {
+                if (order.isCarrierAtPickupPoint() && stage.rank() < Stage.READY_FOR_PICKUP.rank()) {
+                    stage = Stage.READY_FOR_PICKUP;
+                }
+                if (order.getCarrierFrom() != null && !stage.finished()) {
+                    order.setExpectedFrom(order.getCarrierFrom());
+                    order.setExpectedTo(order.getCarrierTo() == null ? order.getCarrierFrom() : order.getCarrierTo());
+                    order.setDeliveryDateAssumed(false);
+                }
+            }
+            order.setStage(stage);
+        }
+
         order.setFirstEmailAt(belonging.get(0).getSentAt());
         order.setLastEmailAt(newestFirst.get(0).getSentAt());
         order.setEmailCount(belonging.size());
 
         LocalDate lastDay = dayOf(order.getLastEmailAt());
+        // The carrier can close an order after its last email, and that day is when it closed.
+        if (order.getCarrierDeliveredAt() != null && dayOf(order.getCarrierDeliveredAt()).isAfter(lastDay)) {
+            lastDay = dayOf(order.getCarrierDeliveredAt());
+        }
         LocalDate sortOn = order.getExpectedFrom() != null ? order.getExpectedFrom() : lastDay;
         // An order that is over cannot still be arriving. Where a stale estimate outlives the email
         // that closed the order, the day it closed is the truthful place for it in the timeline.
