@@ -229,6 +229,11 @@ public final class StageRules {
     /** How much of a body is worth reading. Past this it is footers, help links and small print. */
     private static final int BODY_OPENING = 1500;
 
+    /** A body saying the parcel is waiting at a pickup point, however the subject put it. */
+    private static final List<Signal> AT_PICKUP_POINT = List.of(new Signal(Stage.READY_FOR_PICKUP, compile(
+            "ligt\\s+(?:voor\\s+j(?:e|ou)\\s+)?klaar\\s+(?:bij|op|in)|ready\\s+(?:for|to\\s+be)\\s+"
+                    + "(?:pick(?:ed)?[- ]?up|collect(?:ed|ion))")));
+
     private StageRules() {}
 
     private static Pattern compile(String alternatives) {
@@ -244,8 +249,14 @@ public final class StageRules {
      *     explaining the parts of the journey that have not happened yet
      */
     public static Stage read(String subject, String text) {
+        String opening = text == null ? "" : text.substring(0, Math.min(text.length(), BODY_OPENING));
         Stage decided = firstMatch(SUBJECT_FIRST, subject);
         if (decided != Stage.UNKNOWN) {
+            // PostNL titles a parcel dropped at a pickup point "Afgeleverd: je pakket van Coolblue"
+            // too, and only the body says it is waiting there to be collected. It has not arrived.
+            if (decided == Stage.DELIVERED && firstMatch(AT_PICKUP_POINT, opening) != Stage.UNKNOWN) {
+                return Stage.READY_FOR_PICKUP;
+            }
             return decided;
         }
         Stage stated = firstMatch(STRICT, subject);
@@ -256,7 +267,6 @@ public final class StageRules {
         if (hinted != Stage.UNKNOWN) {
             return hinted;
         }
-        String opening = text == null ? "" : text.substring(0, Math.min(text.length(), BODY_OPENING));
         return firstMatch(STRICT, opening);
     }
 

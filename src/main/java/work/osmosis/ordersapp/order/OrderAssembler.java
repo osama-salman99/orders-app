@@ -414,7 +414,9 @@ public class OrderAssembler {
                 order.setExpectedTo(day);
                 order.setDeliveryDateAssumed(false);
             } else {
-                if (order.isCarrierAtPickupPoint() && stage.rank() < Stage.READY_FOR_PICKUP.rank()) {
+                // Waiting at a pickup point is not delivered, whatever an email called it.
+                if (order.isCarrierAtPickupPoint()
+                        && (stage.rank() < Stage.READY_FOR_PICKUP.rank() || stage == Stage.DELIVERED)) {
                     stage = Stage.READY_FOR_PICKUP;
                 }
                 if (order.getCarrierFrom() != null && !stage.finished()) {
