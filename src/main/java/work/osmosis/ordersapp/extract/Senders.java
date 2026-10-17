@@ -166,6 +166,17 @@ public final class Senders {
             Pattern.compile("^store\\+(\\d{3,})$", Pattern.CASE_INSENSITIVE);
 
     /**
+     * Shipping services that send a shop's track-and-trace mail from their own domain, with the shop
+     * written only in the From name: {@code "Plantshop.example" <no-reply@myparcel.nl>}. Named by the domain,
+     * every such order read as bought from "Myparcel".
+     */
+    private static final Set<String> SENDS_FOR_SHOPS = Set.of("myparcel.nl", "sendcloud.sc", "sendcloud.com");
+
+    /** A From name that is itself a web address, like "Plantshop.example". */
+    private static final Pattern DOMAIN_NAME =
+            Pattern.compile("^[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}$", Pattern.CASE_INSENSITIVE);
+
+    /**
      * Identifies the sender of an address. Falls back to the registered domain with its first letter
      * capitalised, so an unrecognised shop still gets a stable identity and a passable name rather
      * than being dropped — the whole point is that a shop nobody has taught the rules about still
@@ -191,6 +202,18 @@ public final class Senders {
                 String shown = displayName == null ? "" : displayName.trim();
                 return new Sender("shopify-" + store.group(1),
                         shown.isEmpty() ? "Shop " + store.group(1) : shown, false);
+            }
+        }
+        String shown = displayName == null ? "" : displayName.trim();
+        if (longestSuffixMatch(domain, keysAsMap(SENDS_FOR_SHOPS)) != null && !shown.isEmpty()) {
+            // A name that is a web address is read as that address, so it lands on the same shop
+            // as the shop's own mail; any other name is kept as written.
+            if (DOMAIN_NAME.matcher(shown).matches()) {
+                return identify("shop@" + shown.toLowerCase(Locale.ROOT), null);
+            }
+            String slug = shown.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+            if (!slug.isEmpty()) {
+                return new Sender(registeredDomain(domain) + "-" + slug, shown, false);
             }
         }
         String carrier = longestSuffixMatch(domain, CARRIERS);
