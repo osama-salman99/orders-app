@@ -337,10 +337,13 @@
     var state = statusOf(order);
     side.appendChild(text('span', 'status ' + state.mood, state.label));
 
-    // Every row gets one, including the ones a shop has confirmed. That used to be treated as a
-    // fact beyond arguing with, which left the reader silent in exactly the case where they know
-    // something the emails do not: the parcel that was marked delivered and never came.
+    // "Never arrived" lives only on the order's own page: on a finished row it sat beside every
+    // delivered order in the list, offering the rare case as if it were the usual one.
     var choice = markChoice(order);
+    if (choice.what === 'not-delivered' && choice.on) {
+      row.appendChild(side);
+      return row;
+    }
     var button = text('button', 'mark' + (choice.undo ? ' is-undo' : ''), choice.short);
     button.type = 'button';
     button.title = choice.hint;
