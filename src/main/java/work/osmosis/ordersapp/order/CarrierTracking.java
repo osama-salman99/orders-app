@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
+import work.osmosis.ordersapp.ShutdownSignal;
 import work.osmosis.ordersapp.domain.Order;
 import work.osmosis.ordersapp.domain.OrderRepository;
 import work.osmosis.ordersapp.domain.ReceivedEmail;
@@ -62,6 +63,7 @@ public class CarrierTracking {
     private final OrderAssembler assembler;
     private final ObjectMapper json;
     private final String postcode;
+    private final ShutdownSignal shutdown;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
 
     /**
@@ -75,7 +77,9 @@ public class CarrierTracking {
             ReceivedEmailRepository emails,
             OrderAssembler assembler,
             ObjectMapper json,
-            @Value("${orders.delivery-postcode:}") String postcode) {
+            @Value("${orders.delivery-postcode:}") String postcode,
+            ShutdownSignal shutdown) {
+        this.shutdown = shutdown;
         this.orders = orders;
         this.emails = emails;
         this.assembler = assembler;
@@ -104,7 +108,8 @@ public class CarrierTracking {
         Instant since = Instant.now().minus(RECENT);
         int updated = 0;
         for (Order order : orders.findAll()) {
-            if (Thread.currentThread().isInterrupted()) {
+            // Each order can mean several PostNL lookups of up to 20 s; stop between orders on shutdown.
+            if (shutdown.requested() || Thread.currentThread().isInterrupted()) {
                 break;
             }
             if (!stillToCome(order) || order.getLastEmailAt() == null || order.getLastEmailAt().isBefore(since)

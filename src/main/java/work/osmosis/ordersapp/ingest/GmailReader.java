@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import work.osmosis.ordersapp.ShutdownSignal;
 
 /**
  * Reads the order mail straight out of Gmail, so nothing has to be forwarded here any more.
@@ -49,6 +50,7 @@ public class GmailReader {
     private final String query;
     private final EmailIngestService ingest;
     private final ObjectMapper json;
+    private final ShutdownSignal shutdown;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
 
     /** Gmail ids already dealt with since this start, so a pass only fetches what is new. */
@@ -65,13 +67,15 @@ public class GmailReader {
             @Value("${orders.gmail.refresh-token:}") String refreshToken,
             @Value("${orders.gmail.query:label:Orders}") String query,
             EmailIngestService ingest,
-            ObjectMapper json) {
+            ObjectMapper json,
+            ShutdownSignal shutdown) {
         this.clientId = clientId.strip();
         this.clientSecret = clientSecret.strip();
         this.refreshToken = refreshToken.strip();
         this.query = query;
         this.ingest = ingest;
         this.json = json;
+        this.shutdown = shutdown;
         if (!isConfigured()) {
             log.info("Not reading Gmail: no Google sign-in configured; relying on forwarded mail");
         }
@@ -95,6 +99,11 @@ public class GmailReader {
             }
             int taken = 0;
             for (String id : ids) {
+                // Stopping here leaves the label marked as not yet walked; the next start walks it.
+                if (shutdown.requested()) {
+                    log.info("Stopping the Gmail read part way through; the next start reads it again");
+                    return;
+                }
                 if (seen.contains(id)) {
                     continue;
                 }
@@ -139,6 +148,9 @@ public class GmailReader {
         List<String> ids = new ArrayList<>();
         String pageToken = null;
         do {
+            if (shutdown.requested()) {
+                throw new IOException("shutting down");
+            }
             JsonNode page = call("messages?maxResults=500&q=" + enc(q)
                     + (pageToken == null ? "" : "&pageToken=" + enc(pageToken)));
             page.path("messages").forEach(m -> ids.add(m.path("id").asText()));

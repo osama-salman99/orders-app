@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import work.osmosis.ordersapp.ShutdownSignal;
 import work.osmosis.ordersapp.domain.OrderRepository;
 
 /**
@@ -31,10 +32,12 @@ public class ImageWarmer {
 
     private final OrderRepository orders;
     private final ProductImages images;
+    private final ShutdownSignal shutdown;
 
-    public ImageWarmer(OrderRepository orders, ProductImages images) {
+    public ImageWarmer(OrderRepository orders, ProductImages images, ShutdownSignal shutdown) {
         this.orders = orders;
         this.images = images;
+        this.shutdown = shutdown;
     }
 
     @Scheduled(initialDelayString = "PT45S", fixedDelayString = "PT5M")
@@ -45,10 +48,9 @@ public class ImageWarmer {
         // line is network and disk, so the pass can be abandoned at any point without a database
         // call being the thing that gets interrupted.
         for (String url : orders.imageUrls()) {
-            // Shutdown asks this thread to stop by interrupting it. A failed download swallows the
-            // interrupt on its way out — that is how the HTTP client reports one — so the flag is
-            // checked here rather than relied on to end the loop by itself.
-            if (tried >= PER_PASS || Thread.currentThread().isInterrupted()) {
+            // The scheduler waits for a running job instead of interrupting it, so shutdown is
+            // noticed through the signal; up to 15 downloads of 10 s each would otherwise hold it up.
+            if (tried >= PER_PASS || shutdown.requested() || Thread.currentThread().isInterrupted()) {
                 break;
             }
             if (images.cached(url).isPresent()) {
