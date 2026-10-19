@@ -750,21 +750,21 @@
     order.replaces.forEach(function (earlier) {
       summary.appendChild(sentenceAbout('Replaces ', earlier, ', which never arrived.'));
     });
-    // Always offered, and on a shop-confirmed order it is the more useful of the two directions:
-    // see markChoice for which way round it goes.
-    summary.appendChild(markControl(order));
-    // The two rarer answers share one row, and only on an order that is still outstanding: a
-    // delivered order was real, and a finished one has nothing left to wait for.
-    var rare = text('div', 'mark-row is-rare');
+    // Every answer shares one row. Marking it is always offered, and on a shop-confirmed order it
+    // is the more useful of the two directions: see markChoice for which way round it goes.
+    var answers = text('div', 'mark-row is-rare');
+    answers.appendChild(markControl(order));
+    // The two rarer answers only on an order that is still outstanding: a delivered order was
+    // real, and a finished one has nothing left to wait for.
     if (!order.dismissed && !order.finished) {
-      rare.appendChild(dismissControl(order));
+      answers.appendChild(dismissControl(order));
     }
     if (!order.replacedBy && !order.finished) {
       // Only here rather than on the timeline row: telephoning a shop about a parcel that never
       // came is a rare thing to have done, and the row has room for the answer but not the question.
-      rare.appendChild(reorderControl(order));
+      answers.appendChild(reorderControl(order));
     }
-    if (rare.childNodes.length) { summary.appendChild(rare); }
+    summary.appendChild(answers);
     host.appendChild(summary);
 
     if (order.parcels.length) {
