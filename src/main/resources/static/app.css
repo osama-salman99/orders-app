@@ -743,9 +743,11 @@ button {
     margin-top: 10px;
 }
 
-/* The rarer answers, folded away under a quiet line of text. */
+/* The answers, folded away under a quiet line of text. */
 .more {
-    margin-top: 12px;
+    margin-top: 16px;
+    padding-top: 10px;
+    border-top: 1px solid var(--rule);
 }
 
 .more > summary {
@@ -784,7 +786,7 @@ button {
     border-top: 0;
 }
 
-/* The rarer answers sit side by side: each control's own row dissolves into this one. */
+/* The answers sit side by side: each control's own row dissolves into this one. */
 .mark-row.is-rare > .mark-row {
     display: contents;
 }
