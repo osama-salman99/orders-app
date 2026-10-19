@@ -111,7 +111,7 @@ public class Order {
     /**
      * When the reader said this is not a real order: mail that looks like an order and is about
      * nothing they are waiting for — a carrier announcing a parcel nobody sent, for instance. The
-     * emails are real and are kept; the order is just set aside, out of the list and the numbers.
+     * emails are real and are kept; the order is just set aside, out of the list.
      * Nullable for the same reason as {@link #markedDeliveredAt}.
      */
     private Instant dismissedAt;

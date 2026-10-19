@@ -15,8 +15,6 @@ public interface ReceivedEmailRepository extends JpaRepository<ReceivedEmail, Lo
 
     List<ReceivedEmail> findByStatusOrderByReceivedAtDesc(ReceivedEmail.Status status);
 
-    long countByStatus(ReceivedEmail.Status status);
-
     /** Everything the current generation of the rules has not read yet — the replay queue. */
     List<ReceivedEmail> findByExtractorVersionLessThan(int version);
 

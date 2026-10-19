@@ -22,12 +22,11 @@
 
     <!-- Sticky, and that is the whole point of it: the timeline rests at the bottom, so anything
          parked at the top of the document is somewhere the reader never is. The page's name, the
-         controls that change what the list shows, and the way to the numbers — nothing else. -->
+         controls that change what the list shows — nothing else. -->
     <header class="bar" id="topbar">
       <div class="barline">
         <h1 class="brand">Orders</h1>
         <button id="todaybtn" class="btn quiet" type="button">Today</button>
-        <a class="btn" href="/stats" data-stats>Numbers</a>
       </div>
       <div id="bar" class="barline controls" hidden>
         <div class="search">
@@ -51,14 +50,6 @@
     <div id="detailbody"></div>
   </div>
 
-  <div id="statsview" hidden>
-    <a class="back" id="statsback" href="/">All orders</a>
-    <header class="pagehead">
-      <h1>The numbers</h1>
-    </header>
-    <div id="statsbody" class="empty">Adding it up…</div>
-  </div>
-
 </div>
 
 <!-- The build badge every service on example.test carries, in the corner it carries it in. -->
@@ -80,7 +71,6 @@
   var LATE_WINDOW_DAYS = 30;
 
   var all = [];
-  var mailStats = null;
   var todayIso = isoOf(new Date());
 
   function isoOf(d) {
@@ -144,8 +134,7 @@
   function isLate(order) {
     if (order.finished || order.dateAssumed) { return false; }
     // "Late" means it has not turned up yet on a day it was promised, which is already the whole of
-    // what a missing parcel is. Saying both gives "Late · said delivered · never arrived" and a
-    // second count of the same order on the stats page.
+    // what a missing parcel is. Saying both gives "Late · said delivered · never arrived".
     if (order.markedNotDelivered) { return false; }
     var due = dueDay(order);
     if (!due || due >= todayIso) { return false; }
@@ -849,218 +838,13 @@
     return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH[d.getMonth()];
   }
 
-  // ---- the numbers ----------------------------------------------------------------------------
-
-  /**
-   * Everything countable about the collection, on a page of its own.
-   *
-   * <p>It used to live in a strip above the timeline, which meant carrying six years of arithmetic
-   * around at the top of every screen in order to answer a question asked roughly once. The list is
-   * for what is coming; this is for what it all adds up to.
-   */
-
-  /**
-   * A price as a number, when the price was written in euros and can be read without guessing.
-   *
-   * <p>Amounts come out of the mail as whatever the shop printed, so this is deliberately timid: no
-   * currency symbol it recognises means no number, and a total nobody can be sure of is left out of
-   * the sum rather than folded into it. The page says how many orders the figure covers for exactly
-   * that reason.
-   */
-  function euros(value) {
-    if (!value || (value.indexOf('€') < 0 && !/eur/i.test(value))) { return null; }
-    var digits = value.replace(/\s/g, '').match(/\d[\d.,]*/);
-    if (!digits) { return null; }
-    var n = digits[0];
-    // 1.234,56 and 1,234.56 are the same amount written two ways; whichever separator has exactly
-    // two digits after it is the decimal point, and every other one is grouping.
-    if (/[.,]\d{2}$/.test(n)) {
-      n = n.slice(0, n.length - 3).replace(/[.,]/g, '') + '.' + n.slice(n.length - 2);
-    } else {
-      n = n.replace(/[.,]/g, '');
-    }
-    var amount = parseFloat(n);
-    return isFinite(amount) ? amount : null;
-  }
-
-  /** Written the Dutch way, which is how every one of these amounts arrived. */
-  function money(amount) {
-    var whole = Math.floor(amount);
-    var cents = Math.round((amount - whole) * 100);
-    if (cents === 100) { whole += 1; cents = 0; }
-    return '€' + String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-        + ',' + String(cents).padStart(2, '0');
-  }
-
-  function figure(value, label, mood) {
-    var box = text('div', 'figure' + (mood ? ' ' + mood : ''));
-    box.appendChild(text('span', 'figvalue', value));
-    box.appendChild(text('span', 'figlabel', label));
-    return box;
-  }
-
-  /** One row of a small chart: a name, a bar as long as its share, and the count itself. */
-  function barRow(name, count, most) {
-    var row = text('div', 'barrow');
-    row.appendChild(text('span', 'barname', name));
-    var track = text('span', 'bartrack');
-    var fill = text('span', 'barfill');
-    fill.style.width = Math.max(2, Math.round((count / most) * 100)) + '%';
-    track.appendChild(fill);
-    row.appendChild(track);
-    row.appendChild(text('span', 'barcount', String(count)));
-    return row;
-  }
-
-  function tally(orders, keyOf) {
-    var counts = {};
-    orders.forEach(function (o) {
-      var key = keyOf(o);
-      if (key) { counts[key] = (counts[key] || 0) + 1; }
-    });
-    return Object.keys(counts)
-      .map(function (k) { return { name: k, count: counts[k] }; })
-      .sort(function (a, b) { return b.count - a.count; });
-  }
-
-  // Orders the reader has said are not real orders are left out of every figure.
-  function countable() {
-    return all.filter(function (o) { return !o.dismissed; });
-  }
-
-  function renderStats() {
-    var all = countable();
-    var host = document.getElementById('statsbody');
-    host.className = 'stats';
-    host.textContent = '';
-
-    if (!all.length) {
-      host.className = 'empty';
-      host.textContent = 'Nothing to count yet.';
-      return;
-    }
-
-    var open = all.filter(function (o) { return !isDone(o); });
-    var late = all.filter(isLate);
-    // A week out from today, as a plain yyyy-mm-dd string, so the comparison stays a string one.
-    var weekEnd = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
-    var soon = open.filter(function (o) {
-      var d = o.dateAssumed ? null : dueDay(o);
-      return d && d >= todayIso && d <= weekEnd;
-    }).length;
-
-    // Still open --------------------------------------------------------------------------------
-    var now = card('Right now');
-    var nowRow = text('div', 'figures');
-    nowRow.appendChild(figure(String(open.length), open.length === 1 ? 'still on its way' : 'still on their way'));
-    if (soon) {
-      nowRow.appendChild(figure(String(soon), 'due within the week'));
-    }
-    if (late.length) {
-      nowRow.appendChild(figure(String(late.length),
-          late.length === 1 ? 'past the day it was promised' : 'past the day they were promised', 'is-late'));
-    }
-    // Counted apart from the late ones because it is a different problem: a late parcel is still
-    // coming, and one a shop called delivered is not going to arrive by waiting for it.
-    // One that was re-ordered is left to the figure beside this one, so that a parcel which went
-    // missing and was then put right is counted once rather than standing in both.
-    var missing = all.filter(function (o) { return o.markedNotDelivered && !o.replacedBy; }).length;
-    if (missing) {
-      nowRow.appendChild(figure(String(missing), 'said delivered, never arrived', 'is-missing'));
-    }
-    var reordered = all.filter(function (o) { return o.replacedBy; }).length;
-    if (reordered) {
-      nowRow.appendChild(figure(String(reordered),
-          reordered === 1 ? 'never came and was sent again' : 'never came and were sent again'));
-    }
-    now.appendChild(nowRow);
-    if (!open.length) {
-      now.appendChild(text('p', null, 'Nothing outstanding — every order on record is finished with.'));
-    }
-    host.appendChild(now);
-
-    // How they ended ----------------------------------------------------------------------------
-    var confirmed = all.filter(function (o) { return o.stage === 'DELIVERED'; }).length;
-    var byHand = all.filter(function (o) { return o.markedDelivered && o.stage !== 'DELIVERED'; }).length;
-    var returned = all.filter(function (o) { return o.stage === 'RETURNED'; }).length;
-    var cancelled = all.filter(function (o) { return o.stage === 'CANCELLED'; }).length;
-
-    var ended = card('How they ended');
-    var endedRow = text('div', 'figures');
-    endedRow.appendChild(figure(String(all.length), all.length === 1 ? 'order on record' : 'orders on record'));
-    endedRow.appendChild(figure(String(confirmed), 'a shop confirmed arrived', 'is-good'));
-    if (byHand) { endedRow.appendChild(figure(String(byHand), 'you ticked off yourself')); }
-    if (returned) { endedRow.appendChild(figure(String(returned), 'went back')); }
-    if (cancelled) { endedRow.appendChild(figure(String(cancelled), 'never happened')); }
-    ended.appendChild(endedRow);
-    host.appendChild(ended);
-
-    // What it came to ---------------------------------------------------------------------------
-    // An order that was replaced was paid for once, not twice: the shop sent the goods again under a
-    // new number rather than charging again. Both rows carry the same total, so counting both would
-    // put money into this sum that was never spent. The replacement is the one that stays.
-    var spendable = all.filter(function (o) { return !o.replacedBy; });
-    var priced = 0;
-    var spent = 0;
-    spendable.forEach(function (o) {
-      var amount = euros(o.total);
-      if (amount !== null) { priced++; spent += amount; }
-    });
-    if (priced) {
-      var cost = card('What it came to');
-      var costRow = text('div', 'figures');
-      costRow.appendChild(figure(money(spent), 'across ' + priced + ' orders that named a price'));
-      costRow.appendChild(figure(money(spent / priced), 'the average of those'));
-      cost.appendChild(costRow);
-      host.appendChild(cost);
-    }
-
-    // Where from --------------------------------------------------------------------------------
-    var shops = tally(all, function (o) { return o.shop; });
-    if (shops.length) {
-      var from = card('Where they came from');
-      var top = shops.slice(0, 10);
-      var shopBars = text('div', 'barrows');
-      top.forEach(function (s) { shopBars.appendChild(barRow(s.name, s.count, top[0].count)); });
-      from.appendChild(shopBars);
-      if (shops.length > top.length) {
-        from.appendChild(text('p', 'aside', 'and ' + (shops.length - top.length) + ' more shops with fewer.'));
-      }
-      host.appendChild(from);
-    }
-
-    // Over the years ----------------------------------------------------------------------------
-    var years = tally(all, function (o) { return o.sortDate ? o.sortDate.slice(0, 4) : null; })
-      .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
-    if (years.length > 1) {
-      var busiest = years.reduce(function (a, b) { return a.count > b.count ? a : b; }).count;
-      var overTime = card('Year by year');
-      var yearBars = text('div', 'barrows');
-      years.forEach(function (y) { yearBars.appendChild(barRow(y.name, y.count, busiest)); });
-      overTime.appendChild(yearBars);
-      host.appendChild(overTime);
-    }
-
-    // The mail ----------------------------------------------------------------------------------
-    if (mailStats) {
-      var mail = card('The mail behind it');
-      var mailRow = text('div', 'figures');
-      mailRow.appendChild(figure(String(mailStats.total), 'emails read'));
-      mailRow.appendChild(figure(String(mailStats.ignored), 'set aside as not an order'));
-      mail.appendChild(mailRow);
-      host.appendChild(mail);
-    }
-  }
-
-  // ---- moving between the three ---------------------------------------------------------------
+  // ---- moving between the two -----------------------------------------------------------------
 
   var MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
       ? null : true;
   var listView = document.getElementById('listview');
   var detailView = document.getElementById('detailview');
-  var statsView = document.getElementById('statsview');
   var openId = null;          // the order being shown, or null on the timeline
-  var onStats = false;        // the numbers are showing instead of either of the other two
   var listY = 0;              // where the timeline was left
   var listFromBottom = 0;     // ...and how far that was from its end, which survives rows folding away
   var listDirty = false;      // something changed underneath while an order was open
@@ -1121,7 +905,6 @@
     }
 
     listView.hidden = true;
-    statsView.hidden = true;
     detailView.hidden = false;
     window.scrollTo(0, 0);
     slide([detailView], 'forward');
@@ -1148,37 +931,10 @@
       });
   }
 
-  /**
-   * The numbers, as a third view of the same page rather than a page of its own.
-   *
-   * <p>Nothing is fetched to get here — every figure comes from the list already in hand — so it
-   * opens the instant it is asked for, in the same way an order does.
-   */
-  function showStats(push) {
-    if (openId === null && !listView.hidden) {
-      listY = window.scrollY;
-      listFromBottom = document.body.scrollHeight - window.scrollY;
-      listAtRest = false;
-    }
-    openId = null;
-    onStats = true;
-    cameFromList = !listView.hidden || cameFromList;
-    listView.hidden = true;
-    detailView.hidden = true;
-    statsView.hidden = false;
-    document.title = 'The numbers – Orders';
-    renderStats();
-    window.scrollTo(0, 0);
-    slide([statsView], 'forward');
-    if (push) { history.pushState({ stats: true }, '', '/stats'); }
-  }
-
   function showList(push) {
     openId = null;
-    onStats = false;
     cameFromList = false;
     detailView.hidden = true;
-    statsView.hidden = true;
     listView.hidden = false;
     document.title = 'Orders';
 
@@ -1220,21 +976,10 @@
   }
 
   document.getElementById('backlink').addEventListener('click', goBackToList);
-  document.getElementById('statsback').addEventListener('click', goBackToList);
-
-  var statsLinks = document.querySelectorAll('a[data-stats]');
-  for (var i = 0; i < statsLinks.length; i++) {
-    statsLinks[i].addEventListener('click', function (event) {
-      if (!ownClick(event)) { return; }
-      event.preventDefault();
-      showStats(true);
-    });
-  }
 
   window.addEventListener('popstate', function (event) {
     var state = event.state || {};
     if (state.order) { openOrder(state.order, false); }
-    else if (state.stats) { showStats(false); }
     else { showList(false); }
   });
 
@@ -1333,20 +1078,12 @@
   }
 
   var wanted = idInAddress();
-  var wantsStats = window.location.pathname === '/stats';
   history.replaceState(
-      { order: wanted, stats: wantsStats && !wanted },
+      { order: wanted },
       '',
       wanted ? '/orders/' + wanted : window.location.pathname);
   if (wanted) {
     openOrder(wanted, false);
-  } else if (wantsStats) {
-    // Drawn before the orders have arrived, so that the page is not blank while they do; it is
-    // filled in again the moment they land.
-    onStats = true;
-    listView.hidden = true;
-    statsView.hidden = false;
-    document.title = 'The numbers – Orders';
   }
 
   fetch('/api/orders', { credentials: 'same-origin' })
@@ -1355,8 +1092,7 @@
       all = orders;
       document.getElementById('bar').hidden = false;
       render('bottom');
-      if (onStats) { renderStats(); }
-      if (openId !== null || onStats) {
+      if (openId !== null) {
         // Drawn underneath something that is already open. The timeline's height means nothing
         // while it sits hidden, so it is left wanting its resting place rather than a measurement.
         listAtRest = true;
@@ -1367,22 +1103,10 @@
       var host = document.getElementById('timeline');
       host.className = 'empty';
       host.textContent = 'The list of orders could not be loaded.';
-      document.getElementById('statsbody').className = 'empty';
-      document.getElementById('statsbody').textContent = 'The orders could not be loaded, so there '
-          + 'is nothing to count.';
     });
 
   document.getElementById('filter').addEventListener('input', function () { render('bottom'); });
   document.getElementById('todaybtn').addEventListener('click', scrollToNow);
-
-  fetch('/api/stats', { credentials: 'same-origin' })
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (s) {
-      if (!s) { return; }
-      mailStats = s;
-      if (onStats) { renderStats(); }
-    })
-    .catch(function () { /* the rest of the numbers stand on their own without these two */ });
 })();
 </script>
 </body>
