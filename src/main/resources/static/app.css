@@ -130,7 +130,8 @@ button {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-gutter: stable;
+    /* Scrolls by swipe or wheel, with no scroll bar drawn. */
+    scrollbar-width: none;
     /* Full window width, so the scroll bar runs along the screen's edge rather than the column's. */
     margin: 0 calc(50% - 50vw);
     padding: 8px calc(50vw - 50%) calc(72px + env(safe-area-inset-bottom));
@@ -138,6 +139,7 @@ button {
     -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px);
     mask-image: linear-gradient(to bottom, transparent, #000 14px);
 }
+.page::-webkit-scrollbar { display: none; }
 
 /* A home-screen app on iOS lays the page out 62pt short of the screen (812 of 874) and cuts off
    anything fixed or sized to the window there, which left a dark band at the bottom. 100vh is the real
