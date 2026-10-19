@@ -786,6 +786,23 @@ button {
     border-top: 0;
 }
 
+/* Every button the same size: equal columns where they fit side by side, full width where not. */
+.more > .mark-row.is-rare {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+}
+
+.more > .mark-row.is-rare .mark {
+    width: 100%;
+}
+
+/* What a button has to say back, and the list of orders to choose from, span the whole row. */
+.more > .mark-row.is-rare .mark-note,
+.more > .mark-row.is-rare .picker {
+    grid-column: 1 / -1;
+}
+
 /* The answers sit side by side: each control's own row dissolves into this one. */
 .mark-row.is-rare > .mark-row {
     display: contents;
