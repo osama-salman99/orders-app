@@ -538,7 +538,7 @@
   }
 
   function expectedText(order) {
-    if (!order.expectedFrom) { return 'Not stated'; }
+    if (!order.expectedFrom) { return 'Unknown'; }
     if (order.expectedTo && order.expectedTo !== order.expectedFrom) {
       return dayText(order.expectedFrom) + ' – ' + dayText(order.expectedTo);
     }
