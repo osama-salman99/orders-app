@@ -20,9 +20,9 @@
        is ever fetched again that the page already has, so there is no white flash in between. -->
   <div id="listview">
 
-    <!-- Sticky, and that is the whole point of it: the timeline rests at the bottom, so anything
-         parked at the top of the document is somewhere the reader never is. The page's name, the
-         controls that change what the list shows — nothing else. -->
+    <!-- Fixed above the timeline, and that is the whole point of it: the timeline rests at the bottom,
+         so anything parked at the top of it is somewhere the reader never is. The page's name, the
+         controls that change what the list shows — nothing else. Only #listpage scrolls. -->
     <header class="bar" id="topbar">
       <div class="barline">
         <h1 class="brand">Orders</h1>
@@ -37,7 +37,9 @@
       </div>
     </header>
 
-    <div id="timeline" class="empty">Reading the post…</div>
+    <main id="listpage" class="page">
+      <div id="timeline" class="empty">Reading the post…</div>
+    </main>
 
   </div>
 
@@ -47,7 +49,9 @@
       <h1 id="shop">Order</h1>
       <div id="stage" class="status"></div>
     </header>
-    <div id="detailbody"></div>
+    <main id="detailpage" class="page">
+      <div id="detailbody"></div>
+    </main>
   </div>
 
 </div>
@@ -399,13 +403,14 @@
    * list is given just enough room at its end to let today rise into place.
    */
   var PAST_SHOWN = 120;
+  function listPage() { return document.getElementById('listpage'); }
   function todayTop(mark) {
     var host = document.getElementById('timeline');
     host.style.paddingBottom = '';
-    var bar = document.getElementById('topbar').getBoundingClientRect().height;
-    var markAt = mark.getBoundingClientRect().top + window.scrollY;
-    var target = Math.max(0, markAt - bar - PAST_SHOWN);
-    var short = target + window.innerHeight - document.documentElement.scrollHeight;
+    var page = listPage();
+    var markAt = mark.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop;
+    var target = Math.max(0, markAt - PAST_SHOWN);
+    var short = target + page.clientHeight - page.scrollHeight;
     if (short > 0) { host.style.paddingBottom = short + 'px'; }
     return target;
   }
@@ -413,12 +418,12 @@
   function restAtToday() {
     var mark = document.querySelector('.nowmark');
     if (!mark) { return; }
-    window.scrollTo({ top: todayTop(mark), behavior: 'instant' });
+    listPage().scrollTo({ top: todayTop(mark), behavior: 'instant' });
   }
 
   function scrollToNow() {
     var mark = document.querySelector('.nowmark');
-    if (mark) { window.scrollTo({ top: todayTop(mark), behavior: 'smooth' }); }
+    if (mark) { listPage().scrollTo({ top: todayTop(mark), behavior: 'smooth' }); }
   }
 
   function matches(order, needle) {
@@ -431,9 +436,10 @@
 
   /** Keeps whatever the reader is looking at still, when rows appear or vanish above it. */
   function keepingPlace(change) {
-    var fromBottom = document.body.scrollHeight - window.scrollY;
+    var page = listPage();
+    var fromBottom = page.scrollHeight - page.scrollTop;
     change();
-    window.scrollTo(0, Math.max(0, document.body.scrollHeight - fromBottom));
+    page.scrollTop = Math.max(0, page.scrollHeight - fromBottom);
   }
 
   function render(anchor) {
@@ -901,8 +907,8 @@
   function openOrder(id, push) {
     var known = rowFor(id);
     if (openId === null && !listView.hidden) {
-      listY = window.scrollY;
-      listFromBottom = document.body.scrollHeight - window.scrollY;
+      listY = listPage().scrollTop;
+      listFromBottom = listPage().scrollHeight - listPage().scrollTop;
       listAtRest = false;
     }
     openId = id;
@@ -917,7 +923,7 @@
 
     listView.hidden = true;
     detailView.hidden = false;
-    window.scrollTo(0, 0);
+    document.getElementById('detailpage').scrollTop = 0;
     slide([detailView], 'forward');
 
     if (push) {
@@ -963,9 +969,9 @@
       restAtToday();
     } else if (changed) {
       // A row folding away shortens the page, so the distance to the end is the honest thing to keep.
-      window.scrollTo(0, Math.max(0, document.body.scrollHeight - listFromBottom));
+      listPage().scrollTop = Math.max(0, listPage().scrollHeight - listFromBottom);
     } else {
-      window.scrollTo(0, listY);
+      listPage().scrollTop = listY;
     }
     slide([document.getElementById('timeline')], 'back');
     if (push) { history.pushState({ order: null }, '', '/'); }
@@ -1074,15 +1080,6 @@
     return legacy ? +legacy : null;
   }
 
-  // The dates on the rail stick just under the bar, whose height changes with the width of the
-  // screen and with whether its second row is showing yet.
-  var topbar = document.getElementById('topbar');
-  function measureBar() {
-    document.documentElement.style.setProperty('--bar-h', topbar.offsetHeight + 'px');
-  }
-  if (window.ResizeObserver) { new ResizeObserver(measureBar).observe(topbar); }
-  measureBar();
-
   if ('scrollRestoration' in history) {
     // The page decides where it rests — at the end of the timeline, or the top of an order.
     history.scrollRestoration = 'manual';
@@ -1107,7 +1104,7 @@
         // Drawn underneath something that is already open. The timeline's height means nothing
         // while it sits hidden, so it is left wanting its resting place rather than a measurement.
         listAtRest = true;
-        window.scrollTo(0, 0);
+        document.getElementById('detailpage').scrollTop = 0;
       }
     })
     .catch(function () {
