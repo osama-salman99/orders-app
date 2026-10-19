@@ -172,6 +172,20 @@ public final class Senders {
      */
     private static final Set<String> SENDS_FOR_SHOPS = Set.of("myparcel.nl", "sendcloud.sc", "sendcloud.com");
 
+    /** Whether the address belongs to a shipping service writing on some shop's behalf. */
+    public static boolean sendsForShops(String address) {
+        String domain = domainOf(address);
+        return !domain.isEmpty() && longestSuffixMatch(domain, keysAsMap(SENDS_FOR_SHOPS)) != null;
+    }
+
+    /**
+     * A shop's name reduced to letters and digits, so the ways one shop writes itself compare equal:
+     * "Example Gadgets" in a Sendcloud From line, "Examplegadgets" from its own domain.
+     */
+    public static String compact(String name) {
+        return name == null ? "" : name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
     /** A From name that is itself a web address, like "Plantshop.example". */
     private static final Pattern DOMAIN_NAME =
             Pattern.compile("^[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}$", Pattern.CASE_INSENSITIVE);

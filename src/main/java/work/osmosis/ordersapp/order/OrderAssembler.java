@@ -23,6 +23,7 @@ import work.osmosis.ordersapp.domain.ReceivedEmail;
 import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
 import work.osmosis.ordersapp.extract.EmailExtractor;
 import work.osmosis.ordersapp.extract.EmailFacts;
+import work.osmosis.ordersapp.extract.Senders;
 import work.osmosis.ordersapp.extract.Stage;
 import work.osmosis.ordersapp.extract.TrackingNumber;
 import work.osmosis.ordersapp.ingest.EmailArchive;
@@ -160,6 +161,12 @@ public class OrderAssembler {
         List<OrderClaim> existing = claims.findByClaimIn(lookFor);
         Set<Long> matched = existing.stream().map(OrderClaim::getOrderId).collect(Collectors.toCollection(LinkedHashSet::new));
         matched.addAll(ordersThatMentioned(email, facts));
+        if (onlyItsOwn(email, matched)) {
+            Long home = openOrderOfTheShop(email);
+            if (home != null) {
+                matched.add(home);
+            }
+        }
 
         Long target;
         if (matched.isEmpty()) {
@@ -254,6 +261,61 @@ public class OrderAssembler {
                 .map(code -> emails.findById(code.getEmailId()).map(ReceivedEmail::getOrderId).orElse(null))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** Whether every order found so far is one this email alone makes up — or there are none. */
+    private boolean onlyItsOwn(ReceivedEmail email, Set<Long> matched) {
+        for (Long orderId : matched) {
+            boolean others = emails.findByOrderIdOrderBySentAtAscIdAsc(orderId).stream()
+                    .anyMatch(other -> !other.getId().equals(email.getId()));
+            if (others) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The order a shipping service's notice is most likely about, when it shares nothing with any.
+     *
+     * <p>Sendcloud and MyParcel send a shop's "ready to ship" under their own reference, not the
+     * shop's: Example Gadgets's order 7375-1234567 came back as "Jouw order B23456", with a
+     * tracking number no other email had mentioned. Nothing ties the two together except that it is
+     * the same shop, days apart, and the shop's order has no parcel yet. So that is the rule: the
+     * latest unfinished order of that shop from the last 30 days that is still waiting for a tracking
+     * number. A second parcel of a shop already being tracked stays an order of its own.
+     */
+    private Long openOrderOfTheShop(ReceivedEmail email) {
+        if (!Senders.sendsForShops(email.getSenderAddress()) || email.getSentAt() == null) {
+            return null;
+        }
+        String shop = Senders.compact(email.getShopName());
+        if (shop.isEmpty()) {
+            return null;
+        }
+        java.time.Instant since = email.getSentAt().minus(java.time.Duration.ofDays(30));
+        return orders.findAll().stream()
+                .filter(order -> !order.getId().equals(email.getOrderId()))
+                .filter(order -> order.getStage() == null || !order.getStage().finished())
+                .filter(order -> order.getFirstEmailAt() != null
+                        && !order.getFirstEmailAt().isBefore(since)
+                        && !order.getFirstEmailAt().isAfter(email.getSentAt()))
+                .filter(order -> shop.equals(Senders.compact(order.getShopName()))
+                        || shop.equals(Senders.compact(labelOf(order.getShopKey()))))
+                .filter(order -> claims.findByOrderId(order.getId()).stream()
+                        .noneMatch(claim -> claim.getClaim().startsWith("track:")))
+                .max(Comparator.comparing(Order::getFirstEmailAt))
+                .map(Order::getId)
+                .orElse(null);
+    }
+
+    /** "examplegadgets" out of "examplegadgets.example". */
+    private static String labelOf(String shopKey) {
+        if (shopKey == null) {
+            return null;
+        }
+        int dot = shopKey.indexOf('.');
+        return dot > 0 ? shopKey.substring(0, dot) : shopKey;
     }
 
     /** Replaces what this email was last understood to have mentioned in passing. */
