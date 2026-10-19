@@ -758,6 +758,23 @@ button {
     font-size: 15px;
 }
 
+/* Each answer in the colour of the state it leads to, so they can be told apart at a glance. */
+.mark.tone-done { --tone: var(--done); }
+.mark.tone-trouble { --tone: var(--trouble); }
+.mark.tone-stopped { --tone: var(--stopped); }
+.mark.tone-moving { --tone: var(--moving); }
+
+.mark-row .mark.is-toned:not(.is-undo) {
+    border-color: color-mix(in srgb, var(--tone) 45%, transparent);
+    background: color-mix(in srgb, var(--tone) 10%, var(--slip));
+    color: var(--tone);
+}
+
+.mark-row .mark.is-toned:not(.is-undo):active:not(:disabled) {
+    background: color-mix(in srgb, var(--tone) 20%, var(--slip));
+    transition: background 0.1s;
+}
+
 .mark-row .mark.is-undo {
     border-color: var(--rule-strong);
     background: var(--slip);
@@ -1002,6 +1019,11 @@ button {
 
     .btn.is-on:hover {
         opacity: 0.88;
+    }
+
+    .mark-row .mark.is-toned:not(.is-undo):hover:not(:disabled) {
+        border-color: var(--tone);
+        background: color-mix(in srgb, var(--tone) 16%, var(--slip));
     }
 
     .mark.is-undo:hover:not(:disabled) {

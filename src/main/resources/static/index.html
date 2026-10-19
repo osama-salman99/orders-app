@@ -224,6 +224,9 @@
     };
   }
 
+  // iOS only applies :active to a page that listens for touches at all.
+  document.addEventListener('touchstart', function () {}, { passive: true });
+
   function text(tag, className, value) {
     var el = document.createElement(tag);
     if (className) { el.className = className; }
@@ -558,7 +561,10 @@
   function markControl(order) {
     var wrapper = text('div', 'mark-row');
     var choice = markChoice(order);
-    var button = text('button', 'mark' + (choice.undo ? ' is-undo' : ''), choice.long);
+    // Coloured by what it says, in the colours the order's own state uses: arrived in green,
+    // never arrived in red.
+    var tone = choice.undo ? '' : choice.what === 'delivered' ? ' is-toned tone-done' : ' is-toned tone-trouble';
+    var button = text('button', 'mark' + (choice.undo ? ' is-undo' : '') + tone, choice.long);
     button.type = 'button';
     var note = text('span', 'mark-note', choice.note);
     button.addEventListener('click', function () {
@@ -583,7 +589,7 @@
   /** Setting aside mail that looks like an order and is not one: it leaves the list and the numbers. */
   function dismissControl(order) {
     var wrapper = text('div', 'mark-row');
-    var button = text('button', 'mark', 'Not a real order');
+    var button = text('button', 'mark is-toned tone-stopped', 'Not a real order');
     button.type = 'button';
     var note = text('span', 'mark-note', '');
     button.addEventListener('click', function () {
@@ -637,7 +643,7 @@
    */
   function reorderControl(order) {
     var wrapper = text('div', 'mark-row');
-    var button = text('button', 'mark', 'It was re-ordered');
+    var button = text('button', 'mark is-toned tone-moving', 'It was re-ordered');
     button.type = 'button';
     var panel = text('div', 'picker');
     panel.hidden = true;
