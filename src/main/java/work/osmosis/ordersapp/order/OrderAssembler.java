@@ -542,6 +542,12 @@ public class OrderAssembler {
         if (said.finished()) {
             return said;
         }
+        // "Waiting at the pickup point" after "delivered" is the carrier correcting itself: PostNL
+        // and the shop both call a parcel dropped at a PostNL point delivered, and only the later
+        // mail says it still has to be collected. Collection itself comes as a new "delivered".
+        if (current == Stage.DELIVERED && said == Stage.READY_FOR_PICKUP) {
+            return said;
+        }
         return !current.finished() && said.rank() > current.rank() ? said : current;
     }
 

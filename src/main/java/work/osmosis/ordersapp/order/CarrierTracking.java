@@ -58,6 +58,13 @@ public class CarrierTracking {
      */
     private static final Duration RECENT = Duration.ofDays(60);
 
+    /**
+     * How long PostNL's own "delivered" is still checked again. It has said so for a parcel that had
+     * only reached a pickup point and taken it back within the hour; an order it had closed was then
+     * never asked about again, and stayed "Delivered" while the parcel waited to be collected.
+     */
+    private static final Duration SETTLING = Duration.ofDays(2);
+
     private final OrderRepository orders;
     private final ReceivedEmailRepository emails;
     private final OrderAssembler assembler;
@@ -147,13 +154,14 @@ public class CarrierTracking {
     /**
      * Whether PostNL may still have something to say. An email saying "delivered" does not settle it
      * — only PostNL's own word, or the reader's — so a parcel left at a pickup point keeps being
-     * looked up until it is collected.
+     * looked up until it is collected. PostNL's word settles it only once it has stood for a while.
      */
     private static boolean stillToCome(Order order) {
         return order.getDismissedAt() == null
                 && order.getReplacedByOrderId() == null
                 && order.getMarkedDeliveredAt() == null
-                && order.getCarrierDeliveredAt() == null
+                && (order.getCarrierDeliveredAt() == null
+                        || order.getCarrierDeliveredAt().isAfter(Instant.now().minus(SETTLING)))
                 && order.getStage() != Stage.RETURNED
                 && order.getStage() != Stage.CANCELLED;
     }

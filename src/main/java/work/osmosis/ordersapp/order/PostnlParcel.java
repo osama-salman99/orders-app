@@ -46,17 +46,20 @@ public record PostnlParcel(
         String window = start != null && end != null && "Specific".equals(text(parcel.path("eta").path("type")))
                 ? start.atZoneSameInstant(AMSTERDAM).format(CLOCK) + "–" + end.atZoneSameInstant(AMSTERDAM).format(CLOCK)
                 : null;
+        // Dropped at a pickup point and not yet collected is not delivered, even in the moment PostNL
+        // briefly says it is: it can answer "delivered" for a parcel that has only
+        // reached the PostNL point, and minutes later "to be collected at PostNL outlet".
+        boolean waitingAtPickup = parcel.path("isAtRetailLocation").asBoolean(false)
+                && !parcel.path("isPickedUpAtRetailLocation").asBoolean(false);
         Instant deliveredAt = null;
-        if (parcel.path("isDelivered").asBoolean(false)) {
+        if (parcel.path("isDelivered").asBoolean(false) && !waitingAtPickup) {
             OffsetDateTime when = time(parcel.path("deliveryDate"));
             if (when == null) {
                 when = time(parcel.path("lastObservation"));
             }
             deliveredAt = when == null ? Instant.now() : when.toInstant();
         }
-        boolean atPickupPoint = deliveredAt == null
-                && parcel.path("isAtRetailLocation").asBoolean(false)
-                && !parcel.path("isPickedUpAtRetailLocation").asBoolean(false);
+        boolean atPickupPoint = waitingAtPickup;
         String note = text(parcel.path("statusPhase").path("message"));
         return new PostnlParcel(from, to, window, note.isBlank() ? null : note, deliveredAt, atPickupPoint);
     }
