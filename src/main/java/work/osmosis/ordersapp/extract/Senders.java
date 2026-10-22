@@ -109,6 +109,9 @@ public final class Senders {
             "steampowered.com",
             "games-online.example",
             "trustpilotmail.com",
+            // Review services that quote the shop's order number when asking for a rating.
+            "webwinkelkeur.nl",
+            "kiyoh.com",
             "payments.example",
             "cardpay.example",
             "tills.example",

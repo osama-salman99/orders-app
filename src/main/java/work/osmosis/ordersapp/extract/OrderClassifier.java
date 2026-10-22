@@ -52,6 +52,8 @@ public final class OrderClassifier {
                             + "|hoe\\s+(?:vond|beviel)\\s+je|tell\\s+us\\s+(?:how|about|what)|how\\s+did\\s+we\\s+do"
                             + "|jouw\\s+ervaring|your\\s+experience|enqu[eê]te|survey|trustpilot|meet\\s+your\\s+expectations"
                             + "|rate\\s+your|deel\\s+je\\s+mening|wat\\s+v(?:ind|ond)\\s+j|help\\s+other\\s+customers"
+                            // Webwinkelkeur: "Je feedback over bestelling ABC #1234-1234567 van ...".
+                            + "|(?:je|jouw|your)\\s+feedback|feedback\\s+(?:over|on|about)"
                             // Mealbox asks for a rating with nothing but a pair of thumbs in the subject.
                             + "|\\uD83D\\uDC4D|\\uD83D\\uDC4E")),
             new Rejection("an advertisement", compile(
