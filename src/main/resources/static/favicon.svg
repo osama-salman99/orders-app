@@ -1,9 +1,10 @@
 <!--
-  Orders' logo (a parcel with its tape), flat in its own colour on a dark tile of the same hue: the browser-tab
-  version. The home-screen icons are the same logo drawn as lit glass on that tile.
+  Orders' logo (a parcel with its tape), flat in its own colour with no tile behind it: the browser-tab version.
+  It takes the app's deeper colour on a light tab bar and its bright one on a dark tab bar. The home-screen
+  icons are the same logo drawn as lit glass on a dark tile.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <defs><linearGradient id="t" x1=".15" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#412313"/><stop offset="1" stop-color="#250d05"/></linearGradient></defs>
-  <rect width="64" height="64" rx="14" fill="url(#t)"/>
-  <g transform="translate(32 32) scale(.74) translate(-50 -50)" fill="#FFBE8A" color="#FFBE8A"><g fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M50 19L77 33.5V66.5L50 81L23 66.5V33.5Z"/><path d="M23 33.5L50 48L77 33.5M50 48V81"/><path d="M36.5 26.2L63.5 40.7V55"/></g></g>
+  <style>.i{color:#D8743E}@media (prefers-color-scheme:dark){.i{color:#FFBE8A}}</style>
+  <defs></defs>
+  <g transform="translate(32 32) scale(1.094) translate(-32 -32)"><g class="i" transform="translate(32 32) scale(0.74) translate(-50 -50)" fill="currentColor"><g fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M50 19L77 33.5V66.5L50 81L23 66.5V33.5Z"/><path d="M23 33.5L50 48L77 33.5M50 48V81"/><path d="M36.5 26.2L63.5 40.7V55"/></g></g></g>
 </svg>
