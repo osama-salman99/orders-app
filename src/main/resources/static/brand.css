@@ -1,0 +1,3 @@
+/* Orders' colour, the same one its icons use. */
+:root { --brand: #FF8238; --brand-ink: #FF8238; --brand-deep: #7C2C12; --orders: #FF8238; --orders-ink: #FF8238; }
+@media (prefers-color-scheme: light) { :root { --brand-ink: #AB5726; --orders-ink: #AB5726; } }
