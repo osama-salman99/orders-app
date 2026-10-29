@@ -9,6 +9,7 @@ import org.springframework.context.annotation.DependsOn;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import work.osmosis.ordersapp.Leader;
 import work.osmosis.ordersapp.domain.ReceivedEmail;
 import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
 import work.osmosis.ordersapp.extract.EmailExtractor;
@@ -37,10 +38,8 @@ import work.osmosis.ordersapp.extract.EmailExtractor;
  * first thing asked to stop and the database is still fully alive while it finishes. The pass gives
  * up between emails rather than mid-email, so the wait is one email long, not one batch.
  *
- * <p>This was first written believing it was also the cure for the store being left unreadable
- * after a replay, and it is not. The database broke whether the replay was cut short or allowed to
- * finish; what stopped it was telling H2 to write each commit to disk instead of holding it in
- * memory, which is a line in the connection settings rather than anything here.
+ * <p>Only the copy that {@link Leader holds the lock} reads, so the two copies running side by side
+ * during a deploy never read the same email twice.
  */
 @Component
 @DependsOn("storedEnumsAsText")
@@ -56,7 +55,7 @@ public class ExtractionRunner implements SmartLifecycle {
 
     private final ReceivedEmailRepository emails;
     private final OrderAssembler assembler;
-    private final ArchiveBackup backup;
+    private final Leader leader;
     private final ArchiveCatchUp catchUp;
     private final ReaderMarks marks;
 
@@ -80,19 +79,19 @@ public class ExtractionRunner implements SmartLifecycle {
     public ExtractionRunner(
             ReceivedEmailRepository emails,
             OrderAssembler assembler,
-            ArchiveBackup backup,
+            Leader leader,
             ArchiveCatchUp catchUp,
             ReaderMarks marks) {
         this.emails = emails;
         this.assembler = assembler;
-        this.backup = backup;
+        this.leader = leader;
         this.catchUp = catchUp;
         this.marks = marks;
     }
 
     @Scheduled(initialDelayString = "PT5S", fixedDelayString = "PT10S")
     public void readWhateverIsBehind() {
-        if (stopping) {
+        if (stopping || !leader.holds()) {
             return;
         }
         working.set(true);
@@ -129,10 +128,6 @@ public class ExtractionRunner implements SmartLifecycle {
         if (!replayInProgress) {
             long total = emails.countByExtractorVersionLessThan(EmailExtractor.VERSION);
             log.info("Reading {} email(s) with version {} of the rules", total, EmailExtractor.VERSION);
-            // Re-reading the archive rewrites nearly every row in the database. Keep a copy of what
-            // it looked like beforehand, so a run that goes wrong costs a file copy rather than an
-            // afternoon.
-            backup.beforeBulkRewrite(total);
             replayInProgress = true;
         }
         for (ReceivedEmail email : behind) {

@@ -3,7 +3,6 @@ package work.osmosis.ordersapp;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import work.osmosis.ordersapp.order.DatabaseGuard;
 
 /**
  * orders.example.test — a delivery timeline built out of forwarded order email.
@@ -26,9 +25,6 @@ import work.osmosis.ordersapp.order.DatabaseGuard;
 @EnableScheduling
 public class OrdersAppApplication {
     public static void main(String[] args) {
-        SpringApplication application = new SpringApplication(OrdersAppApplication.class);
-        // Has to run before the connection pool exists, so it is a listener rather than a bean.
-        application.addListeners(new DatabaseGuard());
-        application.run(args);
+        SpringApplication.run(OrdersAppApplication.class, args);
     }
 }

@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
+import work.osmosis.ordersapp.Leader;
 import work.osmosis.ordersapp.ShutdownSignal;
 import work.osmosis.ordersapp.domain.Order;
 import work.osmosis.ordersapp.domain.OrderRepository;
@@ -71,6 +72,7 @@ public class CarrierTracking {
     private final ObjectMapper json;
     private final String postcode;
     private final ShutdownSignal shutdown;
+    private final Leader leader;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
 
     /**
@@ -85,8 +87,10 @@ public class CarrierTracking {
             OrderAssembler assembler,
             ObjectMapper json,
             @Value("${orders.delivery-postcode:}") String postcode,
-            ShutdownSignal shutdown) {
+            ShutdownSignal shutdown,
+            Leader leader) {
         this.shutdown = shutdown;
+        this.leader = leader;
         this.orders = orders;
         this.emails = emails;
         this.assembler = assembler;
@@ -109,7 +113,8 @@ public class CarrierTracking {
     }
 
     private void lookUpWhere(Predicate<Order> wanted) {
-        if (postcode.isEmpty()) {
+        // Only the copy holding the lock looks parcels up; see Leader.
+        if (postcode.isEmpty() || !leader.holds()) {
             return;
         }
         Instant since = Instant.now().minus(RECENT);

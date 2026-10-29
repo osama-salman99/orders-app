@@ -59,8 +59,8 @@ public class Order {
      */
     private LocalDate sortDate;
 
-    // Plain text on purpose, not the database's own list-of-values type: see StoredEnumsAsText for
-    // why letting the database hold the list of stages breaks the day a stage is added.
+    // Plain text on purpose, with no list of allowed values kept by the database: see StoredEnumsAsText
+    // for why letting the database hold the list of stages breaks the day a stage is added.
     @Enumerated(EnumType.STRING)
     @Column(length = 30, columnDefinition = "varchar(30)")
     private Stage stage = Stage.UNKNOWN;

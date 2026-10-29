@@ -31,6 +31,7 @@ something inherited from the sender's filters.
 | Port | 8250 (actuator on 8251, both 127.0.0.1 only) |
 | Jar on the VPS | `/opt/orders-app/app.jar` |
 | Systemd unit | `orders-app.service` |
+| Data | the VPS's PostgreSQL (database `orders_app`); mail archive and pictures in `./data` |
 
 Environment: `ORDERS_INGEST_TOKEN` (shared secret the worker sends as `X-Ingest-Token`),
 `ORDERS_SELF_ADDRESSES` (the forwarder's own addresses, so a hand-forwarded message can be unwrapped

@@ -8,7 +8,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -77,11 +76,10 @@ public class ReceivedEmail {
     private String archivePath;
 
     /** Readable text of the message: the plain-text part, or the HTML flattened into text. */
-    @Lob
-    @Column(length = 1_000_000)
+    @Column(columnDefinition = "text")
     private String bodyText;
 
-    // Plain text, not the database's own list-of-values type — see StoredEnumsAsText.
+    // Plain text, with no list of allowed values kept by the database — see StoredEnumsAsText.
     @Enumerated(EnumType.STRING)
     @Column(length = 20, columnDefinition = "varchar(20)")
     private Status status = Status.NEW;
@@ -160,7 +158,7 @@ public class ReceivedEmail {
 
     private LocalDate expectedTo;
 
-    // Plain text, not the database's own list-of-values type — see StoredEnumsAsText.
+    // Plain text, with no list of allowed values kept by the database — see StoredEnumsAsText.
     @Enumerated(EnumType.STRING)
     @Column(length = 30, columnDefinition = "varchar(30)")
     private Stage stage = Stage.UNKNOWN;

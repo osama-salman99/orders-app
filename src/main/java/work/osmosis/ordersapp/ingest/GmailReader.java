@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import work.osmosis.ordersapp.Leader;
 import work.osmosis.ordersapp.ShutdownSignal;
 
 /**
@@ -56,6 +57,8 @@ public class GmailReader {
     /** Gmail ids already dealt with since this start, so a pass only fetches what is new. */
     private final Set<String> seen = new HashSet<>();
 
+    private final Leader leader;
+
     private boolean walkedWholeLabel;
     private boolean signInRefused;
     private String accessToken;
@@ -68,7 +71,9 @@ public class GmailReader {
             @Value("${orders.gmail.query:label:Orders}") String query,
             EmailIngestService ingest,
             ObjectMapper json,
-            ShutdownSignal shutdown) {
+            ShutdownSignal shutdown,
+            Leader leader) {
+        this.leader = leader;
         this.clientId = clientId.strip();
         this.clientSecret = clientSecret.strip();
         this.refreshToken = refreshToken.strip();
@@ -88,7 +93,8 @@ public class GmailReader {
     // Starts after the archive catch-up has had its turn, so the two never take in the same file.
     @Scheduled(initialDelayString = "${orders.gmail.first-read-ms:90000}", fixedDelayString = "${orders.gmail.every-ms:60000}")
     public synchronized void poll() {
-        if (!isConfigured() || signInRefused) {
+        // Only the copy holding the lock reads, so the two copies of a deploy never take in the same mail.
+        if (!isConfigured() || signInRefused || !leader.holds()) {
             return;
         }
         try {

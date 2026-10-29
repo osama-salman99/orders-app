@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import work.osmosis.ordersapp.Leader;
 import work.osmosis.ordersapp.ShutdownSignal;
 import work.osmosis.ordersapp.domain.OrderRepository;
 
@@ -33,15 +34,21 @@ public class ImageWarmer {
     private final OrderRepository orders;
     private final ProductImages images;
     private final ShutdownSignal shutdown;
+    private final Leader leader;
 
-    public ImageWarmer(OrderRepository orders, ProductImages images, ShutdownSignal shutdown) {
+    public ImageWarmer(OrderRepository orders, ProductImages images, ShutdownSignal shutdown, Leader leader) {
         this.orders = orders;
         this.images = images;
         this.shutdown = shutdown;
+        this.leader = leader;
     }
 
     @Scheduled(initialDelayString = "PT45S", fixedDelayString = "PT5M")
     public void fetchWhateverIsMissing() {
+        // Only the copy holding the lock fetches; see Leader.
+        if (!leader.holds()) {
+            return;
+        }
         int tried = 0;
         int fetched = 0;
         // The whole list is read out of the database in one go, on purpose: everything after this

@@ -30,10 +30,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 
-    // Order history is small and single-writer, so an embedded file database is the right size of
-    // tool — same choice the crawlers made, and it keeps the service to one process with no
-    // external dependency to start before it.
-    runtimeOnly 'com.h2database:h2'
+    // PostgreSQL on the VPS, so the two copies a deploy runs side by side can share the data.
+    runtimeOnly 'org.postgresql:postgresql'
 
     // Jakarta Mail parses the raw RFC-822 the Cloudflare worker posts. It handles the
     // quoted-printable and base64 bodies that retailer mail arrives in; hand-rolling that decoding

@@ -2,22 +2,13 @@ spring:
   application:
     name: orders-app
   datasource:
-    # TRACE_LEVEL_FILE=0: H2 otherwise writes unbounded stack traces to <db>.trace.db. Relative to
-    # the systemd WorkingDirectory (/opt/orders-app), so the history survives a redeploy — the
-    # deployer only swaps the jar.
-    # retry: is H2's own file access mode that reopens the file instead of giving up when a thread
-    # writing to it is interrupted. Java closes a file channel outright when the thread using it is
-    # interrupted, which during a write leaves the store half-finished; this makes that survivable.
-    # WRITE_DELAY=0 is what stops the store being left unreadable after a re-read of the whole
-    # archive. H2 normally lets changes sit in memory for half a second before writing them, and
-    # under the rate a replay commits at, what finally reaches the file is not always a store that
-    # can be opened again — "File corrupted while reading record" on the next start, four times in
-    # September 2026. Measured against a copy of the live database: with the delay left alone a
-    # completed replay broke the file seven times out of seven on the version in use and about half
-    # the time on the newest one; with it set to zero, eight replays out of eight came back clean.
-    # The cost is a write to disk per commit, which for a handful of emails a day is nothing.
-    url: jdbc:h2:retry:./data/orders-db;TRACE_LEVEL_FILE=0;DB_CLOSE_ON_EXIT=FALSE;WRITE_DELAY=0
-    driver-class-name: org.h2.Driver
+    # PostgreSQL, which both copies share during a deploy. The password comes from an env file.
+    url: jdbc:postgresql://localhost:5432/orders_app
+    username: orders_app
+    password: ${ORDERS_APP_DB_PASSWORD:}
+    hikari:
+      # Small: several apps with two copies each may share one server's 100 connections.
+      maximum-pool-size: 3
   jpa:
     hibernate:
       ddl-auto: update
@@ -26,14 +17,10 @@ spring:
     scheduling:
       shutdown:
         # Never cut the archive re-reader off mid-write. Without this Spring interrupts the thread
-        # that reads the mail, and an interrupt while it is writing closes the database's file
-        # underneath it. The reader is asked to stop earlier in the shutdown and finishes the email
+        # that reads the mail in the middle of an email. The reader is asked to stop earlier in the shutdown and finishes the email
         # in hand in milliseconds, so in practice there is nothing left to wait for by this point.
         await-termination: true
         await-termination-period: 45s
-  h2:
-    console:
-      enabled: false
   servlet:
     multipart:
       # Not used for uploads; this only bounds a stray multipart POST.
@@ -81,9 +68,6 @@ orders:
   # Verbatim copies of every message, relative to the working directory. This is the durable record
   # the extraction rules are replayed against, so it outlives any jar.
   archive-dir: ${ORDERS_ARCHIVE_DIR:./data/archive}
-  # Where a copy of the database is put before the rules are replayed over the whole archive, which
-  # is the one routine operation that rewrites nearly every row. The three most recent are kept.
-  backup-dir: ${ORDERS_BACKUP_DIR:./data/backups}
   # Local copies of the shops' product photographs, so the page never asks a retailer for one — the
   # links rot, they sit outside the login wall, and each one would tell a shop when this order is
   # being looked at. Disposable: delete it and the pictures are fetched again.
