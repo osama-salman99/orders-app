@@ -328,7 +328,7 @@ public class OrdersController {
         // the reader says it did not. Both of those are worth seeing at a glance, and "Missing" on
         // its own would hide the half of it that explains why the order looks settled elsewhere.
         if (order.readerSaysNotHere()) {
-            return stage.finished() ? "Said delivered · never arrived" : "Never arrived";
+            return stage.finished() ? "Said delivered, never arrived" : "Never arrived";
         }
         if (order.getMarkedDeliveredAt() != null && !stage.finished()) {
             return "Delivered";

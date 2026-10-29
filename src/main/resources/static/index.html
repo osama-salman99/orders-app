@@ -138,7 +138,7 @@
   function isLate(order) {
     if (order.finished || order.dateAssumed) { return false; }
     // "Late" means it has not turned up yet on a day it was promised, which is already the whole of
-    // what a missing parcel is. Saying both gives "Late · said delivered · never arrived".
+    // what a missing parcel is. Saying both gives "Late, said delivered, never arrived".
     if (order.markedNotDelivered) { return false; }
     var due = dueDay(order);
     if (!due || due >= todayIso) { return false; }
