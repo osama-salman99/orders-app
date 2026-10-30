@@ -29,8 +29,8 @@ something inherited from the sender's filters.
 |---|---|
 | Public URL | https://orders.example.test |
 | Port | 8250 (actuator on 8251, both 127.0.0.1 only) |
-| Jar on the VPS | `/opt/orders-app/app.jar` |
-| Systemd unit | `orders-app.service` |
+| Jars on the VPS | `/opt/orders-app/app-a.jar` and `app-b.jar`, one per copy |
+| Systemd units | `orders-app@a` and `orders-app@b` (copy b on ports 8255/8256); a deploy switches between them |
 | Data | the VPS's PostgreSQL (database `orders_app`); mail archive and pictures in `./data` |
 
 Environment: `ORDERS_INGEST_TOKEN` (shared secret the worker sends as `X-Ingest-Token`),
