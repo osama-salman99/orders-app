@@ -9,7 +9,11 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<!-- What iOS shows while it starts the home-screen app, instead of black: this page's first frame, in the phone's theme. -->
+<link rel="apple-touch-startup-image" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/startup-light.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/startup-dark.png">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -28,6 +32,8 @@
         <h1 class="brand">Orders</h1>
         <button id="todaybtn" class="btn quiet" type="button">Today</button>
       </div>
+      <!-- Holds the search field's place until it is shown, so the list does not jump down when it arrives. -->
+      <div class="ghost" aria-hidden="true"><div class="barline controls"><i class="g" style="--h:44px;border-radius:10px;opacity:.5"></i></div></div>
       <div id="bar" class="barline controls" hidden>
         <div class="search">
           <input id="filter" type="search" placeholder="Search orders" autocomplete="off"
@@ -38,7 +44,8 @@
     </header>
 
     <main id="listpage" class="page">
-      <div id="timeline" class="empty">Reading the post…</div>
+      <!-- Faint days and slips where the orders will appear, until the first answer; the first drawing replaces them. -->
+      <div id="timeline" class="timeline"><div class="ghost" aria-hidden="true"><section class="day"><div class="daymark"><i class="g" style="--w:34px;--h:30px;margin:3px 0 4px"></i><i class="g" style="--w:26px;--h:11px;margin-top:5px"></i><i class="g" style="--w:22px;--h:10px;margin-top:5px"></i></div><div class="slips"><div class="entry"><div class="entrylink"><span class="thumb"><i class="g" style="--h:100%"></i></span><div class="entrywords"><i class="g" style="--w:120px;--h:15px;margin:3px 0"></i><i class="g" style="--w:90px;--h:11px;margin:9px 0 3px"></i></div></div><div class="entryside"><i class="g" style="--w:96px;--h:12px"></i></div></div></div></section><section class="day"><div class="daymark"><i class="g" style="--w:34px;--h:30px;margin:3px 0 4px"></i><i class="g" style="--w:26px;--h:11px;margin-top:5px"></i><i class="g" style="--w:22px;--h:10px;margin-top:5px"></i></div><div class="slips"><div class="entry"><div class="entrylink"><span class="thumb"><i class="g" style="--h:100%"></i></span><div class="entrywords"><i class="g" style="--w:90px;--h:15px;margin:3px 0"></i><i class="g" style="--w:110px;--h:11px;margin:9px 0 3px"></i></div></div><div class="entryside"><i class="g" style="--w:110px;--h:12px"></i></div></div><div class="entry"><div class="entrylink"><span class="thumb"><i class="g" style="--h:100%"></i></span><div class="entrywords"><i class="g" style="--w:140px;--h:15px;margin:3px 0"></i><i class="g" style="--w:80px;--h:11px;margin:9px 0 3px"></i></div></div><div class="entryside"><i class="g" style="--w:96px;--h:12px"></i></div></div></div></section><section class="day"><div class="daymark"><i class="g" style="--w:34px;--h:30px;margin:3px 0 4px"></i><i class="g" style="--w:26px;--h:11px;margin-top:5px"></i><i class="g" style="--w:22px;--h:10px;margin-top:5px"></i></div><div class="slips"><div class="entry"><div class="entrylink"><span class="thumb"><i class="g" style="--h:100%"></i></span><div class="entrywords"><i class="g" style="--w:110px;--h:15px;margin:3px 0"></i><i class="g" style="--w:100px;--h:11px;margin:9px 0 3px"></i></div></div><div class="entryside"><i class="g" style="--w:96px;--h:12px"></i></div></div></div></section><section class="day"><div class="daymark"><i class="g" style="--w:34px;--h:30px;margin:3px 0 4px"></i><i class="g" style="--w:26px;--h:11px;margin-top:5px"></i><i class="g" style="--w:22px;--h:10px;margin-top:5px"></i></div><div class="slips"><div class="entry"><div class="entrylink"><span class="thumb"><i class="g" style="--h:100%"></i></span><div class="entrywords"><i class="g" style="--w:80px;--h:15px;margin:3px 0"></i><i class="g" style="--w:120px;--h:11px;margin:9px 0 3px"></i></div></div><div class="entryside"><i class="g" style="--w:110px;--h:12px"></i></div></div></div></section></div></div>
     </main>
 
   </div>
@@ -1099,6 +1106,7 @@
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
     .then(function (orders) {
       all = orders;
+      document.querySelectorAll('.ghost').forEach(function (g) { g.remove(); });
       document.getElementById('bar').hidden = false;
       render('bottom');
       if (openId !== null) {
@@ -1109,6 +1117,7 @@
       }
     })
     .catch(function () {
+      document.querySelectorAll('.ghost').forEach(function (g) { g.remove(); });
       var host = document.getElementById('timeline');
       host.className = 'empty';
       host.textContent = 'The list of orders could not be loaded.';
