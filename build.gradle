@@ -41,7 +41,7 @@ dependencies {
     // Retailer mail is overwhelmingly HTML. jsoup turns it into readable text while keeping the
     // structure the rules need — a table cell boundary is the difference between "Total 42,00" and
     // a number glued to the label beside it.
-    implementation 'org.jsoup:jsoup:1.23.2'
+    implementation 'org.jsoup:jsoup:1.24.1'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
