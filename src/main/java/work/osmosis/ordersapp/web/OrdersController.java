@@ -1,5 +1,6 @@
 package work.osmosis.ordersapp.web;
 
+import eu.osmosis.auth.core.RequiresPrivilege;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -38,7 +39,13 @@ import work.osmosis.ordersapp.order.ReaderMarks;
  * an option offered here either.
  */
 @RestController
+@RequiresPrivilege(OrdersController.VIEW)
 public class OrdersController {
+
+    /** Reading orders, their emails and pictures. */
+    static final String VIEW = "orders:view";
+    /** Marking an order delivered, not delivered, dismissed or replaced, and undoing those. */
+    static final String EDIT = "orders:edit";
 
     private final OrderRepository orders;
     private final ReceivedEmailRepository emails;
@@ -347,12 +354,14 @@ public class OrdersController {
      * <p>Kept separately from everything the emails say, because rebuilding an order from its emails
      * happens whenever the rules improve and must never undo this.
      */
+    @RequiresPrivilege(EDIT)
     @PostMapping("/api/orders/{id}/delivered")
     public ResponseEntity<OrderRow> markDelivered(@PathVariable Long id) {
         return setMark(id, Instant.now());
     }
 
     /** Undo — for a row ticked off by mistake. */
+    @RequiresPrivilege(EDIT)
     @DeleteMapping("/api/orders/{id}/delivered")
     public ResponseEntity<OrderRow> unmarkDelivered(@PathVariable Long id) {
         return setMark(id, null);
@@ -366,12 +375,14 @@ public class OrdersController {
      * the only way to say so. It is written down rather than acted on — nothing about the emails is
      * altered, and the order goes back among the outstanding ones where it can be chased.
      */
+    @RequiresPrivilege(EDIT)
     @PostMapping("/api/orders/{id}/not-delivered")
     public ResponseEntity<OrderRow> markNotDelivered(@PathVariable Long id) {
         return setNotHere(id, Instant.now());
     }
 
     /** Undo, for either kind of mark: back to whatever the emails say. */
+    @RequiresPrivilege(EDIT)
     @DeleteMapping("/api/orders/{id}/not-delivered")
     public ResponseEntity<OrderRow> unmarkNotDelivered(@PathVariable Long id) {
         return setNotHere(id, null);
@@ -381,11 +392,13 @@ public class OrdersController {
      * The reader's word that this is not a real order at all, so it leaves the list and the numbers.
      * Nothing about its emails changes, and it is undone the same way as the other marks.
      */
+    @RequiresPrivilege(EDIT)
     @PostMapping("/api/orders/{id}/dismissed")
     public ResponseEntity<OrderRow> dismiss(@PathVariable Long id) {
         return update(id, order -> order.setDismissedAt(Instant.now()));
     }
 
+    @RequiresPrivilege(EDIT)
     @DeleteMapping("/api/orders/{id}/dismissed")
     public ResponseEntity<OrderRow> undismiss(@PathVariable Long id) {
         return update(id, order -> order.setDismissedAt(null));
@@ -415,6 +428,7 @@ public class OrdersController {
      * undone the next time the rules improve and every order is rebuilt from its emails. What is
      * true is only this: the first one is finished with, and the second one is why.
      */
+    @RequiresPrivilege(EDIT)
     @PostMapping("/api/orders/{id}/replaced-by/{otherId}")
     public ResponseEntity<OrderRow> markReplaced(@PathVariable Long id, @PathVariable Long otherId) {
         if (id.equals(otherId) || orders.findById(otherId).isEmpty() || leadsBackTo(otherId, id)) {
@@ -427,6 +441,7 @@ public class OrdersController {
     }
 
     /** Undo — for a link made to the wrong order, or one the shop turned out to have delivered. */
+    @RequiresPrivilege(EDIT)
     @DeleteMapping("/api/orders/{id}/replaced-by")
     public ResponseEntity<OrderRow> unmarkReplaced(@PathVariable Long id) {
         return update(id, order -> order.setReplacedByOrderId(null));
@@ -539,6 +554,8 @@ public class OrdersController {
      * else, so this hands it only to someone who is already signed in — which is the whole point of
      * the check.
      */
+    // Part of the page, not a read of orders: someone who may only look still loads it, then gets a 403 on a change.
+    @RequiresPrivilege("orders:*")
     @GetMapping("/api/csrf")
     public Map<String, String> csrf(CsrfToken token) {
         return Map.of("headerName", token.getHeaderName(), "token", token.getToken());

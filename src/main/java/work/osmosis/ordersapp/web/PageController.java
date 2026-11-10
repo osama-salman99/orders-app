@@ -1,5 +1,6 @@
 package work.osmosis.ordersapp.web;
 
+import eu.osmosis.auth.core.RequiresPrivilege;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,8 +14,11 @@ import org.springframework.web.bind.annotation.RequestParam;
  * tab and left with the browser's back button. That means the server has to hand the same page back
  * for {@code /orders/123} as it does for {@code /}, and let the page work out which of the two views
  * to draw.
+ *
+ * <p>Both are the page itself, so they need what the page needs: any privilege of this app.
  */
 @Controller
+@RequiresPrivilege("orders:*")
 public class PageController {
 
     /** One order, by its address. The page itself decides what to show. */

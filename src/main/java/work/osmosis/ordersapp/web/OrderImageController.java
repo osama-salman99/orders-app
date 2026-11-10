@@ -1,5 +1,6 @@
 package work.osmosis.ordersapp.web;
 
+import eu.osmosis.auth.core.RequiresPrivilege;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.Optional;
@@ -25,6 +26,7 @@ import work.osmosis.ordersapp.order.ProductImages;
  * having none is an ordinary outcome rather than a fault.
  */
 @RestController
+@RequiresPrivilege(OrdersController.VIEW)
 public class OrderImageController {
 
     private final OrderRepository orders;

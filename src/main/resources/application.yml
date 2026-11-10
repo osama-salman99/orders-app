@@ -53,10 +53,13 @@ management:
         include: health
 
 # Everything is behind the shared SSO wall except the one door mail comes through. A Cloudflare
-# Email Worker cannot sign in, so /ingest-email is public and guarded by a shared secret instead —
-# and CSRF is skipped there for the same reason: the caller is a worker, not a browser with a token.
+# Email Worker cannot sign in, so /ingest-email is public (@PublicEndpoint) and guarded by a shared
+# secret instead — and CSRF is skipped there for the same reason: the caller is a worker, not a
+# browser with a token. Every other endpoint says which privilege it needs (orders:view to read,
+# orders:edit to mark an order, orders:* for the page); the owner holds them all.
 osmosis:
   auth:
+    service: orders
     # The manifest and its icons too: a phone fetches them without the login cookie when adding to the home screen.
     public-paths: /ingest-email,/manifest.json,/icon-192.png,/icon-512.png,/icon-maskable-512.png,/startup-light.png,/startup-dark.png
     csrf-ignore-patterns: /ingest-email

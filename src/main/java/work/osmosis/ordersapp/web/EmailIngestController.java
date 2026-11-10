@@ -1,5 +1,6 @@
 package work.osmosis.ordersapp.web;
 
+import eu.osmosis.auth.core.PublicEndpoint;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,9 +20,11 @@ import work.osmosis.ordersapp.ingest.EmailIngestService;
  *
  * <p>A Cloudflare Email Worker posts the raw message here whenever something arrives at
  * {@code orders@email.example.test}. The endpoint sits outside the single-sign-on wall — a worker
- * cannot sign in — so a shared secret in a header stands in for the login.
+ * cannot sign in — so a shared secret in a header stands in for the login. It is therefore the one
+ * {@link PublicEndpoint} of the service; the secret check below is what guards it.
  */
 @RestController
+@PublicEndpoint
 public class EmailIngestController {
 
     private static final Logger log = LoggerFactory.getLogger(EmailIngestController.class);
