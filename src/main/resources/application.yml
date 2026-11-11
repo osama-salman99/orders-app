@@ -61,7 +61,7 @@ osmosis:
   auth:
     service: orders
     # The manifest and its icons too: a phone fetches them without the login cookie when adding to the home screen.
-    public-paths: /ingest-email,/manifest.json,/icon-192.png,/icon-512.png,/icon-maskable-512.png,/startup-light.png,/startup-dark.png
+    public-paths: /ingest-email,/manifest.json,/icon-192.png,/icon-512.png,/icon-maskable-512.png,/startup-dark.png
     csrf-ignore-patterns: /ingest-email
 
 orders:
