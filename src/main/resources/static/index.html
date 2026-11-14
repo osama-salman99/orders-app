@@ -553,19 +553,92 @@
     return section;
   }
 
-  function fact(key, value) {
-    var wrapper = text('div', 'fact');
-    wrapper.appendChild(text('span', 'k', key));
-    wrapper.appendChild(text('span', 'v', value));
+  /** A small line drawing in the text colour, for a figure that needs no word to say what it is. */
+  var ICONS = {
+    calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+    number: 'M9 4 7 20M17 4l-2 16M4 9h16M3 15h16',
+    mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+    truck: 'M2 6h11v10H2zM13 9h4l3 3v4h-7M6 19a2 2 0 1 0 0-.1M17 19a2 2 0 1 0 0-.1'
+  };
+  function icon(name, hint) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', ICONS[name]);
+    svg.appendChild(path);
+    if (hint) {
+      var title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+      title.textContent = hint;
+      svg.appendChild(title);
+    }
+    return svg;
+  }
+
+  /** A figure as its icon and its value, with the meaning spoken for screen readers and on hover. */
+  function figure(name, hint, value, className) {
+    var wrapper = text('span', 'fig' + (className ? ' ' + className : ''));
+    wrapper.title = hint;
+    wrapper.appendChild(icon(name));
+    var words = text('span', null, value);
+    words.setAttribute('aria-label', hint + ': ' + value);
+    wrapper.appendChild(words);
     return wrapper;
   }
 
-  function expectedText(order) {
-    if (!order.expectedFrom) { return 'Unknown'; }
-    if (order.expectedTo && order.expectedTo !== order.expectedFrom) {
-      return dayText(order.expectedFrom) + ' – ' + dayText(order.expectedTo);
+  /** "in 3 days", "2 weeks ago": how far the expected day is from today, in the unit that reads best. */
+  function distanceText(iso) {
+    var days = daysFromToday(iso);
+    if (Math.abs(days) <= 1) { return ''; }
+    var n = Math.abs(days), unit = 'day';
+    if (n >= 365) { n = Math.round(n / 365); unit = 'year'; }
+    else if (n >= 60) { n = Math.round(n / 30.4); unit = 'month'; }
+    else if (n >= 14) { n = Math.round(n / 7); unit = 'week'; }
+    var amount = n + ' ' + unit + (n === 1 ? '' : 's');
+    return days > 0 ? 'in ' + amount : amount + ' ago';
+  }
+
+  /** The expected day, big, with how far off it is and PostNL's slot underneath. */
+  function whenBlock(order) {
+    var block = text('div', 'whenbig');
+    block.appendChild(icon('calendar', 'Expected delivery'));
+    var words = text('div', 'whenwords');
+    if (!order.expectedFrom) {
+      words.appendChild(text('strong', null, 'No date yet'));
+    } else {
+      var range = order.expectedTo && order.expectedTo !== order.expectedFrom;
+      var day = text('strong', null, dayLabel(order.expectedFrom) + (range ? ' – ' + dayLabel(order.expectedTo) : ''));
+      day.setAttribute('aria-label', 'Expected ' + day.textContent);
+      words.appendChild(day);
+      var under = [];
+      var off = distanceText(order.expectedTo || order.expectedFrom);
+      if (off) { under.push(off); }
+      if (order.carrierWindow && !order.finished) { under.push(order.carrierWindow); }
+      if (order.dateAssumed) { under.push('date guessed from the emails'); }
+      under.forEach(function (bit) { words.appendChild(text('span', 'whensub', bit)); });
     }
-    return dayText(order.expectedFrom) + (order.carrierWindow && !order.finished ? ', ' + order.carrierWindow : '');
+    block.appendChild(words);
+    return block;
+  }
+
+  /**
+   * Where the parcel is on its way, as four stops on a line, for an order that is travelling or
+   * arrived. Returned, cancelled, re-ordered or missing orders get none: the heading says what
+   * happened to them, and a half-filled line would suggest they are still on the way.
+   */
+  function trackOf(order) {
+    var at = { UNKNOWN: 0, ORDERED: 0, QUIET: 0, PROCESSING: 0, SHIPPED: 1, OUT_FOR_DELIVERY: 2, READY_FOR_PICKUP: 2, DELIVERED: 3 }[order.stage];
+    if (at === undefined) { return null; }
+    var stops = ['Ordered', 'Shipped', order.stage === 'READY_FOR_PICKUP' ? 'Ready for pickup' : 'Out for delivery', 'Delivered'];
+    var list = text('ol', 'track' + (at === 3 ? ' is-arrived' : ''));
+    list.setAttribute('aria-label', 'Progress: ' + stops[at]);
+    stops.forEach(function (name, i) {
+      var stop = text('li', i < at ? 'is-past' : i === at ? 'is-now' : '', name);
+      if (i === at) { stop.setAttribute('aria-current', 'step'); }
+      list.appendChild(stop);
+    });
+    return list;
   }
 
   /** What PostNL's own tracking said last, and when it was asked. */
@@ -763,13 +836,22 @@
     if (picture) { item.appendChild(picture); }
     item.appendChild(text('h2', 'title', order.title || 'No item names in the emails'));
     summary.appendChild(item);
-    var facts = text('div', 'facts');
-    facts.appendChild(fact('Expected', expectedText(order)));
-    if (order.carrierCheckedAt) { facts.appendChild(fact('PostNL', carrierText(order))); }
-    if (order.orderNumber) { facts.appendChild(fact('Order number', order.orderNumber)); }
-    if (order.total) { facts.appendChild(fact('Total', order.total)); }
-    facts.appendChild(fact('Emails', String(order.emailCount)));
-    summary.appendChild(facts);
+    // What the reader opens an order for: when it comes and how far along it is. The figures that
+    // identify it sit underneath as icon and value, not as a grid of labelled boxes.
+    summary.appendChild(whenBlock(order));
+    var track = trackOf(order);
+    if (track) { summary.appendChild(track); }
+    if (order.carrierCheckedAt) {
+      var said = text('p', 'carriersaid');
+      said.appendChild(icon('truck', 'What PostNL says'));
+      said.appendChild(text('span', null, carrierText(order)));
+      summary.appendChild(said);
+    }
+    var figs = text('div', 'figs');
+    if (order.total) { figs.appendChild(text('span', 'fig total', order.total)); }
+    if (order.orderNumber) { figs.appendChild(figure('number', 'Order number', order.orderNumber)); }
+    figs.appendChild(figure('mail', 'Emails about this order', String(order.emailCount)));
+    summary.appendChild(figs);
     if (order.replacedBy) {
       summary.appendChild(sentenceAbout('Replaced by ', order.replacedBy, '.'));
     }

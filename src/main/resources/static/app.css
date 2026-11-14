@@ -829,26 +829,127 @@ button {
     object-fit: contain;
 }
 
-.facts {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 14px 20px;
+/* The expected day, big: the one thing an order is opened to find out. */
+.whenbig {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
     margin: 18px 0 0;
     padding: 16px 0 0;
     border-top: 1px solid var(--rule);
 }
 
-.fact .k {
-    display: block;
+.whenbig > .icon {
+    width: 26px;
+    height: 26px;
+    margin-top: 3px;
     color: var(--ink-2);
-    font-size: 14px;
 }
 
-.fact .v {
-    display: block;
-    font-size: 17px;
-    font-weight: 650;
+.whenwords {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    min-width: 0;
+}
+
+.whenwords strong {
+    flex: 1 0 100%;
+    font-size: 26px;
+    font-weight: 800;
+    font-stretch: 80%;
+    line-height: 1.15;
     overflow-wrap: anywhere;
+}
+
+.whensub {
+    color: var(--ink-2);
+    font-size: 15px;
+}
+
+.icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Four stops on a line, filled up to where the parcel is now. */
+.track {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    list-style: none;
+    margin: 18px 0 0;
+    padding: 0;
+}
+
+.track li {
+    padding-top: 10px;
+    border-top: 5px solid var(--rule);
+    border-radius: 3px 3px 0 0;
+    color: var(--ink-2);
+    font-size: 13px;
+    line-height: 1.25;
+}
+
+.track li.is-past,
+.track li.is-now {
+    border-top-color: var(--moving);
+}
+
+.track li.is-now {
+    color: var(--moving);
+    font-weight: 750;
+}
+
+.track.is-arrived li {
+    border-top-color: var(--done);
+}
+
+.track.is-arrived li.is-now {
+    color: var(--done);
+}
+
+.carriersaid {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.carriersaid .icon {
+    margin-top: 3px;
+    color: var(--ink-2);
+}
+
+/* What identifies the order: the amount, then each figure as a muted icon and its value. */
+.figs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin-top: 16px;
+    color: var(--ink-2);
+    font-size: 15px;
+}
+
+.fig {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.fig.total {
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 750;
 }
 
 .sheet p {
@@ -884,7 +985,8 @@ button {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 0;
+    min-height: 44px;
+    padding: 0;
     color: var(--ink-2);
     font-size: 15px;
     font-weight: 600;
@@ -951,7 +1053,8 @@ button {
 /* Each answer in the colour of the state it leads to, so they can be told apart at a glance. */
 .mark.tone-done { --tone: var(--done); }
 .mark.tone-trouble { --tone: var(--trouble); }
-.mark.tone-stopped { --tone: var(--stopped); }
+/* The grey of a stopped state is too pale for text on its own tint, so the button takes the darker ink. */
+.mark.tone-stopped { --tone: var(--ink-2); }
 .mark.tone-moving { --tone: var(--moving); }
 
 .mark-row .mark.is-toned:not(.is-undo) {
@@ -1019,6 +1122,11 @@ button {
 
 .parcel a {
     margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -8px;
+    padding: 0 4px;
     color: var(--moving);
     font-weight: 650;
     text-underline-offset: 3px;
