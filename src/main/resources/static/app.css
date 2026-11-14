@@ -477,14 +477,131 @@ button {
     box-shadow: inset 4px 0 0 var(--trouble);
 }
 
-/* Finished orders are always there, at their own date, but faded so the open ones still lead. */
+/* Finished orders are always there, at their own date, but faded so the open ones still lead.
+   Faded by size and tone, not by transparency: one quiet line each, its words in the secondary ink
+   (still 4.5:1 or better), the picture dimmed, and no button. Half-transparent rows failed contrast. */
 .entry.is-settled {
+    grid-template-columns: minmax(0, 1fr) auto;
     background: var(--slip-quiet);
-    opacity: 0.5;
+    border-radius: 10px;
+}
+
+.entry.is-settled .entrylink {
+    gap: 12px;
+    padding: 8px 4px 8px 12px;
+}
+
+.entry.is-settled .entrywords {
+    min-height: 0;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 10px;
 }
 
 .entry.is-settled .shop {
+    flex: none;
+    max-width: 55%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--ink-2);
+    font-size: 16px;
     font-weight: 650;
+}
+
+.entry.is-settled .what {
+    margin: 0;
+    min-width: 0;
+    color: var(--ink-2);
+    font-size: 14px;
+}
+
+.entry.is-settled .meta {
+    display: none;
+}
+
+.entry.is-settled .thumb {
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+}
+
+.entry.is-settled .thumb img {
+    opacity: 0.6;
+}
+
+.entry.is-settled .thumb .initial {
+    font-size: 16px;
+}
+
+.entry.is-settled .entryside {
+    display: flex;
+    padding: 8px 12px 8px 4px;
+}
+
+.entry.is-settled .status {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-2);
+}
+
+/* The note after a mark, with its Undo. Raised clear of the bottom-left corner the build badge uses. */
+.toast {
+    position: fixed;
+    z-index: 20;
+    left: 50%;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 32px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 4px 4px 16px;
+    border-radius: 12px;
+    background: var(--ink);
+    color: var(--slip);
+    font-size: 15px;
+    font-weight: 600;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+    animation: toast-in 0.18s ease-out;
+}
+
+.toast[hidden] {
+    display: none;
+}
+
+.toastmsg {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.toastundo {
+    flex: none;
+    min-width: 64px;
+    height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--tape);
+    font: inherit;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.toastundo:active:not(:disabled) {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+@keyframes toast-in {
+    from { opacity: 0; transform: translate(-50%, 8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast { animation: none; }
 }
 
 /* The square every row starts with: the shop's first letter, or the item's picture once it is in. */
@@ -535,7 +652,7 @@ button {
 
 /* The one thing that can be done from the list. */
 .mark {
-    height: 38px;
+    height: 44px;
     padding: 0 12px;
     border: 1px solid var(--rule-strong);
     border-radius: 9px;
@@ -1151,7 +1268,32 @@ button {
 
     .entryside {
         grid-template-columns: minmax(0, 1fr) auto;
-        padding: 4px 14px 12px;
+        padding: 10px 14px 12px;
+    }
+
+    .entry.is-settled {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .entry.is-settled .entrylink {
+        padding: 8px 4px 8px 10px;
+    }
+
+    .entry.is-settled .entryside {
+        padding: 8px 10px 8px 4px;
+    }
+
+    .entry.is-settled .shop {
+        font-size: 15px;
+    }
+
+    .entry.is-settled .what {
+        display: none;
+    }
+
+    .entry.is-settled .thumb {
+        width: 28px;
+        height: 28px;
     }
 
     .entry .shop {

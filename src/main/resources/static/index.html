@@ -64,6 +64,9 @@
 
 </div>
 
+<!-- The note after marking an order, with its Undo. Sits above the corner the build badge uses. -->
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
 <!-- The build badge every service on example.test carries, in the corner it carries it in. -->
 <div id="osmosis-ver">@OSMOSIS_VERSION@</div>
 <script src="https://example.test/osmosis-badge.js"></script>
@@ -342,10 +345,12 @@
     var state = statusOf(order);
     side.appendChild(text('span', 'status ' + state.mood, state.label));
 
-    // "Never arrived" lives only on the order's own page: on a finished row it sat beside every
-    // delivered order in the list, offering the rare case as if it were the usual one.
+    // A finished row carries no button. "Never arrived" and taking a mark back both live on the
+    // order's own page: in the list they put an "Undo" beside every delivered order, a hundred small
+    // targets a few pixels from the row they sat in. A mark made by mistake is taken back from the
+    // toast that follows it, which is where the mistake is noticed.
     var choice = markChoice(order);
-    if (choice.what === 'not-delivered' && choice.on) {
+    if (isDone(order)) {
       row.appendChild(side);
       return row;
     }
@@ -1071,12 +1076,48 @@
         remember(updated);
         listDirty = false;
         keepingPlace(function () { render('keep'); });
+        if (choice.on) {
+          offerUndo((choice.what === 'delivered' ? 'Marked delivered: ' : 'Marked: ') + (order.shop || 'order'),
+              function () { return sendMark(updated, choice.what, false, false); });
+        }
       })
       .catch(function () {
         button.disabled = false;
         button.textContent = 'did not save';
         button.classList.add('is-bad');
       });
+  }
+
+  /**
+   * A short note after a mark, with the one button that takes it back. It leaves on its own after
+   * six seconds, so the list never asks to confirm a mark before it is made.
+   */
+  var toastTimer = null;
+  function offerUndo(message, undo) {
+    var box = document.getElementById('toast');
+    box.textContent = '';
+    box.appendChild(text('span', 'toastmsg', message));
+    var button = text('button', 'toastundo', 'Undo');
+    button.type = 'button';
+    button.addEventListener('click', function () {
+      button.disabled = true;
+      undo().then(function (restored) {
+        remember(restored);
+        keepingPlace(function () { render('keep'); });
+        hideToast();
+      }).catch(function () {
+        button.disabled = false;
+        button.textContent = 'Try again';
+      });
+    });
+    box.appendChild(button);
+    box.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 6000);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    document.getElementById('toast').hidden = true;
   }
 
   // ---- loading ------------------------------------------------------------------------------
