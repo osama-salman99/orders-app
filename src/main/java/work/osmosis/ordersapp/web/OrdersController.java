@@ -29,6 +29,7 @@ import work.osmosis.ordersapp.extract.ReplacementRules;
 import work.osmosis.ordersapp.extract.Stage;
 import work.osmosis.ordersapp.extract.TrackingNumber;
 import work.osmosis.ordersapp.order.OrderAssembler;
+import work.osmosis.ordersapp.order.ProductImages;
 import work.osmosis.ordersapp.order.ReaderMarks;
 
 /**
@@ -51,16 +52,19 @@ public class OrdersController {
     private final ReceivedEmailRepository emails;
     private final String deliveryPostcode;
     private final ReaderMarks marks;
+    private final ProductImages images;
 
     public OrdersController(
             OrderRepository orders,
             ReceivedEmailRepository emails,
             @Value("${orders.delivery-postcode:}") String deliveryPostcode,
-            ReaderMarks marks) {
+            ReaderMarks marks,
+            ProductImages images) {
         this.orders = orders;
         this.emails = emails;
         this.deliveryPostcode = deliveryPostcode;
         this.marks = marks;
+        this.images = images;
     }
 
     /**
@@ -274,9 +278,13 @@ public class OrdersController {
                 stage.finished(),
                 quiet,
                 order.getEmailCount(),
-                order.getImageUrl() == null || order.getImageUrl().isBlank()
-                        ? null
-                        : "/api/orders/" + order.getId() + "/image",
+                // Only a picture already on disk is offered. Promising one the shop refused (IKEA
+                // refuses this machine every time) made the page ask for it on every load and log
+                // a failed request each time; ImageWarmer fetches new ones in the background, so a
+                // fresh picture shows up within minutes all the same.
+                images.cached(order.getImageUrl()).isPresent()
+                        ? "/api/orders/" + order.getId() + "/image"
+                        : null,
                 parcelsOf(order.getId()),
                 linkTo(replacement),
                 replaces.stream().map(OrdersController::linkTo).toList(),
