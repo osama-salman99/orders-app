@@ -712,7 +712,7 @@ button {
 
 .nowmark .ahead {
     margin-left: auto;
-    font-weight: 500;
+    font-weight: 700;
 }
 
 .empty {
@@ -1424,7 +1424,7 @@ button {
     }
 
     .nowmark .ahead {
-        display: none;
+        font-size: 14px;
     }
 
     .pagehead h1 {

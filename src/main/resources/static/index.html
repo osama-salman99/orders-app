@@ -393,12 +393,14 @@
   }
 
   /** Today, laid across the list. Everything under it has yet to arrive. */
-  function nowMark() {
+  function nowMark(coming) {
     var tape = text('div', 'nowmark');
     var d = new Date();
     tape.appendChild(text('strong', null, 'Today'));
     tape.appendChild(text('span', null, DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH[d.getMonth()]));
-    tape.appendChild(text('span', 'ahead', 'Still to come below'));
+    // The answer to the question the page is opened with, on the tape itself: how many are coming.
+    tape.appendChild(text('span', 'ahead', coming === 0 ? 'Nothing on its way'
+        : coming + ' still to come'));
     if (MOTION && !tapeLaid) {
       tapeLaid = true;
       tape.classList.add('is-laying');
@@ -519,7 +521,7 @@
     }
     function placeNow() {
       nowMarkPlaced = true;
-      host.appendChild(nowMark());
+      host.appendChild(nowMark(orders.filter(function (o) { return !isDone(o); }).length));
       lastDay = null;
     }
 
