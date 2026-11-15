@@ -842,7 +842,7 @@ button {
 .whenbig > .icon {
     width: 26px;
     height: 26px;
-    margin-top: 3px;
+    margin-top: 2px;
     color: var(--ink-2);
 }
 
