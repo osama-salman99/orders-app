@@ -1458,6 +1458,17 @@ button {
 .slide-from-right { animation: slide-from-right 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .slide-from-left { animation: slide-from-left 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
 
+/* The switch between the timeline and an order, as the pictures of a view transition (index.html,
+   swapViews): the page as a whole slides, the badge stays put on its own layer. */
+html.tx::view-transition-old(root) { display: none; }
+html.tx::view-transition-new(root) { animation: none; }
+html.tx #osmosis-ver { view-transition-name: tx-badge; }
+::view-transition-group(tx-badge), ::view-transition-new(tx-badge) { animation: none; }
+::view-transition-old(tx-badge) { display: none; }
+@keyframes tx-hold { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes tx-out { to { opacity: 0; transform: translateX(var(--dx)); } }
+@keyframes tx-in { from { opacity: 0; transform: translateX(var(--dx)); } }
+
 @keyframes settled-in {
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: none; }

@@ -989,6 +989,62 @@
     });
   }
 
+  /* The fleet's switch between screens (as Health switches tabs): the old screen's picture is held
+     until the new one is ready (at most 0.7 s), then slides 24px away and fades out (170 ms) while
+     the new one slides in from its side (280 ms). Only pictures move, never the live page; the
+     badge sits on its own layer and stays put. Reduced motion: a plain fade. Returns false when
+     the browser can't, after making the change, so the caller can fall back. */
+  var txRules = document.createElement('style');
+  document.head.appendChild(txRules);
+  var txRun = null, txParts = [];
+  function swapViews(dir, parts, update, ready) {
+    if (!document.startViewTransition || document.hidden) { update(); return false; }
+    if (txRun) {   // a switch still running ends now, and its pictures are let go
+      txRun.skipTransition();
+      txParts.forEach(function (p) { p[0].style.viewTransitionName = ''; });
+    }
+    txParts = parts;
+    var dx = MOTION ? dir * 24 : 0;
+    function rules(hold) {
+      return parts.map(function (p) {
+        var n = p[1];
+        return hold
+          ? '::view-transition-old(' + n + ') { animation: tx-hold 900ms both; }\n'
+            + '::view-transition-new(' + n + ') { animation: none; opacity: 0; }'
+          : '::view-transition-old(' + n + ') { --dx:' + (-dx) + 'px; animation: tx-out 170ms cubic-bezier(.4,0,1,1) both; }\n'
+            + '::view-transition-new(' + n + ') { --dx:' + dx + 'px; animation: tx-in 280ms cubic-bezier(.2,.8,.2,1) both; }';
+      }).join('\n');
+    }
+    txRules.textContent = rules(!!ready);
+    parts.forEach(function (p) { p[0].style.viewTransitionName = p[1]; });
+    document.documentElement.classList.add('tx');
+    var vt = null;
+    try {
+      vt = document.startViewTransition(function () {
+        update();
+        if (!ready) { return; }
+        var t0 = performance.now();
+        (function wait() {
+          if (vt !== txRun) { return; }
+          if (ready() || performance.now() - t0 > 700) { txRules.textContent = rules(false); }
+          else { setTimeout(wait, 16); }
+        })();
+      });
+    } catch (e) { vt = null; }
+    function done() {
+      if (vt && txRun !== vt) { return; }
+      txRun = null;
+      txRules.textContent = '';
+      parts.forEach(function (p) { p[0].style.viewTransitionName = ''; });
+      document.documentElement.classList.remove('tx');
+    }
+    if (!vt) { done(); update(); return false; }
+    txRun = vt;
+    vt.finished.then(done, done);
+    return true;
+  }
+  var screens = [[document.querySelector('.wrap'), 'tx-page']];
+
   function rowFor(id) {
     return all.filter(function (o) { return o.id === id; })[0] || null;
   }
@@ -1010,19 +1066,26 @@
       listAtRest = false;
     }
     openId = id;
+    var fromList = !listView.hidden;
+    var arrived = false;
 
-    if (known) {
-      renderDetail(known, emailsOf(id));
-    } else {
-      // Straight to an order's own address, before the timeline has been read.
-      document.getElementById('detailbody').className = 'empty';
-      document.getElementById('detailbody').textContent = 'Looking it up…';
+    function draw() {
+      if (known) {
+        renderDetail(known, emailsOf(id));
+      } else {
+        // Straight to an order's own address, before the timeline has been read.
+        document.getElementById('detailbody').className = 'empty';
+        document.getElementById('detailbody').textContent = 'Looking it up…';
+      }
+      listView.hidden = true;
+      detailView.hidden = false;
+      document.getElementById('detailpage').scrollTop = 0;
     }
-
-    listView.hidden = true;
-    detailView.hidden = false;
-    document.getElementById('detailpage').scrollTop = 0;
-    slide([detailView], 'forward');
+    // From the timeline the order slides in once its emails are here, so they don't pop in after.
+    if (!fromList) { draw(); }
+    else if (!swapViews(1, screens, draw, known && !emailsOf(id) ? function () { return arrived; } : null)) {
+      slide([detailView], 'forward');
+    }
 
     if (push) {
       history.pushState({ order: id }, '', '/orders/' + id);
@@ -1033,12 +1096,14 @@
     fetch('/api/orders/' + encodeURIComponent(id), { credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
       .then(function (detail) {
+        arrived = true;
         if (openId !== id) { return; }   // the reader has moved on already
         emailCache[id] = detail.emails;
         remember(detail.order);
         renderDetail(detail.order, detail.emails);
       })
       .catch(function (status) {
+        arrived = true;
         if (openId !== id || rowFor(id)) { return; }
         var host = document.getElementById('detailbody');
         host.className = 'empty';
@@ -1049,9 +1114,18 @@
   function showList(push) {
     openId = null;
     cameFromList = false;
+    document.title = 'Orders';
+    var fromOrder = !detailView.hidden;
+    if (!fromOrder || !swapViews(-1, screens, toList)) {
+      toList();
+      if (fromOrder) { slide([document.getElementById('timeline')], 'back'); }
+    }
+    if (push) { history.pushState({ order: null }, '', '/'); }
+  }
+
+  function toList() {
     detailView.hidden = true;
     listView.hidden = false;
-    document.title = 'Orders';
 
     var changed = listDirty;
     if (changed) {
@@ -1071,8 +1145,6 @@
     } else {
       listPage().scrollTop = listY;
     }
-    slide([document.getElementById('timeline')], 'back');
-    if (push) { history.pushState({ order: null }, '', '/'); }
   }
 
   /** A plain left-click on an in-page link; anything else is the browser's to handle as usual. */
