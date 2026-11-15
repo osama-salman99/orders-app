@@ -64,12 +64,9 @@
 
 </div>
 
-<!-- The note after marking an order, with its Undo. Sits above the corner the build badge uses. -->
+<!-- The note after marking an order, with its Undo. -->
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<!-- The build badge every service on example.test carries, in the corner it carries it in. -->
-<div id="osmosis-ver">@OSMOSIS_VERSION@</div>
-<script src="https://example.test/osmosis-badge.js"></script>
 <script src="https://example.test/osmosis-fit.js" defer></script>
 
 <script>
@@ -992,8 +989,7 @@
 
   /* The fleet's switch between screens (as Health switches tabs): the old screen's picture is held
      until the new one is ready (at most 0.7 s), then slides 24px away and fades out (170 ms) while
-     the new one slides in from its side (280 ms). Only pictures move, never the live page; the
-     badge sits on its own layer and stays put. Reduced motion: a plain fade. Returns false when
+     the new one slides in from its side (280 ms). Only pictures move, never the live page. Reduced motion: a plain fade. Returns false when
      the browser can't, after making the change, so the caller can fall back. */
   var txRules = document.createElement('style');
   document.head.appendChild(txRules);

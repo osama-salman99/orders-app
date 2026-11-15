@@ -143,13 +143,11 @@ button {
 
 /* A home-screen app on iOS lays the page out 62pt short of the screen (812 of 874) and cuts off
    anything fixed or sized to the window there, which left a dark band at the bottom. 100vh is the real
-   height there, so the body and the page take that instead (as Care and Transport do), and the badge
-   is lowered by the same difference. */
+   height there, so the body and the page take that instead (as Care and Transport do). */
 @media (display-mode: standalone) {
     html, body { overflow: hidden; }
     body { height: 100vh; }
     .wrap { position: absolute; top: 0; left: 0; right: 0; height: 100vh; }
-    html #osmosis-ver { position: absolute; bottom: calc(24px + 100% - 100vh); }
 }
 
 [hidden] {
@@ -545,7 +543,7 @@ button {
     color: var(--ink-2);
 }
 
-/* The note after a mark, with its Undo. Raised clear of the bottom-left corner the build badge uses. */
+/* The note after a mark, with its Undo. */
 .toast {
     position: fixed;
     z-index: 20;
@@ -1459,12 +1457,9 @@ button {
 .slide-from-left { animation: slide-from-left 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
 
 /* The switch between the timeline and an order, as the pictures of a view transition (index.html,
-   swapViews): the page as a whole slides, the badge stays put on its own layer. */
+   swapViews): the page as a whole slides. */
 html.tx::view-transition-old(root) { display: none; }
 html.tx::view-transition-new(root) { animation: none; }
-html.tx #osmosis-ver { view-transition-name: tx-badge; }
-::view-transition-group(tx-badge), ::view-transition-new(tx-badge) { animation: none; }
-::view-transition-old(tx-badge) { display: none; }
 @keyframes tx-hold { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes tx-out { to { opacity: 0; transform: translateX(var(--dx)); } }
 @keyframes tx-in { from { opacity: 0; transform: translateX(var(--dx)); } }
