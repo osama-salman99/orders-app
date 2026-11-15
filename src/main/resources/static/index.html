@@ -318,11 +318,9 @@
     // and keeps the browser's own link behaviour intact.
     a.href = '/orders/' + order.id;
     a.addEventListener('click', function (event) {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
-        return;
-      }
+      if (!ownClick(event)) { return; }
       event.preventDefault();
-      openOrder(order.id, true);
+      openOrder(order.id);
     });
 
     // The words of the row live in their own element rather than directly in the link, so that a
@@ -714,7 +712,7 @@
     a.addEventListener('click', function (event) {
       if (!ownClick(event)) { return; }
       event.preventDefault();
-      openOrder(link.id, true);
+      openOrder(link.id);
     });
     return a;
   }
@@ -966,7 +964,6 @@
   var listY = 0;              // where the timeline was left
   var listFromBottom = 0;     // ...and how far that was from its end, which survives rows folding away
   var listDirty = false;      // something changed underneath while an order was open
-  var cameFromList = false;   // whether the timeline is a step back in the browser's own history
   var listAtRest = true;      // the timeline has never been left, so it wants its resting place
   var emailCache = {};        // the mail belonging to each order, once fetched
 
@@ -1061,7 +1058,19 @@
     }
   }
 
-  function openOrder(id, push) {
+  /**
+   * Puts the address of what is showing in the address bar, in place of the one that was there.
+   *
+   * <p>This is one page: nothing it does adds a step to the browser's history, so there is never a
+   * "back" to swipe to. The address still follows the reader, because a reload, or iOS throwing the
+   * page away in the background, comes back to whatever the address says.
+   */
+  function address(path) {
+    if (window.location.pathname + window.location.search === path) { return; }
+    try { history.replaceState(null, '', path); } catch (e) {}   // Safari refuses more than 100 in 30 s
+  }
+
+  function openOrder(id) {
     var known = rowFor(id);
     if (openId === null && !listView.hidden) {
       listY = listPage().scrollTop;
@@ -1090,10 +1099,7 @@
       slide([detailView], 'forward');
     }
 
-    if (push) {
-      history.pushState({ order: id }, '', '/orders/' + id);
-      cameFromList = true;
-    }
+    address('/orders/' + id);
 
     // Always ask, even with a copy in hand: the emails may have moved on since the list was read.
     fetch('/api/orders/' + encodeURIComponent(id), { credentials: 'same-origin' })
@@ -1117,16 +1123,15 @@
       });
   }
 
-  function showList(push) {
+  function showList() {
     openId = null;
-    cameFromList = false;
     document.title = 'Orders';
     var fromOrder = !detailView.hidden;
     if (!fromOrder || !swapViews(-1, screens, toList)) {
       toList();
       if (fromOrder) { slide([document.getElementById('timeline')], 'back'); }
     }
-    if (push) { history.pushState({ order: null }, '', '/'); }
+    address('/');
   }
 
   function toList() {
@@ -1158,22 +1163,11 @@
     return !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0;
   }
 
-  function goBackToList(event) {
+  /** "All orders": always the timeline, where it was left, whichever way the order was reached. */
+  document.getElementById('backlink').addEventListener('click', function (event) {
     if (!ownClick(event)) { return; }
     event.preventDefault();
-    // Stepping back rather than adding to the history, so that leaving an order does not then take
-    // two presses of the browser's own back button. Only when the timeline is genuinely behind this
-    // one, though: a reader who arrived straight at an order's address would otherwise be sent off
-    // the site altogether.
-    if (cameFromList) { history.back(); } else { showList(true); }
-  }
-
-  document.getElementById('backlink').addEventListener('click', goBackToList);
-
-  window.addEventListener('popstate', function (event) {
-    var state = event.state || {};
-    if (state.order) { openOrder(state.order, false); }
-    else { showList(false); }
+    showList();
   });
 
   // ---- saying an order arrived -------------------------------------------------------------
@@ -1332,7 +1326,6 @@
     store(PLACE, {
       day: todayIso,
       open: openId,
-      cameFromList: cameFromList,
       filter: document.getElementById('filter').value,
       row: onList ? topRow() : null,
       listY: onList ? listPage().scrollTop : listY,
@@ -1352,10 +1345,7 @@
   document.addEventListener('visibilitychange', function () { if (document.hidden) { keep(true); } });
 
   var wanted = idInAddress();
-  history.replaceState(
-      { order: wanted },
-      '',
-      wanted ? '/orders/' + wanted : window.location.pathname);
+  if (wanted) { address('/orders/' + wanted); }   // an old "?id=" link takes the order's present address
 
   var place = stored(PLACE), copy = stored(COPY), mail = stored(MAIL);
   // A place from another day is not kept: the timeline belongs at today then.
@@ -1374,9 +1364,8 @@
   if (wanted) {
     // Opened on an order's own address: it is simply there, as at launch, rather than sliding in.
     listView.hidden = true;
-    openOrder(wanted, false);
+    openOrder(wanted);
     if (place) {
-      cameFromList = place.cameFromList;
       listY = place.listY;
       listFromBottom = place.listFromBottom;
       listAtRest = place.listAtRest;

@@ -9,11 +9,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 /**
  * The addresses a reader can be at.
  *
- * <p>There is only one page. Opening an order swaps what it shows rather than loading anything, but
- * an order still has an address of its own so that it can be linked to, bookmarked, opened in a new
- * tab and left with the browser's back button. That means the server has to hand the same page back
- * for {@code /orders/123} as it does for {@code /}, and let the page work out which of the two views
- * to draw.
+ * <p>There is only one page. Opening an order swaps what it shows rather than loading anything, and
+ * adds no step to the browser's history, but an order still has an address of its own so that it can
+ * be linked to, bookmarked, opened in a new tab and come back to after a reload. That means the server
+ * has to hand the same page back for {@code /orders/123} as it does for {@code /}, and let the page
+ * work out which of the two views to draw.
  *
  * <p>Both are the page itself, so they need what the page needs: any privilege of this app.
  */
