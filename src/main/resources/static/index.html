@@ -308,6 +308,7 @@
     // is-settled is not decoration: it is the handle the reveal animation reaches for, so that
     // pressing "Completed" brings its rows in rather than making them appear all at once.
     var row = text('div', 'entry ' + mood + (late ? ' is-late' : '') + (isDone(order) ? ' is-settled' : ''));
+    row.dataset.id = order.id;   // what a reopened page finds its place by (keep, below)
 
     var a = document.createElement('a');
     a.className = 'entrylink';
@@ -1100,7 +1101,10 @@
         if (openId !== id) { return; }   // the reader has moved on already
         emailCache[id] = detail.emails;
         remember(detail.order);
+        var y = document.getElementById('detailpage').scrollTop;
         renderDetail(detail.order, detail.emails);
+        document.getElementById('detailpage').scrollTop = y;   // a fresher copy never moves the reader
+        keep(true);
       })
       .catch(function (status) {
         arrived = true;
@@ -1291,19 +1295,110 @@
     history.scrollRestoration = 'manual';
   }
 
+  /* ---- coming back after iOS threw the page away ----
+     iOS discards a home-screen app that sat in the background, and opening it again reloads it. So the
+     place (the row at the top of the screen, the order that was open and how far down it was read, the
+     search) and a copy of the last answers are kept for this tab in sessionStorage, and a reload draws
+     them in its first frame: the page comes back as it was left, then the fresh answer updates it in place. */
+  var PLACE = 'orders-place', COPY = 'orders-copy', MAIL = 'orders-mail';
+  function stored(key) { try { return JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (e) { return null; } }
+  function store(key, value) { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+
+  /** The first row showing at the top of the timeline, and how far below the top it sits. */
+  function topRow() {
+    var page = listPage(), top = page.getBoundingClientRect().top;
+    var rows = document.querySelectorAll('#timeline .entry[data-id]');
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i].getBoundingClientRect();
+      if (r.bottom > top + 1) { return { id: +rows[i].dataset.id, off: r.top - top }; }
+    }
+    return null;
+  }
+  /** Scrolls the timeline so that row sits where it sat; false when it is not drawn. */
+  function toRow(at) {
+    var row = at && document.querySelector('#timeline .entry[data-id="' + at.id + '"]');
+    if (!row) { return false; }
+    var page = listPage();
+    page.scrollTop += row.getBoundingClientRect().top - page.getBoundingClientRect().top - at.off;
+    return true;
+  }
+
+  var keepTimer = 0;
+  function keep(withCopy) {
+    clearTimeout(keepTimer);
+    var onList = !listView.hidden;
+    store(PLACE, {
+      day: todayIso,
+      open: openId,
+      cameFromList: cameFromList,
+      filter: document.getElementById('filter').value,
+      row: onList ? topRow() : null,
+      listY: onList ? listPage().scrollTop : listY,
+      listFromBottom: onList ? listPage().scrollHeight - listPage().scrollTop : listFromBottom,
+      listAtRest: onList ? false : listAtRest,
+      detailY: onList ? 0 : document.getElementById('detailpage').scrollTop
+    });
+    if (withCopy) {
+      if (all.length) { store(COPY, all); }
+      if (openId !== null && emailCache[openId]) { store(MAIL, { id: openId, emails: emailCache[openId] }); }
+    }
+  }
+  function keepSoon() { clearTimeout(keepTimer); keepTimer = setTimeout(keep, 250); }
+  listPage().addEventListener('scroll', keepSoon, { passive: true });
+  document.getElementById('detailpage').addEventListener('scroll', keepSoon, { passive: true });
+  window.addEventListener('pagehide', function () { keep(true); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { keep(true); } });
+
   var wanted = idInAddress();
   history.replaceState(
       { order: wanted },
       '',
       wanted ? '/orders/' + wanted : window.location.pathname);
+
+  var place = stored(PLACE), copy = stored(COPY), mail = stored(MAIL);
+  // A place from another day is not kept: the timeline belongs at today then.
+  if (place && (place.day !== todayIso || place.open !== wanted)) { place = null; }
+  var copyText = null;
+  if (copy && copy.length) {
+    all = copy;
+    copyText = JSON.stringify(copy);
+    if (place) { document.getElementById('filter').value = place.filter || ''; }
+    if (mail && mail.id === wanted) { emailCache[wanted] = mail.emails; }
+    document.querySelectorAll('.ghost').forEach(function (g) { g.remove(); });
+    document.getElementById('bar').hidden = false;
+    render('bottom');   // at today first, which also gives the end of the list its room
+    if (!wanted && place && !toRow(place.row)) { listPage().scrollTop = place.listY; }
+  }
   if (wanted) {
+    // Opened on an order's own address: it is simply there, as at launch, rather than sliding in.
+    listView.hidden = true;
     openOrder(wanted, false);
+    if (place) {
+      cameFromList = place.cameFromList;
+      listY = place.listY;
+      listFromBottom = place.listFromBottom;
+      listAtRest = place.listAtRest;
+      document.getElementById('detailpage').scrollTop = place.detailY;
+    } else if (copyText) {
+      listAtRest = true;
+    }
   }
 
   fetch('/api/orders', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
     .then(function (orders) {
+      var fresh = JSON.stringify(orders);
       all = orders;
+      store(COPY, orders);
+      if (copyText !== null) {
+        // Drawn from the copy already: redrawn only when something changed, around the row on screen.
+        if (fresh === copyText) { return; }
+        if (listView.hidden) { listDirty = true; return; }
+        var at = topRow();
+        render('keep');
+        if (!toRow(at)) { restAtToday(); }
+        return;
+      }
       document.querySelectorAll('.ghost').forEach(function (g) { g.remove(); });
       document.getElementById('bar').hidden = false;
       render('bottom');
