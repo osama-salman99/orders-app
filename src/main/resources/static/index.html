@@ -463,12 +463,16 @@
     if (mark) { listPage().scrollTo({ top: todayTop(mark), behavior: 'smooth' }); }
   }
 
+  /**
+   * Whether an order answers what was typed in the search: its shop, item, number, state, parcels or
+   * amount. A decimal comma and a decimal point count as the same, so "99.95" finds "€ 99,95".
+   */
   function matches(order, needle) {
     if (!needle) { return true; }
-    var hay = [order.shop, order.title, order.orderNumber, order.stageLabel]
+    var hay = [order.shop, order.title, order.orderNumber, order.stageLabel, order.total]
       .concat(order.parcels.map(function (p) { return p.number + ' ' + p.carrier; }))
-      .join(' ').toLowerCase();
-    return hay.indexOf(needle) >= 0;
+      .join(' ').toLowerCase().replace(/,/g, '.');
+    return hay.indexOf(needle.replace(/,/g, '.')) >= 0;
   }
 
   /** Keeps whatever the reader is looking at still, when rows appear or vanish above it. */
