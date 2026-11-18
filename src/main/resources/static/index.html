@@ -322,6 +322,8 @@
       event.preventDefault();
       openOrder(order.id);
     });
+    // The order is asked for the moment a finger lands, so it is on its way during the tap itself.
+    a.addEventListener('pointerdown', function () { detailOf(order.id); }, { passive: true });
 
     // The words of the row live in their own element rather than directly in the link, so that a
     // picture can sit beside all of them instead of above them.
@@ -989,6 +991,22 @@
     return emailCache[id] || null;
   }
 
+  /**
+   * An order in full from the server. A request started when a finger landed on its row is shared
+   * by the tap that follows, and forgotten a few seconds after it answers so a later open asks again.
+   */
+  var asking = {};
+  function detailOf(id) {
+    if (!asking[id]) {
+      var answer = fetch('/api/orders/' + encodeURIComponent(id), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); });
+      var forget = function () { setTimeout(function () { if (asking[id] === answer) { delete asking[id]; } }, 3000); };
+      answer.then(forget, forget);
+      asking[id] = answer;
+    }
+    return asking[id];
+  }
+
   /** Slides a view in. Only the incoming one moves: the sticky bar must not sit on a moving layer. */
   function slide(elements, direction) {
     if (!MOTION) { return; }
@@ -1120,8 +1138,7 @@
     address('/orders/' + id);
 
     // Always ask, even with a copy in hand: the emails may have moved on since the list was read.
-    fetch('/api/orders/' + encodeURIComponent(id), { credentials: 'same-origin' })
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+    detailOf(id)
       .then(function (detail) {
         arrived = true;
         if (openId !== id) { return; }   // the reader has moved on already
