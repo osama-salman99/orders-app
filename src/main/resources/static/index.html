@@ -352,6 +352,11 @@
     // toast that follows it, which is where the mistake is noticed.
     var choice = markChoice(order);
     if (isDone(order)) {
+      if (state.mood === 'is-done') {
+        // Arrived is how an order ends: said once for screen readers, and the cost shown instead.
+        side.firstChild.className = 'sr-only';
+        if (order.total && /[1-9]/.test(order.total)) { side.appendChild(text('span', 'amount', order.total)); }
+      }
       row.appendChild(side);
       return row;
     }

@@ -493,17 +493,11 @@ button {
 
 .entry.is-settled .entrywords {
     min-height: 0;
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: flex-start;
-    gap: 10px;
+    gap: 1px;
 }
 
+/* The shop, and under it what was bought: the line that tells one IKEA order from the next. */
 .entry.is-settled .shop {
-    flex: none;
-    max-width: 55%;
-    overflow: hidden;
-    text-overflow: ellipsis;
     color: var(--ink-2);
     font-size: 16px;
     font-weight: 650;
@@ -511,9 +505,28 @@ button {
 
 .entry.is-settled .what {
     margin: 0;
-    min-width: 0;
     color: var(--ink-2);
     font-size: 14px;
+    line-height: 1.3;
+}
+
+/* Arrived is how an order ends, so a finished row says nothing about it and shows what it cost;
+   only an order that ended some other way (sent back, called off) keeps its state in words. */
+.entry.is-settled .entryside .amount {
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .entry.is-settled .meta {
@@ -1393,10 +1406,6 @@ button {
 
     .entry.is-settled .shop {
         font-size: 15px;
-    }
-
-    .entry.is-settled .what {
-        display: none;
     }
 
     .entry.is-settled .thumb {
