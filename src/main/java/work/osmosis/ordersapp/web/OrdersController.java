@@ -174,12 +174,19 @@ public class OrdersController {
                 replacing.computeIfAbsent(order.getReplacedByOrderId(), key -> new ArrayList<>()).add(order);
             }
         }
+        // Every order's parcel numbers in one query too: asking per order loaded each of its emails,
+        // bodies and all, a few hundred times over for every look at the list.
+        Map<Long, List<String>> tracking = new LinkedHashMap<>();
+        for (Object[] pair : emails.trackingNumbersByOrder()) {
+            tracking.computeIfAbsent((Long) pair[0], key -> new ArrayList<>()).add((String) pair[1]);
+        }
         List<OrderRow> rows = new ArrayList<>();
         for (Order order : timeline) {
             rows.add(rowOf(
                     order,
                     order.getReplacedByOrderId() == null ? null : byId.get(order.getReplacedByOrderId()),
-                    replacing.getOrDefault(order.getId(), List.of())));
+                    replacing.getOrDefault(order.getId(), List.of()),
+                    tracking.getOrDefault(order.getId(), List.of())));
         }
         return rows;
     }
@@ -250,10 +257,14 @@ public class OrdersController {
         Order replacement = order.getReplacedByOrderId() == null
                 ? null
                 : orders.findById(order.getReplacedByOrderId()).orElse(null);
-        return rowOf(order, replacement, orders.findByReplacedByOrderId(order.getId()));
+        List<String> tracking = emails.findByOrderIdOrderBySentAtAscIdAsc(order.getId()).stream()
+                .map(ReceivedEmail::getTrackingNumbers)
+                .filter(Objects::nonNull)
+                .toList();
+        return rowOf(order, replacement, orders.findByReplacedByOrderId(order.getId()), tracking);
     }
 
-    private OrderRow rowOf(Order order, Order replacement, List<Order> replaces) {
+    private OrderRow rowOf(Order order, Order replacement, List<Order> replaces, List<String> tracking) {
         Stage stage = order.getStage() == null ? Stage.UNKNOWN : order.getStage();
         boolean quiet = !stage.finished() && !order.isSettled() && hasGoneQuiet(order);
         return new OrderRow(
@@ -285,7 +296,7 @@ public class OrdersController {
                 images.cached(order.getImageUrl()).isPresent()
                         ? "/api/orders/" + order.getId() + "/image"
                         : null,
-                parcelsOf(order.getId()),
+                parcelsOf(tracking),
                 linkTo(replacement),
                 replaces.stream().map(OrdersController::linkTo).toList(),
                 order.getDismissedAt() != null,
@@ -576,10 +587,10 @@ public class OrdersController {
      * naming a carrier while the carrier's own email does. So the first mention that names a carrier
      * wins, and a bare number is only kept when nothing better turns up.
      */
-    private List<Parcel> parcelsOf(Long orderId) {
+    private List<Parcel> parcelsOf(List<String> trackingOfEachEmail) {
         Map<String, String> carrierByNumber = new LinkedHashMap<>();
-        for (ReceivedEmail email : emails.findByOrderIdOrderBySentAtAscIdAsc(orderId)) {
-            for (TrackingNumber tracking : OrderAssembler.parseTracking(email.getTrackingNumbers())) {
+        for (String stored : trackingOfEachEmail) {
+            for (TrackingNumber tracking : OrderAssembler.parseTracking(stored)) {
                 String known = carrierByNumber.get(tracking.number());
                 if (known == null || known.isBlank()) {
                     carrierByNumber.put(tracking.number(), tracking.carrier());

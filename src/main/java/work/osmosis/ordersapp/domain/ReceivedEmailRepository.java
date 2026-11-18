@@ -25,4 +25,13 @@ public interface ReceivedEmailRepository extends JpaRepository<ReceivedEmail, Lo
 
     /** Every email that turned out to be about one order, oldest first — how an order is rebuilt. */
     List<ReceivedEmail> findByOrderIdOrderBySentAtAscIdAsc(Long orderId);
+
+    /**
+     * Every order's parcel numbers as stored on its emails, oldest email first: pairs of order id and
+     * tracking text. One query for the whole list, without loading a single email body.
+     */
+    @Query("select e.orderId, e.trackingNumbers from ReceivedEmail e"
+            + " where e.orderId is not null and e.trackingNumbers is not null"
+            + " order by e.sentAt asc, e.id asc")
+    List<Object[]> trackingNumbersByOrder();
 }
