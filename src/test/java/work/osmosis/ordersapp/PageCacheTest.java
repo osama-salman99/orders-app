@@ -65,7 +65,7 @@ class PageCacheTest {
         // The page asks for it that way.
         mvc.perform(get("/index.html").cookie(reader).accept(MediaType.TEXT_HTML))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("/app.css?v=")));
-        for (String file : new String[] {"/app.css", "/app.css?v=", "/fonts/archivo.woff2?v=v9"}) {
+        for (String file : new String[] {"/app.css", "/app.css?v="}) {
             mvc.perform(get(file).cookie(reader).accept(MediaType.ALL))
                     .andExpect(status().isOk())
                     .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
@@ -75,5 +75,17 @@ class PageCacheTest {
                     .andExpect(status().isOk())
                     .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
         }
+    }
+
+    /** The font's address carries its checksum, so the phone keeps it for a year instead of fetching 90 KB per open. */
+    @Test
+    void theFontIsKeptForAYear() throws Exception {
+        Cookie reader = new Cookie(SsoCookie.NAME, TestCookies.v2(KEY, "reader", TestCookies.inAnHour()));
+        mvc.perform(get("/index.html").cookie(reader).accept(MediaType.TEXT_HTML))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("/fonts/archivo-258a93fe.woff2")));
+        mvc.perform(get("/fonts/archivo-258a93fe.woff2").cookie(reader))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("max-age=31536000")))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("immutable")));
     }
 }
