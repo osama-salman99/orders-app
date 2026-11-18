@@ -1425,6 +1425,58 @@
       host.textContent = 'The list of orders could not be loaded.';
     });
 
+  /* ---- coming back to it ----
+     A home-screen app is mostly resumed, not opened: iOS keeps the page and shows it again as it was
+     left, hours later. Mail goes on arriving meanwhile, and after midnight "Today" is yesterday. So
+     after a minute or more away (or on a return from the back/forward cache) the list is asked for
+     again and updated in place around the row on screen; on a new day it rests at the new today. */
+  var hiddenAt = 0, refreshing = false;
+  function refresh() {
+    if (refreshing) { return; }
+    refreshing = true;
+    var newDay = isoOf(new Date()) !== todayIso;
+    var shown = openId;
+    fetch('/api/orders', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (orders) {
+        var same = JSON.stringify(orders) === JSON.stringify(all);
+        all = orders;
+        store(COPY, orders);
+        if (newDay) { todayIso = isoOf(new Date()); }
+        if (same && !newDay) { return; }
+        if (listView.hidden) {
+          listDirty = true;
+          if (newDay) { listAtRest = true; }
+          return;
+        }
+        if (newDay) { render('bottom'); return; }
+        var at = topRow();
+        render('keep');
+        if (!toRow(at)) { restAtToday(); }
+      })
+      .catch(function () {})
+      .then(function () { refreshing = false; });
+    if (shown === null) { return; }
+    // The order on screen is asked for too, and redrawn where the reader is in it.
+    fetch('/api/orders/' + encodeURIComponent(shown), { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (detail) {
+        if (openId !== shown) { return; }
+        emailCache[shown] = detail.emails;
+        remember(detail.order);
+        var y = document.getElementById('detailpage').scrollTop;
+        renderDetail(detail.order, detail.emails);
+        document.getElementById('detailpage').scrollTop = y;
+      })
+      .catch(function () {});
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt >= 60000) { refresh(); }
+    hiddenAt = 0;
+  });
+  window.addEventListener('pageshow', function (event) { if (event.persisted) { refresh(); } });
+
   document.getElementById('filter').addEventListener('input', function () { render('bottom'); });
   document.getElementById('todaybtn').addEventListener('click', scrollToNow);
 })();
