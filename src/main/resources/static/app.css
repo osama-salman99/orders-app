@@ -723,9 +723,27 @@ button {
     font-weight: 600;
 }
 
-.nowmark .ahead {
+.nowmark .aheadgroup {
     margin-left: auto;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.nowmark .ahead {
     font-weight: 700;
+}
+
+/* Late or never came: the same deep red in both themes, white on it, so it reads on the yellow tape. */
+.nowmark .tapechip {
+    align-self: center;
+    padding: 2px 9px 3px;
+    border-radius: 999px;
+    background: #b3261e;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
 }
 
 .empty {
