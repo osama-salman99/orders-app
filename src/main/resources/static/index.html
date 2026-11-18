@@ -411,25 +411,26 @@
 
   var tapeLaid = false;
 
-  /** Today in the middle of the screen, jumped to rather than scrolled: this is where the page sits. */
   /**
-   * Today near the top of the screen, just under the bar, with a strip of the faded finished orders
-   * above it so the past is visibly there to scroll back into.
+   * Where the timeline rests: today near the top of the screen, just under the bar, with a strip of
+   * the faded finished orders above it so the past is visibly there to scroll back into.
    *
-   * <p>When little is still to come there is not enough page below today to scroll that far, so the
-   * list is given just enough room at its end to let today rise into place.
+   * <p>Two things move it. An order still open from before today (late, or one the reader says never
+   * came) is the first thing worth seeing, so the page rests high enough to show it. And when
+   * everything from today on fits on the screen, the page rests at its end: the room above goes to
+   * the orders that came most recently instead of to blank space under the last one.
    */
   var PAST_SHOWN = 120;
   function listPage() { return document.getElementById('listpage'); }
   function todayTop(mark) {
-    var host = document.getElementById('timeline');
-    host.style.paddingBottom = '';
     var page = listPage();
-    var markAt = mark.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop;
+    var pageTop = page.getBoundingClientRect().top;
+    function at(el) { return el.getBoundingClientRect().top - pageTop + page.scrollTop; }
+    var markAt = at(mark);
     var target = Math.max(0, markAt - PAST_SHOWN);
-    var short = target + page.clientHeight - page.scrollHeight;
-    if (short > 0) { host.style.paddingBottom = short + 'px'; }
-    return target;
+    var overdue = document.querySelector('#timeline .day:not(.is-undated) .entry:not(.is-settled)');
+    if (overdue && at(overdue) < markAt) { target = Math.min(target, Math.max(0, at(overdue) - 16)); }
+    return Math.min(target, Math.max(0, page.scrollHeight - page.clientHeight));
   }
 
   function restAtToday() {
