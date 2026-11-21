@@ -1125,6 +1125,8 @@
     openId = id;
     var fromList = !listView.hidden;
     var arrived = false;
+    var dstrip = document.getElementById('dproblem');
+    if (dstrip.dataset.gone && dstrip.dataset.gone !== String(id)) { delete dstrip.dataset.gone; dstrip.hidden = true; }
 
     function draw() {
       if (known) {
@@ -1162,7 +1164,10 @@
         arrived = true;
         if (openId !== id) { return; }   // the reader has moved on already
         // Drawn from the list already: what is shown stays, and the strip says why it is not fresher.
-        if (rowFor(id)) { if (!err.missing) { problem(err); } return; }
+        if (rowFor(id)) {
+          if (err.missing) { gone(id); refresh(); } else { problem(err); }
+          return;
+        }
         var host = document.getElementById('detailbody');
         host.className = 'empty';
         host.textContent = err.signIn || err.retry ? 'This order could not be loaded.' : err.message;
@@ -1270,6 +1275,8 @@
     var words = err && (err.message || String(err));
     ['problem', 'dproblem'].forEach(function (id) {
       var el = document.getElementById(id);
+      if (!words && el.dataset.gone === String(openId)) { return; }   // still true after a good answer
+      delete el.dataset.gone;
       if (!words) { el.hidden = true; el.textContent = ''; return; }
       el.textContent = '';
       el.appendChild(text('span', 'noticewords', words));
@@ -1284,6 +1291,20 @@
       el.classList.toggle('has-action', !!action);
       el.hidden = false;
     });
+  }
+
+  /**
+   * The open order is no longer on the server: a later email showed it to be part of another order,
+   * or its emails were moved to another one. Said on the order itself, so a reader is not
+   * left marking a copy; the list behind it is asked for again.
+   */
+  function gone(id) {
+    var el = document.getElementById('dproblem');
+    el.textContent = '';
+    el.appendChild(text('span', 'noticewords', 'This order is no longer in the list; its emails now belong to another order. Go back for the current list.'));
+    el.classList.remove('has-action');
+    el.dataset.gone = String(id);
+    el.hidden = false;
   }
 
   // Asked for once the list is in, so the first mark is one round trip, not two; a mark tapped
@@ -1587,7 +1608,7 @@
         renderDetail(detail.order, detail.emails);
         document.getElementById('detailpage').scrollTop = y;
       })
-      .catch(function () {});
+      .catch(function (err) { if (openId === shown && err.missing) { gone(shown); } });   // the list is fetched already
   }
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { hiddenAt = Date.now(); return; }
