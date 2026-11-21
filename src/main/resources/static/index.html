@@ -44,6 +44,8 @@
           <span id="filtercount" class="filtercount"></span>
         </div>
       </div>
+      <!-- What went wrong, in words, with the way out of it (sign in again, try again). -->
+      <div id="problem" class="notice" role="status" hidden></div>
     </header>
 
     <main id="listpage" class="page">
@@ -59,6 +61,7 @@
       <h1 id="shop">Order</h1>
       <div id="stage" class="status"></div>
     </header>
+    <div id="dproblem" class="notice" role="status" hidden></div>
     <main id="detailpage" class="page">
       <div id="detailbody"></div>
     </main>
@@ -696,9 +699,10 @@
           remember(updated);
           renderDetail(updated, emailsOf(updated.id));
         })
-        .catch(function () {
+        .catch(function (err) {
           button.disabled = false;
-          note.textContent = 'That did not save. Try again?';
+          note.textContent = 'That did not save.';   // the strip above says why
+          problem(err);
         });
     });
     wrapper.appendChild(button);
@@ -719,9 +723,10 @@
           remember(updated);
           renderDetail(updated, emailsOf(updated.id));
         })
-        .catch(function () {
+        .catch(function (err) {
           button.disabled = false;
-          note.textContent = 'That did not save. Try again?';
+          note.textContent = 'That did not save.';   // the strip above says why
+          problem(err);
         });
     });
     wrapper.appendChild(button);
@@ -781,8 +786,7 @@
       button.classList.add('is-undo');
       if (panel.dataset.loaded) { return; }
       panel.appendChild(text('p', 'mark-note', 'Looking for it…'));
-      fetch('/api/orders/' + order.id + '/replacements', { credentials: 'same-origin' })
-        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      getJson('/api/orders/' + order.id + '/replacements')
         .then(function (candidates) {
           panel.dataset.loaded = '1';
           panel.textContent = '';
@@ -795,9 +799,10 @@
           panel.appendChild(text('p', 'mark-note', 'Which order took its place?'));
           candidates.forEach(function (c) { panel.appendChild(candidateRow(order, c)); });
         })
-        .catch(function () {
+        .catch(function (err) {
           panel.textContent = '';
-          panel.appendChild(text('p', 'mark-note', 'That list could not be loaded.'));
+          panel.appendChild(text('p', 'mark-note', err.signIn ? 'That list could not be loaded.' : err.message));
+          if (err.signIn) { problem(err); }
         });
     });
 
@@ -827,10 +832,11 @@
           remember(updated);
           renderDetail(updated, emailsOf(updated.id));
         })
-        .catch(function () {
+        .catch(function (err) {
           choose.disabled = false;
-          choose.textContent = 'did not save';
+          choose.textContent = 'Try again';
           choose.classList.add('is-bad');
+          problem(err);
         });
     });
     row.appendChild(choose);
@@ -1002,8 +1008,7 @@
   var asking = {};
   function detailOf(id) {
     if (!asking[id]) {
-      var answer = fetch('/api/orders/' + encodeURIComponent(id), { credentials: 'same-origin' })
-        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); });
+      var answer = getJson('/api/orders/' + encodeURIComponent(id));
       var forget = function () { setTimeout(function () { if (asking[id] === answer) { delete asking[id]; } }, 3000); };
       answer.then(forget, forget);
       asking[id] = answer;
@@ -1153,12 +1158,15 @@
         document.getElementById('detailpage').scrollTop = y;   // a fresher copy never moves the reader
         keep(true);
       })
-      .catch(function (status) {
+      .catch(function (err) {
         arrived = true;
-        if (openId !== id || rowFor(id)) { return; }
+        if (openId !== id) { return; }   // the reader has moved on already
+        // Drawn from the list already: what is shown stays, and the strip says why it is not fresher.
+        if (rowFor(id)) { if (!err.missing) { problem(err); } return; }
         var host = document.getElementById('detailbody');
         host.className = 'empty';
-        host.textContent = status === 404 ? 'There is no such order.' : 'This order could not be loaded.';
+        host.textContent = err.signIn || err.retry ? 'This order could not be loaded.' : err.message;
+        if (!err.missing) { problem(err); }
       });
   }
 
@@ -1213,11 +1221,101 @@
 
   var csrf = null;
 
+  /* ---- what went wrong, in words ----
+     Every request is sent with redirect: 'manual', so an expired sign-in (the wall answers with a redirect
+     to the sign-in page) is told apart from a lost connection instead of both failing as "Load failed". */
+  function offline(doing) {
+    var e = new Error(doing === 'load'
+        ? 'No connection. The list loads again once you are back online.'
+        : 'No connection. Nothing changed; try again once you are online.');
+    e.retry = doing === 'load';
+    return e;
+  }
+  function why(r, doing, body) {
+    var e;
+    if (r.type === 'opaqueredirect' || r.status === 401) {
+      e = new Error('Signed out.');
+      e.signIn = true;
+    } else if (r.status === 403 && body && body.error === 'forbidden') {
+      e = new Error('This sign-in can look at the orders but not change them.');
+    } else if (r.status === 403 && body && body.error === 'no access') {
+      e = new Error('This sign-in has no access to Orders.');
+      e.signIn = true;
+    } else if (r.status === 404) {
+      e = new Error(doing === 'load' ? 'There is no such order.' : 'That order is gone.');
+      e.missing = true;
+    } else if (r.status >= 500) {
+      e = new Error('Orders is not answering right now. '
+          + (doing === 'load' ? 'Try again in a minute.' : 'Nothing changed; try again in a minute.'));
+      e.retry = doing === 'load';
+    } else {
+      e = new Error(doing === 'load' ? 'That could not be loaded (' + r.status + ').' : 'That did not save (' + r.status + ').');
+    }
+    return e;
+  }
+  /** A read: the answer's JSON, or an Error saying in words why there is none. */
+  function getJson(path) {
+    return fetch(path, { credentials: 'same-origin', redirect: 'manual' })
+      .catch(function () { throw offline('load'); })
+      .then(function (r) {
+        if (r.ok) { return r.json(); }
+        return r.json().catch(function () { return null; }).then(function (body) { throw why(r, 'load', body); });
+      });
+  }
+
+  // The strip under the head of each view. Signed out, it carries the way back in (the page reloads
+  // through the sign-in and comes back here); a list that could not be loaded gets a Try again.
+  var retryLoad = null;
+  function problem(err) {
+    var words = err && (err.message || String(err));
+    ['problem', 'dproblem'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!words) { el.hidden = true; el.textContent = ''; return; }
+      el.textContent = '';
+      el.appendChild(text('span', 'noticewords', words));
+      var action = err.signIn ? ['Sign in', function () { location.reload(); }]
+          : err.retry && retryLoad ? ['Try again', function () { retryLoad(); }] : null;
+      if (action) {
+        var b = text('button', 'btn', action[0]);
+        b.type = 'button';
+        b.addEventListener('click', action[1]);
+        el.appendChild(b);
+      }
+      el.classList.toggle('has-action', !!action);
+      el.hidden = false;
+    });
+  }
+
   function csrfToken(force) {
     if (csrf && !force) { return Promise.resolve(csrf); }
-    return fetch('/api/csrf', { credentials: 'same-origin' })
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+    return fetch('/api/csrf', { credentials: 'same-origin', redirect: 'manual' })
+      .catch(function () { throw offline('save'); })
+      .then(function (r) {
+        if (r.ok) { return r.json(); }
+        return r.json().catch(function () { return null; }).then(function (body) { throw why(r, 'save', body); });
+      })
       .then(function (token) { csrf = token; return token; });
+  }
+
+  /**
+   * A change. A refused form token (the server was restarted or replaced since the page opened) is
+   * fetched again and the change sent once more; a sign-in that may only look is told so at once.
+   */
+  function send(method, path, retry) {
+    return csrfToken(retry).then(function (token) {
+      var headers = {};
+      headers[token.headerName] = token.token;
+      return fetch(path, { method: method, credentials: 'same-origin', headers: headers, redirect: 'manual' })
+        .catch(function () { throw offline('save'); });
+    }).then(function (response) {
+      if (response.ok) { problem(null); return response.json(); }
+      return response.json().catch(function () { return null; }).then(function (body) {
+        // A stale token is Spring's own 403; the wall's refusals name themselves.
+        var refused = body && (body.error === 'forbidden' || body.error === 'no access');
+        if (response.status === 403 && !retry && !refused) { return send(method, path, true); }
+        throw why(response, 'save', body);
+      });
+    });
   }
 
   /**
@@ -1227,20 +1325,7 @@
    * parcel a shop called delivered never turned up. `on` is false to withdraw either.
    */
   function sendMark(order, what, on, retry) {
-    return csrfToken(retry).then(function (token) {
-      var headers = {};
-      headers[token.headerName] = token.token;
-      return fetch('/api/orders/' + order.id + '/' + what, {
-        method: on ? 'POST' : 'DELETE',
-        credentials: 'same-origin',
-        headers: headers
-      });
-    }).then(function (response) {
-      // A session that was renewed in another tab leaves a stale token behind. Worth one quiet
-      // second attempt with a fresh one before troubling anybody about it.
-      if (response.status === 403 && !retry) { return sendMark(order, what, on, true); }
-      return response.ok ? response.json() : Promise.reject(response.status);
-    });
+    return send(on ? 'POST' : 'DELETE', '/api/orders/' + order.id + '/' + what, retry);
   }
 
   /**
@@ -1250,18 +1335,7 @@
    * one has no way to say.
    */
   function sendLink(order, otherId, retry) {
-    return csrfToken(retry).then(function (token) {
-      var headers = {};
-      headers[token.headerName] = token.token;
-      return fetch('/api/orders/' + order.id + '/replaced-by/' + otherId, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: headers
-      });
-    }).then(function (response) {
-      if (response.status === 403 && !retry) { return sendLink(order, otherId, true); }
-      return response.ok ? response.json() : Promise.reject(response.status);
-    });
+    return send('POST', '/api/orders/' + order.id + '/replaced-by/' + otherId, retry);
   }
 
   function setMarked(order, choice, button) {
@@ -1276,10 +1350,11 @@
               function () { return sendMark(updated, choice.what, false, false); });
         }
       })
-      .catch(function () {
+      .catch(function (err) {
         button.disabled = false;
-        button.textContent = 'did not save';
+        button.textContent = 'Try again';
         button.classList.add('is-bad');
+        problem(err);
       });
   }
 
@@ -1300,9 +1375,12 @@
         remember(restored);
         keepingPlace(function () { render('keep'); });
         hideToast();
-      }).catch(function () {
+      }).catch(function (err) {
+        // Left up while it failed: the mark it would take back is still made.
+        clearTimeout(toastTimer);
         button.disabled = false;
         button.textContent = 'Try again';
+        problem(err);
       });
     });
     box.appendChild(button);
@@ -1414,9 +1492,12 @@
     }
   }
 
-  fetch('/api/orders', { credentials: 'same-origin' })
-    .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+  var loaded = false;
+  function firstLoad() {
+  getJson('/api/orders')
     .then(function (orders) {
+      loaded = true;
+      problem(null);
       var fresh = JSON.stringify(orders);
       all = orders;
       store(COPY, orders);
@@ -1439,12 +1520,22 @@
         document.getElementById('detailpage').scrollTop = 0;
       }
     })
-    .catch(function () {
+    .catch(function (err) {
+      problem(err);
+      // A list drawn from the copy stays on screen: the strip says it could not be brought up to date.
+      if (copyText !== null) { return; }
       document.querySelectorAll('.ghost').forEach(function (g) { g.remove(); });
       var host = document.getElementById('timeline');
       host.className = 'empty';
       host.textContent = 'The list of orders could not be loaded.';
     });
+  }
+  // Tried again from the strip's button, or the moment the phone is back online.
+  retryLoad = function () { if (loaded) { refresh(); } else { firstLoad(); } };
+  firstLoad();
+  window.addEventListener('online', function () {
+    if (!document.getElementById('problem').hidden) { retryLoad(); }
+  });
 
   /* ---- coming back to it ----
      A home-screen app is mostly resumed, not opened: iOS keeps the page and shows it again as it was
@@ -1457,9 +1548,9 @@
     refreshing = true;
     var newDay = isoOf(new Date()) !== todayIso;
     var shown = openId;
-    fetch('/api/orders', { credentials: 'same-origin' })
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+    getJson('/api/orders')
       .then(function (orders) {
+        problem(null);
         var same = JSON.stringify(orders) === JSON.stringify(all);
         all = orders;
         store(COPY, orders);
@@ -1475,12 +1566,11 @@
         render('keep');
         if (!toRow(at)) { restAtToday(); }
       })
-      .catch(function () {})
+      .catch(function (err) { problem(err); })
       .then(function () { refreshing = false; });
     if (shown === null) { return; }
     // The order on screen is asked for too, and redrawn where the reader is in it.
-    fetch('/api/orders/' + encodeURIComponent(shown), { credentials: 'same-origin' })
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+    getJson('/api/orders/' + encodeURIComponent(shown))
       .then(function (detail) {
         if (openId !== shown) { return; }
         emailCache[shown] = detail.emails;

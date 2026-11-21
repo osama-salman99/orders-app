@@ -558,6 +558,48 @@ button {
     color: var(--ink-2);
 }
 
+/* What went wrong (signed out, no connection, the server away), under the head of either view: a strip
+   with a red left edge, and the one button that gets out of it beside the words. */
+.notice {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    max-width: 728px;
+    margin: 10px auto 0;
+    padding: 10px 14px;
+    border: 1px solid color-mix(in srgb, var(--trouble) 34%, transparent);
+    border-left: 3px solid var(--trouble);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--trouble) 10%, var(--slip));
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.notice[hidden] {
+    display: none;
+}
+
+.notice.has-action {
+    padding: 6px 6px 6px 14px;
+}
+
+#detailview > .notice {
+    width: 100%;
+    margin: 0 auto 10px;
+}
+
+.noticewords {
+    flex: 1 1 12em;
+}
+
+.notice .btn {
+    flex: none;
+}
+
 /* The note after a mark, with its Undo. Raised clear of the bottom-left corner the build badge uses. */
 .toast {
     position: fixed;
