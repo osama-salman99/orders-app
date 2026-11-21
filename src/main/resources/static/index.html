@@ -1273,6 +1273,9 @@
   var retryLoad = null;
   function problem(err) {
     var words = err && (err.message || String(err));
+    // The strip sits above the list's scroller, so it would push every row down under a finger;
+    // the scroller moves by the same amount and the rows stay where they were.
+    var page = listView.hidden ? null : listPage(), pageTop = page && page.getBoundingClientRect().top;
     ['problem', 'dproblem'].forEach(function (id) {
       var el = document.getElementById(id);
       if (!words && el.dataset.gone === String(openId)) { return; }   // still true after a good answer
@@ -1291,6 +1294,7 @@
       el.classList.toggle('has-action', !!action);
       el.hidden = false;
     });
+    if (page) { page.scrollTop += page.getBoundingClientRect().top - pageTop; }
   }
 
   /**
