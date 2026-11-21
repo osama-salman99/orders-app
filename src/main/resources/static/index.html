@@ -1286,15 +1286,22 @@
     });
   }
 
+  // Asked for once the list is in, so the first mark is one round trip, not two; a mark tapped
+  // while it is still on its way waits for that same answer.
+  var csrfPending = null;
   function csrfToken(force) {
     if (csrf && !force) { return Promise.resolve(csrf); }
-    return fetch('/api/csrf', { credentials: 'same-origin', redirect: 'manual' })
+    if (csrfPending && !force) { return csrfPending; }
+    var asked = fetch('/api/csrf', { credentials: 'same-origin', redirect: 'manual' })
       .catch(function () { throw offline('save'); })
       .then(function (r) {
         if (r.ok) { return r.json(); }
         return r.json().catch(function () { return null; }).then(function (body) { throw why(r, 'save', body); });
       })
-      .then(function (token) { csrf = token; return token; });
+      .then(function (token) { csrf = token; return token; })
+      .finally(function () { if (csrfPending === asked) { csrfPending = null; } });
+    csrfPending = asked;
+    return asked;
   }
 
   /**
@@ -1498,6 +1505,7 @@
     .then(function (orders) {
       loaded = true;
       problem(null);
+      csrfToken(false).catch(function () {});   // ready before the first mark
       var fresh = JSON.stringify(orders);
       all = orders;
       store(COPY, orders);
