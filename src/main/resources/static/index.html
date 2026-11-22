@@ -298,6 +298,10 @@
     slot.firstChild.setAttribute('aria-hidden', 'true');
     if (order.image) {
       var img = document.createElement('img');
+      // Fetched as its row nears the screen, not all at once: the list opens on a handful of its 170-odd rows, and
+      // the pictures are shops' full-size ones (up to 240 KB each for a 56 px square).
+      img.loading = 'lazy';
+      img.decoding = 'async';
       img.src = order.image;
       img.alt = '';
       img.setAttribute('aria-hidden', 'true');
