@@ -56,7 +56,7 @@ class PageCacheTest {
         for (String page : new String[] {"/", "/orders/" + id}) {
             mvc.perform(get(page).cookie(reader).accept(MediaType.TEXT_HTML, MediaType.ALL))
                     .andExpect(status().isOk())
-                    .andExpect(header().string("Cache-Control", "no-cache"));
+                    .andExpect(header().string("Cache-Control", "private, no-cache"));
         }
         // With the release in the address, the page's stylesheet is kept by the phone (never by Cloudflare).
         mvc.perform(get("/app.css?v=v9").cookie(reader).accept(MediaType.ALL))
@@ -73,6 +73,16 @@ class PageCacheTest {
         for (String read : new String[] {"/api/orders", "/api/orders/" + id, "/api/orders?v=v9"}) {
             mvc.perform(get(read).cookie(reader).accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+        }
+    }
+
+    /** Signed out, the page is the sign-in redirect, and the phone must never keep that. */
+    @Test
+    void theSignInRedirectForThePageIsNeverStored() throws Exception {
+        for (String page : new String[] {"/", "/orders/12"}) {
+            mvc.perform(get(page).accept(MediaType.TEXT_HTML, MediaType.ALL))
+                    .andExpect(status().is3xxRedirection())
                     .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
         }
     }

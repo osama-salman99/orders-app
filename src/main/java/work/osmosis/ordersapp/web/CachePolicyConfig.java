@@ -34,6 +34,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Everything else — the API, the pictures, logout — keeps the {@code no-store} default, because a restored
  * tab must not show a listing or a photograph that has since been deleted.
  *
+ * <p>The page and every kept file are {@code private}: only the phone may keep them, never Cloudflare. Anything
+ * that answers a signed-out visitor instead (the sign-in redirect, a refusal, an error) is {@code no-store}, so a
+ * phone never holds on to a page it was turned away from.
+ *
  * <p>The filter sits <em>outside</em> Spring Security so that its header is already on the response
  * when Security comes to write its own, and it holds the header against later writes: Security's
  * cache headers are set once the rest of the chain has run, which is after any controller has had
@@ -52,6 +56,9 @@ class CachePolicyConfig {
 
     /** Kept by the phone for a year, as the address changes with every release. */
     static final String KEEP = "private, max-age=31536000, immutable";
+
+    /** The page: kept by the phone only, and checked with the server before it is used again. */
+    static final String PAGE = "private, no-cache";
 
     /** Headers that decide storability, and which nothing downstream may change on these paths. */
     private static final Set<String> PINNED = Set.of("cache-control", "pragma", "expires");
@@ -79,27 +86,25 @@ class CachePolicyConfig {
                 chain.doFilter(request, response);
                 return;
             }
-            response.setHeader(HttpHeaders.CACHE_CONTROL, versioned ? KEEP : "no-cache");
-            chain.doFilter(request, new PinnedCacheHeaders(response, versioned));
+            response.setHeader(HttpHeaders.CACHE_CONTROL, versioned ? KEEP : PAGE);
+            chain.doFilter(request, new PinnedCacheHeaders(response));
         }
     }
 
     /**
      * A response that has already decided how it may be cached and will not be talked out of it — except that
-     * a kept file only stays kept when it is actually sent: a redirect, a refusal or an error for
-     * {@code /app.css?v=v107} goes back to {@code no-store}, or the phone would keep that answer for a year
-     * and the page would never get its styles again until the next release.
+     * it only stays storable when the page or file is actually sent: a redirect, a refusal or an error goes back
+     * to {@code no-store}. Kept for a year, such an answer to {@code /app.css?v=v107} would stand in for the styles
+     * until the next release; and the sign-in redirect that a signed-out visitor gets for the page itself must
+     * never be held by the phone at all.
      */
     private static class PinnedCacheHeaders extends HttpServletResponseWrapper {
-        private final boolean kept;
-
-        PinnedCacheHeaders(HttpServletResponse response, boolean kept) {
+        PinnedCacheHeaders(HttpServletResponse response) {
             super(response);
-            this.kept = kept;
         }
 
         private void unlessSent(int status) {
-            if (kept && status != SC_OK && status != SC_NOT_MODIFIED) {
+            if (status != SC_OK && status != SC_NOT_MODIFIED) {
                 ((HttpServletResponse) getResponse()).setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
             }
         }
