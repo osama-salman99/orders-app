@@ -1370,6 +1370,46 @@ button {
 }
 
 /* ---------------------------------------------------------------------------
+ * Pressed: answered the moment a finger lands, before the order slides in or the server replies.
+ * iOS applies :active only because the page listens for touchstart (see the page's script).
+ * ------------------------------------------------------------------------- */
+
+.entrylink,
+.btn,
+.mark {
+    transition: background-color 0.1s, transform 0.1s;
+}
+
+.entrylink:active {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.btn:active,
+.mark:not(.is-toned):not(.is-undo):active:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 9%, var(--slip));
+    transform: scale(0.97);
+}
+
+.mark.is-toned:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+.mark.is-undo:active:not(:disabled),
+.back:active,
+.more > summary:active,
+.orderlink:active,
+.parcel a:active {
+    opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn:active,
+    .mark:active:not(:disabled) {
+        transform: none;
+    }
+}
+
+/* ---------------------------------------------------------------------------
  * Hover, only where there is a pointer that can hover.
  * ------------------------------------------------------------------------- */
 
