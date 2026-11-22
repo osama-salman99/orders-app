@@ -1574,7 +1574,7 @@
   /* ---- coming back to it ----
      A home-screen app is mostly resumed, not opened: iOS keeps the page and shows it again as it was
      left, hours later. Mail goes on arriving meanwhile, and after midnight "Today" is yesterday. So
-     after a minute or more away (or on a return from the back/forward cache) the list is asked for
+     after half a minute or more away (or on a return from the back/forward cache) the list is asked for
      again and updated in place around the row on screen; on a new day it rests at the new today. */
   var hiddenAt = 0, refreshing = false;
   function refresh() {
@@ -1617,7 +1617,7 @@
   }
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { hiddenAt = Date.now(); return; }
-    if (hiddenAt && Date.now() - hiddenAt >= 60000) { refresh(); }
+    if (hiddenAt && Date.now() - hiddenAt >= 30000) { refresh(); }
     hiddenAt = 0;
   });
   window.addEventListener('pageshow', function (event) { if (event.persisted) { refresh(); } });
