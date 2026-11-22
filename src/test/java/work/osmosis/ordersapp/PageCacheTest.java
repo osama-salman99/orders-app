@@ -87,6 +87,17 @@ class PageCacheTest {
         }
     }
 
+    /** The tab's icon is asked for with the release in its address, and kept by the phone for a year. */
+    @Test
+    void theIconIsKeptWithTheReleaseInItsAddress() throws Exception {
+        Cookie reader = new Cookie(SsoCookie.NAME, TestCookies.v2(KEY, "reader", TestCookies.inAnHour()));
+        mvc.perform(get("/index.html").cookie(reader).accept(MediaType.TEXT_HTML))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("/favicon.svg?v=")));
+        mvc.perform(get("/favicon.svg?v=v9").cookie(reader))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "private, max-age=31536000, immutable"));
+    }
+
     /** The font's address carries its checksum, so the phone keeps it for a year instead of fetching 90 KB per open. */
     @Test
     void theFontIsKeptForAYear() throws Exception {

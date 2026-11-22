@@ -36,7 +36,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>The page and every kept file are {@code private}: only the phone may keep them, never Cloudflare. Anything
  * that answers a signed-out visitor instead (the sign-in redirect, a refusal, an error) is {@code no-store}, so a
- * phone never holds on to a page it was turned away from.
+ * phone never holds on to a page it was turned away from. The icon in the tab is asked for with the release in its
+ * address too ({@code /favicon.svg?v=v50}), so it is no longer fetched again on every open.
  *
  * <p>The filter sits <em>outside</em> Spring Security so that its header is already on the response
  * when Security comes to write its own, and it holds the header against later writes: Security's
@@ -51,8 +52,8 @@ class CachePolicyConfig {
         return "/".equals(path) || "/index.html".equals(path) || path.matches("/orders/\\d+");
     }
 
-    /** The page's own stylesheet, which it asks for with the release in the address. */
-    private static final Set<String> VERSIONED = Set.of("/app.css");
+    /** The page's own stylesheet and icons, which it asks for with the release in the address. */
+    private static final Set<String> VERSIONED = Set.of("/app.css", "/favicon.svg", "/favicon.png");
 
     /** Kept by the phone for a year, as the address changes with every release. */
     static final String KEEP = "private, max-age=31536000, immutable";
