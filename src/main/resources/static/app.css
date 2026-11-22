@@ -801,16 +801,6 @@ button {
     text-align: center;
 }
 
-.allclear p {
-    margin: 0 0 6px;
-}
-
-.allclear .allclear-line {
-    color: var(--ink);
-    font-size: 28px;
-    font-weight: 850;
-    font-stretch: 70%;
-}
 
 /* ---------------------------------------------------------------------------
  * One order in full.

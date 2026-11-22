@@ -509,23 +509,13 @@
     host.textContent = '';
     if (!all.length) {
       host.className = 'empty';
-      host.textContent = 'Nothing has arrived yet. Orders appear here as their emails come in.';
+      host.textContent = 'No orders yet';
       return;
     }
     if (!orders.length) {
-      host.className = 'empty allclear';
-      host.textContent = '';
-      if (needle) {
-        host.appendChild(text('p', null, 'Nothing here matches that.'));
-      } else {
-        // Reaching the end of the list is the good outcome, and it should read like one. The button
-        // that brings the rest back is named rather than pointed at, because it is a few
-        // centimetres above this line and hunting for it is the only thing left to get wrong.
-        host.appendChild(text('p', 'allclear-line', 'Nothing is on its way.'));
-        host.appendChild(text('p', null, all.length
-            ? 'All ' + all.length + ' orders on record are done with.'
-            : 'Orders will appear here as their emails come in.'));
-      }
+      // Only a search can leave nothing to show: without one every order is drawn.
+      host.className = 'empty';
+      host.textContent = 'No matches';
       return;
     }
     host.className = 'timeline';
@@ -800,9 +790,8 @@
           panel.dataset.loaded = '1';
           panel.textContent = '';
           if (!candidates.length) {
-            panel.appendChild(text('p', 'mark-note', 'There is no later order from this shop to point '
-                + 'at. The replacement has to be in here before it can be linked — it arrives with '
-                + 'the shop’s confirmation of it.'));
+            // The replacement can only be linked once the shop's confirmation of it has come in.
+            panel.appendChild(text('p', 'mark-note', 'No later order from this shop yet'));
             return;
           }
           panel.appendChild(text('p', 'mark-note', 'Which order took its place?'));
@@ -1314,7 +1303,7 @@
   function gone(id) {
     var el = document.getElementById('dproblem');
     el.textContent = '';
-    el.appendChild(text('span', 'noticewords', 'This order is no longer in the list; its emails now belong to another order. Go back for the current list.'));
+    el.appendChild(text('span', 'noticewords', 'Now part of another order'));
     el.classList.remove('has-action');
     el.dataset.gone = String(id);
     el.hidden = false;
