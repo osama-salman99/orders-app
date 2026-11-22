@@ -1498,9 +1498,11 @@
     return true;
   }
 
-  var keepTimer = 0;
+  var keepTimer = 0, keptAt = 0, opened = false, keepWhenOpened = false;
+  afterOpening(function () { opened = true; });
   function keep(withCopy) {
     clearTimeout(keepTimer);
+    keptAt = Date.now();
     var onList = !listView.hidden;
     store(PLACE, {
       day: todayIso,
@@ -1517,7 +1519,18 @@
       if (openId !== null && emailCache[openId]) { store(MAIL, { id: openId, emails: emailCache[openId] }); }
     }
   }
-  function keepSoon() { clearTimeout(keepTimer); keepTimer = setTimeout(keep, 250); }
+  /* Kept the moment the list moves, then at most every 100 ms with a last save once it stops: a place saved only
+     after a pause was lost when the page went away within it, and the list came back at today instead.
+     Not while the opening is moving the page, which would measure the rows where they are drawn mid-move. */
+  function keepSoon() {
+    if (!opened) {
+      if (!keepWhenOpened) { keepWhenOpened = true; afterOpening(function () { keep(); }); }
+      return;
+    }
+    clearTimeout(keepTimer);
+    var wait = 100 - (Date.now() - keptAt);
+    if (wait <= 0) { keep(); } else { keepTimer = setTimeout(keep, wait); }
+  }
   listPage().addEventListener('scroll', keepSoon, { passive: true });
   document.getElementById('detailpage').addEventListener('scroll', keepSoon, { passive: true });
   window.addEventListener('pagehide', function () { keep(true); });
