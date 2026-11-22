@@ -1508,7 +1508,7 @@
       day: todayIso,
       open: openId,
       filter: document.getElementById('filter').value,
-      row: onList ? topRow() : null,
+      row: onList && opened ? topRow() : null,   // rows measured mid-opening sit where they are drawn, not where they rest
       listY: onList ? listPage().scrollTop : listY,
       listFromBottom: onList ? listPage().scrollHeight - listPage().scrollTop : listFromBottom,
       listAtRest: onList ? false : listAtRest,
@@ -1521,12 +1521,9 @@
   }
   /* Kept the moment the list moves, then at most every 100 ms with a last save once it stops: a place saved only
      after a pause was lost when the page went away within it, and the list came back at today instead.
-     Not while the opening is moving the page, which would measure the rows where they are drawn mid-move. */
+     While the opening plays only the scroll offset is kept; the row at the top is added once it is over. */
   function keepSoon() {
-    if (!opened) {
-      if (!keepWhenOpened) { keepWhenOpened = true; afterOpening(function () { keep(); }); }
-      return;
-    }
+    if (!opened && !keepWhenOpened) { keepWhenOpened = true; afterOpening(function () { keep(); }); }
     clearTimeout(keepTimer);
     var wait = 100 - (Date.now() - keptAt);
     if (wait <= 0) { keep(); } else { keepTimer = setTimeout(keep, wait); }
