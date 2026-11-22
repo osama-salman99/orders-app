@@ -1098,6 +1098,7 @@
     if (at >= 0) {
       all[at] = updated;
       listDirty = true;
+      if (!fromSnap) { keepSnap(all); }
     }
   }
 
@@ -1115,6 +1116,7 @@
 
   function openOrder(id) {
     var known = rowFor(id);
+    if (known && known.slim) { known = null; }   // a row kept on the phone holds only what the list shows
     if (openId === null && !listView.hidden) {
       listY = listPage().scrollTop;
       listFromBottom = listPage().scrollHeight - listPage().scrollTop;
@@ -1239,11 +1241,13 @@
     if (r.type === 'opaqueredirect' || r.status === 401) {
       e = new Error('Signed out.');
       e.signIn = true;
+      forgetSnap();
     } else if (r.status === 403 && body && body.error === 'forbidden') {
       e = new Error('This sign-in can look at the orders but not change them.');
     } else if (r.status === 403 && body && body.error === 'no access') {
       e = new Error('This sign-in has no access to Orders.');
       e.signIn = true;
+      forgetSnap();
     } else if (r.status === 404) {
       e = new Error(doing === 'load' ? 'There is no such order.' : 'That order is gone.');
       e.missing = true;
@@ -1444,6 +1448,34 @@
      search) and a copy of the last answers are kept for this tab in sessionStorage, and a reload draws
      them in its first frame: the page comes back as it was left, then the fresh answer updates it in place. */
   var PLACE = 'orders-place', COPY = 'orders-copy', MAIL = 'orders-mail';
+  /* ---- the last list, kept on the phone ----
+     As the home-screen app, the list is kept on the phone after every answer (osmosisSnap, shared by the apps),
+     so opening the app again draws it at once. Only what a row shows is kept: no emails, notes or parcel numbers. */
+  var SNAP_FOR = 2 * 24 * 3600 * 1000;
+  var ROW_FIELDS = ['id', 'shop', 'title', 'total', 'orderNumber', 'image', 'stage', 'stageLabel', 'carrierWindow',
+      'finished', 'dateAssumed', 'markedNotDelivered', 'markedDelivered', 'dismissed', 'stageFinished', 'expectedFrom',
+      'expectedTo', 'sortDate'];
+  var snapText = null, fromSnap = false;   // fromSnap: the list on screen is the kept one, not yet the server's
+  function keepSnap(orders) {
+    snapText = JSON.stringify(orders.map(function (o) {
+      var row = { slim: true, parcels: (o.parcels || []).map(function () { return {}; }) };
+      ROW_FIELDS.forEach(function (k) { if (o[k] !== null && o[k] !== undefined && o[k] !== false && o[k] !== '') { row[k] = o[k]; } });
+      if (o.replacedBy) { row.replacedBy = { id: o.replacedBy.id, name: o.replacedBy.name }; }
+      return row;
+    }));
+    try { if (window.osmosisSnap) { window.osmosisSnap.keep('orders', snapText); } } catch (e) {}
+    return snapText;
+  }
+  function forgetSnap() {
+    snapText = null;
+    try { if (window.osmosisSnap) { window.osmosisSnap.forget(); } } catch (e) {}
+  }
+  /** Runs once the shared opening is over (at once when it does not play). */
+  function afterOpening(fn) {
+    var done = window.osmosisStartDone;
+    if (done && typeof done.then === 'function') { done.then(fn, fn); } else { fn(); }
+  }
+
   function stored(key) { try { return JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (e) { return null; } }
   function store(key, value) { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
 
@@ -1481,7 +1513,7 @@
       detailY: onList ? 0 : document.getElementById('detailpage').scrollTop
     });
     if (withCopy) {
-      if (all.length) { store(COPY, all); }
+      if (all.length && !fromSnap) { store(COPY, all); }
       if (openId !== null && emailCache[openId]) { store(MAIL, { id: openId, emails: emailCache[openId] }); }
     }
   }
@@ -1507,6 +1539,22 @@
     document.getElementById('bar').hidden = false;
     render('bottom');   // at today first, which also gives the end of the list its room
     if (!wanted && place && !toRow(place.row)) { listPage().scrollTop = place.listY; }
+  } else if (!wanted) {
+    // Opened afresh from the home screen: the list this phone was last shown is drawn at once, and the opening
+    // starts on it instead of on the grey rows. The server's answer replaces it once the opening is over.
+    var kept = null;
+    try { kept = window.osmosisSnap ? window.osmosisSnap.get('orders', SNAP_FOR) : null; } catch (e) {}
+    if (kept) {
+      try {
+        all = JSON.parse(kept);
+        snapText = kept;
+        fromSnap = true;
+        document.querySelectorAll('.ghost').forEach(function (g) { g.remove(); });
+        document.getElementById('bar').hidden = false;
+        render('bottom');
+        window.osmosisSnap.drawn();
+      } catch (e) { all = []; snapText = null; fromSnap = false; }
+    }
   }
   if (wanted) {
     // Opened on an order's own address: it is simply there, as at launch, rather than sliding in.
@@ -1531,10 +1579,23 @@
     .then(function (orders) {
       loaded = true;
       problem(null);
-      csrfToken(false).catch(function () {});   // ready before the first mark
+      afterOpening(function () { csrfToken(false).catch(function () {}); });   // ready before the first mark
       var fresh = JSON.stringify(orders);
+      var wasKept = snapText, drewKept = fromSnap;
       all = orders;
+      fromSnap = false;
       store(COPY, orders);
+      if (keepSnap(orders) === wasKept && drewKept) { return; }   // the rows on screen are these already
+      if (drewKept) {
+        // Redrawn after the opening, so no row changes under it mid-move.
+        afterOpening(function () {
+          if (listView.hidden) { listDirty = true; return; }
+          var at = topRow();
+          render('keep');
+          if (!toRow(at)) { restAtToday(); }
+        });
+        return;
+      }
       if (copyText !== null) {
         // Drawn from the copy already: redrawn only when something changed, around the row on screen.
         if (fresh === copyText) { return; }
@@ -1556,8 +1617,8 @@
     })
     .catch(function (err) {
       problem(err);
-      // A list drawn from the copy stays on screen: the strip says it could not be brought up to date.
-      if (copyText !== null) { return; }
+      // A list drawn from a copy stays on screen: the strip says it could not be brought up to date.
+      if (copyText !== null || fromSnap) { return; }
       document.querySelectorAll('.ghost').forEach(function (g) { g.remove(); });
       var host = document.getElementById('timeline');
       host.className = 'empty';
@@ -1585,9 +1646,11 @@
     getJson('/api/orders')
       .then(function (orders) {
         problem(null);
-        var same = JSON.stringify(orders) === JSON.stringify(all);
+        var same = !fromSnap && JSON.stringify(orders) === JSON.stringify(all);
         all = orders;
+        fromSnap = false;
         store(COPY, orders);
+        keepSnap(orders);
         if (newDay) { todayIso = isoOf(new Date()); }
         if (same && !newDay) { return; }
         if (listView.hidden) {
