@@ -1456,6 +1456,10 @@ button {
     .brand {
         font-size: 26px;
     }
+}
+
+/* The timeline in a narrow column: the phone's, and the list column beside an open order on a wider screen. */
+@media (max-width: 560px), (min-width: 720px) {
 
     .day {
         grid-template-columns: 44px minmax(0, 1fr);
@@ -1532,7 +1536,9 @@ button {
     .nowmark .ahead {
         font-size: 14px;
     }
+}
 
+@media (max-width: 560px) {
     .pagehead h1 {
         font-size: 38px;
     }
@@ -1620,3 +1626,121 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
     animation: ghost 1.6s linear infinite; }
 @keyframes ghost { to { transform: translateX(66.667%); } }
 @media (prefers-reduced-motion: reduce) { i.g::after { animation: none; } }
+
+/* ---------------------------------------------------------------------------
+ * Tablet and computer (720px wide and up): the timeline on the left, the order it has open on the right,
+ * each scrolling on its own. From 1120px the order splits in two as well: the order itself, then its emails.
+ * Under 720px nothing here applies and the page is the phone's.
+ * ------------------------------------------------------------------------- */
+
+.pickone {
+    display: none;
+}
+
+@media (min-width: 720px) {
+    .wrap {
+        max-width: 1100px;
+        padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        column-gap: 32px;
+    }
+
+    /* Both stay on screen together: the timeline beside the order, and an empty side while none is open. */
+    .wrap > #listview[hidden] {
+        display: flex !important;
+    }
+
+    #listview {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    #detailview,
+    .pickone {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    #detailview[hidden] + .pickone {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        color: var(--ink-2);
+        font-weight: 650;
+    }
+
+    .pickone svg {
+        width: 40px;
+        height: 40px;
+    }
+
+    .bar {
+        margin: 0;
+        padding: 12px 0;
+    }
+
+    .barline {
+        max-width: none;
+    }
+
+    /* Each column scrolls inside itself, so the page's full-window trick for the phone is not wanted. */
+    .page {
+        margin: 0;
+        padding: 8px 0 calc(72px + env(safe-area-inset-bottom));
+    }
+
+    /* No way back to the list: it is right there. The order's name lines up with the list's. */
+    .back {
+        display: none;
+    }
+
+    /* As tall as the list's bar, so the rule under each runs on at one height across the screen. */
+    .pagehead {
+        margin: 0;
+        padding: 12px 0;
+        min-height: 123px;
+        border-bottom: 1px solid var(--rule-strong);
+    }
+
+    #detailview > .notice {
+        margin: 10px auto 0;
+    }
+
+    #detailpage {
+        padding-top: 18px;
+    }
+
+    /* The order open on the right, ringed in the list. */
+    .entry.is-open {
+        box-shadow: inset 0 0 0 2px var(--ink);
+    }
+}
+
+@media (min-width: 1120px) {
+    .wrap {
+        max-width: 1440px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+
+    /* The order and its parcels on the left, its emails beside them. */
+    #detailbody:not(.empty) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-auto-flow: dense;
+        column-gap: 32px;
+        align-items: start;
+    }
+
+    #detailbody:not(.empty) > * {
+        grid-column: 1;
+    }
+
+    #detailbody:not(.empty) > .section:last-child {
+        grid-column: 2;
+        grid-row: 1 / span 4;
+    }
+}

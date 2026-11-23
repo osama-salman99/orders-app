@@ -71,6 +71,8 @@
       <div id="detailbody"></div>
     </main>
   </div>
+  <!-- On a tablet or computer, the right side while no order is open. -->
+  <div class="pickone" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/></svg><span>Pick an order</span></div>
 
 </div>
 
@@ -323,6 +325,7 @@
     // pressing "Completed" brings its rows in rather than making them appear all at once.
     var row = text('div', 'entry ' + mood + (late ? ' is-late' : '') + (isDone(order) ? ' is-settled' : ''));
     row.dataset.id = order.id;   // what a reopened page finds its place by (keep, below)
+    if (order.id === openId) { row.classList.add('is-open'); }   // ringed beside its order on a wider screen
 
     var a = document.createElement('a');
     a.className = 'entrylink';
@@ -994,6 +997,32 @@
   var listDirty = false;      // something changed underneath while an order was open
   var listAtRest = true;      // the timeline has never been left, so it wants its resting place
   var emailCache = {};        // the mail belonging to each order, once fetched
+  var autoOpen = false;       // the open order was picked by the page (wide screens), not by the reader
+
+  /* A tablet or computer (720px and wider) shows the timeline and the open order side by side
+     (app.css). The list then stays on screen while an order is open, though it is hidden on a phone. */
+  var WIDE = window.matchMedia('(min-width: 720px)');
+  function listOnScreen() { return !listView.hidden || WIDE.matches; }
+  function markOpen() {
+    document.querySelectorAll('#timeline .entry.is-open').forEach(function (r) { r.classList.remove('is-open'); });
+    var row = openId !== null && document.querySelector('#timeline .entry[data-id="' + openId + '"]');
+    if (row) { row.classList.add('is-open'); }
+  }
+  /* With nothing open on a wide screen, the side beside the list shows the order nearest today: the first one
+     still on its way (late ones before upcoming ones), or with none on its way the one that came last. */
+  function autoPick() {
+    if (!WIDE.matches || openId !== null) { return; }
+    var row = document.querySelector('#timeline .entry:not(.is-settled)[data-id]');
+    if (!row) {
+      var kids = document.getElementById('timeline').children;
+      for (var i = 0; i < kids.length && !kids[i].classList.contains('nowmark'); i++) {
+        if (kids[i].classList.contains('day') && !kids[i].classList.contains('is-undated')) {
+          row = kids[i].querySelector('.entry[data-id]:last-child') || row;
+        }
+      }
+    }
+    if (row) { openOrder(+row.dataset.id, true); }
+  }
 
   function emailsOf(id) {
     return emailCache[id] || null;
@@ -1096,9 +1125,15 @@
   function remember(updated) {
     var at = all.findIndex(function (o) { return o.id === updated.id; });
     if (at >= 0) {
+      var changed = JSON.stringify(all[at]) !== JSON.stringify(updated);
       all[at] = updated;
       listDirty = true;
       if (!fromSnap) { keepSnap(all); }
+      // Beside the order on a wide screen the list is in view, so it follows at once.
+      if (WIDE.matches && changed && document.getElementById('timeline').className === 'timeline') {
+        listDirty = false;
+        keepingPlace(function () { render('keep'); });
+      }
     }
   }
 
@@ -1114,7 +1149,8 @@
     try { history.replaceState(null, '', path); } catch (e) {}   // Safari refuses more than 100 in 30 s
   }
 
-  function openOrder(id) {
+  function openOrder(id, auto) {
+    autoOpen = !!auto;
     var known = rowFor(id);
     if (known && known.slim) { known = null; }   // a row kept on the phone holds only what the list shows
     if (openId === null && !listView.hidden) {
@@ -1123,6 +1159,7 @@
       listAtRest = false;
     }
     openId = id;
+    markOpen();
     var fromList = !listView.hidden;
     var arrived = false;
     var dstrip = document.getElementById('dproblem');
@@ -1141,12 +1178,17 @@
       document.getElementById('detailpage').scrollTop = 0;
     }
     // From the timeline the order slides in once its emails are here, so they don't pop in after.
-    if (!fromList) { draw(); }
+    if (WIDE.matches) {
+      // Beside the list: only the order's side changes, and only from the list does it slide in.
+      draw();
+      if (fromList) { slide([detailView], 'forward'); }
+    }
+    else if (!fromList) { draw(); }
     else if (!swapViews(1, screens, draw, known && !emailsOf(id) ? function () { return arrived; } : null)) {
       slide([detailView], 'forward');
     }
 
-    address('/orders/' + id);
+    if (!auto) { address('/orders/' + id); }
 
     // Always ask, even with a copy in hand: the emails may have moved on since the list was read.
     detailOf(id)
@@ -1177,6 +1219,8 @@
 
   function showList() {
     openId = null;
+    autoOpen = false;
+    markOpen();
     document.title = 'Orders';
     var fromOrder = !detailView.hidden;
     if (!fromOrder || !swapViews(-1, screens, toList)) {
@@ -1277,7 +1321,7 @@
     var words = err && (err.message || String(err));
     // The strip sits above the list's scroller, so it would push every row down under a finger;
     // the scroller moves by the same amount and the rows stay where they were.
-    var page = listView.hidden ? null : listPage(), pageTop = page && page.getBoundingClientRect().top;
+    var page = listOnScreen() ? listPage() : null, pageTop = page && page.getBoundingClientRect().top;
     ['problem', 'dproblem'].forEach(function (id) {
       var el = document.getElementById(id);
       if (!words && el.dataset.gone === String(openId)) { return; }   // still true after a good answer
@@ -1372,6 +1416,14 @@
     return send('POST', '/api/orders/' + order.id + '/replaced-by/' + otherId, retry);
   }
 
+  /** The order open beside the list (wide screens) follows a mark made on its row, where the reader is in it. */
+  function showFresh(updated) {
+    if (openId !== updated.id || detailView.hidden) { return; }
+    var y = document.getElementById('detailpage').scrollTop;
+    renderDetail(updated, emailsOf(updated.id));
+    document.getElementById('detailpage').scrollTop = y;
+  }
+
   function setMarked(order, choice, button) {
     button.disabled = true;
     sendMark(order, choice.what, choice.on, false)
@@ -1379,6 +1431,7 @@
         remember(updated);
         listDirty = false;
         keepingPlace(function () { render('keep'); });
+        showFresh(updated);
         if (choice.on) {
           offerUndo((choice.what === 'delivered' ? 'Marked delivered: ' : 'Marked: ') + (order.shop || 'order'),
               function () { return sendMark(updated, choice.what, false, false); });
@@ -1408,6 +1461,7 @@
       undo().then(function (restored) {
         remember(restored);
         keepingPlace(function () { render('keep'); });
+        showFresh(restored);
         hideToast();
       }).catch(function (err) {
         // Left up while it failed: the mark it would take back is still made.
@@ -1503,16 +1557,16 @@
   function keep(withCopy) {
     clearTimeout(keepTimer);
     keptAt = Date.now();
-    var onList = !listView.hidden;
+    var onList = listOnScreen();
     store(PLACE, {
       day: todayIso,
-      open: openId,
+      open: autoOpen ? null : openId,
       filter: document.getElementById('filter').value,
       row: onList && opened ? topRow() : null,   // rows measured mid-opening sit where they are drawn, not where they rest
       listY: onList ? listPage().scrollTop : listY,
       listFromBottom: onList ? listPage().scrollHeight - listPage().scrollTop : listFromBottom,
       listAtRest: onList ? false : listAtRest,
-      detailY: onList ? 0 : document.getElementById('detailpage').scrollTop
+      detailY: detailView.hidden ? 0 : document.getElementById('detailpage').scrollTop
     });
     if (withCopy) {
       if (all.length && !fromSnap) { store(COPY, all); }
@@ -1529,6 +1583,12 @@
     if (wait <= 0) { keep(); } else { keepTimer = setTimeout(keep, wait); }
   }
   listPage().addEventListener('scroll', keepSoon, { passive: true });
+  listPage().addEventListener('scroll', function () {
+    if (!WIDE.matches || openId === null) { return; }
+    listY = listPage().scrollTop;
+    listFromBottom = listPage().scrollHeight - listPage().scrollTop;
+    listAtRest = false;
+  }, { passive: true });
   document.getElementById('detailpage').addEventListener('scroll', keepSoon, { passive: true });
   window.addEventListener('pagehide', function () { keep(true); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { keep(true); } });
@@ -1549,6 +1609,7 @@
     document.getElementById('bar').hidden = false;
     render('bottom');   // at today first, which also gives the end of the list its room
     if (!wanted && place && !toRow(place.row)) { listPage().scrollTop = place.listY; }
+    if (!wanted) { autoPick(); }
   } else if (!wanted) {
     // Opened afresh from the home screen: the list this phone was last shown is drawn at once, and the opening
     // starts on it instead of on the grey rows. The server's answer replaces it once the opening is over.
@@ -1563,6 +1624,7 @@
         document.getElementById('bar').hidden = false;
         render('bottom');
         window.osmosisSnap.drawn();
+        autoPick();
       } catch (e) { all = []; snapText = null; fromSnap = false; }
     }
   }
@@ -1578,6 +1640,8 @@
     } else if (copyText) {
       listAtRest = true;
     }
+    // Beside the order on a wide screen the list is in view: back where it was left.
+    if (WIDE.matches && place && copyText && !toRow(place.row)) { listPage().scrollTop = place.listY; }
   }
 
   var loaded = false;
@@ -1599,7 +1663,7 @@
       if (drewKept) {
         // Redrawn after the opening, so no row changes under it mid-move.
         afterOpening(function () {
-          if (listView.hidden) { listDirty = true; return; }
+          if (!listOnScreen()) { listDirty = true; return; }
           var at = topRow();
           render('keep');
           if (!toRow(at)) { restAtToday(); }
@@ -1609,7 +1673,7 @@
       if (copyText !== null) {
         // Drawn from the copy already: redrawn only when something changed, around the row on screen.
         if (fresh === copyText) { return; }
-        if (listView.hidden) { listDirty = true; return; }
+        if (!listOnScreen()) { listDirty = true; return; }
         var at = topRow();
         render('keep');
         if (!toRow(at)) { restAtToday(); }
@@ -1633,7 +1697,8 @@
       var host = document.getElementById('timeline');
       host.className = 'empty';
       host.textContent = 'The list of orders could not be loaded.';
-    });
+    })
+    .then(function () { afterOpening(autoPick); });
   }
   // Tried again from the strip's button, or the moment the phone is back online.
   retryLoad = function () { if (loaded) { refresh(); } else { firstLoad(); } };
@@ -1663,7 +1728,7 @@
         keepSnap(orders);
         if (newDay) { todayIso = isoOf(new Date()); }
         if (same && !newDay) { return; }
-        if (listView.hidden) {
+        if (!listOnScreen()) {
           listDirty = true;
           if (newDay) { listAtRest = true; }
           return;
@@ -1696,6 +1761,27 @@
   window.addEventListener('pageshow', function (event) { if (event.persisted) { refresh(); } });
 
   document.getElementById('filter').addEventListener('input', function () { render('bottom'); });
+
+  /* A window or tablet turning across 720px: wider, the list comes back beside the open order where it was left
+     (or the first order on its way opens beside it); narrower, an order the page picked by itself gives way to
+     the list, while one the reader opened stays, as on a phone. */
+  function onWidth() {
+    if (WIDE.matches) {
+      if (openId === null) { autoPick(); return; }
+      if (listDirty) { listDirty = false; render('keep'); }
+      if (listAtRest) { listAtRest = false; restAtToday(); } else { listPage().scrollTop = listY; }
+      markOpen();
+    } else if (autoOpen) {
+      openId = null;
+      autoOpen = false;
+      markOpen();
+      detailView.hidden = true;
+      listView.hidden = false;
+      document.title = 'Orders';
+      listPage().scrollTop = listY;
+    }
+  }
+  if (WIDE.addEventListener) { WIDE.addEventListener('change', onWidth); }
   document.getElementById('todaybtn').addEventListener('click', scrollToNow);
 })();
 </script>
