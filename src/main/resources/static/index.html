@@ -44,7 +44,7 @@
       <div class="ghost" aria-hidden="true"><div class="barline controls"><i class="g" style="--h:44px;border-radius:10px;opacity:.5"></i></div></div>
       <div id="bar" class="barline controls" hidden>
         <div class="search">
-          <input id="filter" type="search" placeholder="Search orders" autocomplete="off"
+          <input id="filter" type="search" placeholder="Search orders" autocomplete="off" enterkeyhint="search"
                  spellcheck="false" aria-label="Search the orders">
           <span id="filtercount" class="filtercount"></span>
         </div>
@@ -1761,6 +1761,17 @@
   window.addEventListener('pageshow', function (event) { if (event.persisted) { refresh(); } });
 
   document.getElementById('filter').addEventListener('input', function () { render('bottom'); });
+  // The list narrows as you type, so the keyboard's search key has nothing left to do: it puts the keyboard away
+  // and leaves the orders found in view (as in Sessions). Not while a word is still being composed. Esc empties
+  // the field first; pressed again it lets go.
+  document.getElementById('filter').addEventListener('keydown', function (e) {
+    var input = e.target;
+    if (e.isComposing) { return; }
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); return; }
+    if (e.key !== 'Escape') { return; }
+    if (input.value) { e.preventDefault(); input.value = ''; input.dispatchEvent(new Event('input')); }
+    else { input.blur(); }
+  });
 
   /* A window or tablet turning across 720px: wider, the list comes back beside the open order where it was left
      (or the first order on its way opens beside it); narrower, an order the page picked by itself gives way to
