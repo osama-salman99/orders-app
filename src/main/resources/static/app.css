@@ -1744,3 +1744,14 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
         grid-row: 1 / span 4;
     }
 }
+
+/* Very large screens (4K at 100%, TVs): the page scales up as a whole. */
+@media (min-width: 2880px) { html { zoom: 1.5; } }
+@media (min-width: 3600px) { html { zoom: 2; } }
+/* Under that zoom vh and vw still count the screen's real pixels, so a full-height page came out twice the screen's
+   height. Sizes taken from the window are divided by the zoom (--z) to fit the screen exactly. */
+@media (min-width: 2880px) {
+    :root { --z: 1.5; }
+    body, .wrap { height: calc(100dvh / var(--z)); }
+}
+@media (min-width: 3600px) { :root { --z: 2; } }
