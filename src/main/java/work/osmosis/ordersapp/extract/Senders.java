@@ -192,6 +192,49 @@ public final class Senders {
         return name == null ? "" : name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
+    private static Sender shopCalled(String name) {
+        return new Sender(name.toLowerCase(Locale.ROOT).replace(" ", "-").replace(".", ""), name, false);
+    }
+
+    /**
+     * A known shop that mails through Shopify or a shipping service under a name of its own making.
+     * Corner Shop's confirmation comes from its own address and its parcel mail from Sendcloud as
+     * "CornerShopStore"; Gamebox writes as "Gamebox Store" on Shopify. Each purchase was shown twice,
+     * once under each name. The name is compared with every known shop's name and web address, with
+     * filler words like "store" and "shop" left out, letters and digits only.
+     */
+    static Sender knownShopCalled(String shown) {
+        Set<String> asWritten = namesFor(shown);
+        if (asWritten.isEmpty()) {
+            return null;
+        }
+        for (Map.Entry<String, String> shop : SHOPS.entrySet()) {
+            String domain = shop.getKey();
+            String label = domain.contains(".") ? domain.substring(0, domain.indexOf('.')) : domain;
+            Set<String> known = new java.util.HashSet<>(namesFor(shop.getValue()));
+            known.addAll(namesFor(label));
+            if (!java.util.Collections.disjoint(asWritten, known)) {
+                return shopCalled(shop.getValue());
+            }
+        }
+        return null;
+    }
+
+    private static final Pattern FILLER = Pattern.compile("(?:official|online|webshop|store|shop|winkel|nl|com)+$");
+
+    private static Set<String> namesFor(String name) {
+        String whole = compact(name);
+        Set<String> names = new java.util.HashSet<>();
+        if (whole.length() >= 4) {
+            names.add(whole);
+        }
+        String bare = FILLER.matcher(whole).replaceAll("");
+        if (bare.length() >= 4) {
+            names.add(bare);
+        }
+        return names;
+    }
+
     /** A From name that is itself a web address, like "Plantshop.example". */
     private static final Pattern DOMAIN_NAME =
             Pattern.compile("^[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}$", Pattern.CASE_INSENSITIVE);
@@ -220,6 +263,10 @@ public final class Senders {
             Matcher store = SHOPIFY_STORE.matcher(localPartOf(address));
             if (store.find()) {
                 String shown = displayName == null ? "" : displayName.trim();
+                Sender known = knownShopCalled(shown);
+                if (known != null) {
+                    return known;
+                }
                 return new Sender("shopify-" + store.group(1),
                         shown.isEmpty() ? "Shop " + store.group(1) : shown, false);
             }
@@ -230,6 +277,10 @@ public final class Senders {
             // as the shop's own mail; any other name is kept as written.
             if (DOMAIN_NAME.matcher(shown).matches()) {
                 return identify("shop@" + shown.toLowerCase(Locale.ROOT), null);
+            }
+            Sender known = knownShopCalled(shown);
+            if (known != null) {
+                return known;
             }
             String slug = shown.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
             if (!slug.isEmpty()) {
@@ -242,7 +293,7 @@ public final class Senders {
         }
         String shop = longestSuffixMatch(domain, SHOPS);
         if (shop != null) {
-            return new Sender(shop.toLowerCase(Locale.ROOT).replace(" ", "-").replace(".", ""), shop, false);
+            return shopCalled(shop);
         }
         String registered = registeredDomain(domain);
         String label = registered.contains(".") ? registered.substring(0, registered.indexOf('.')) : registered;
