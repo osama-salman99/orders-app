@@ -56,6 +56,17 @@ public final class TrackingRules {
             Pattern.CASE_INSENSITIVE);
 
     /**
+     * A heading that announces a list of parcels, with the number on the line below it. DPD writes
+     * "Uw bestelling bevat pakketnummer(s):", a blank line, then the number, so the sentence rule
+     * above (which never crosses a line) found nothing, and DPD's emails could not join the order
+     * they were about.
+     */
+    private static final Pattern LISTED = Pattern.compile(
+            "(?:pakketnummer|parcel\\s*number|trackingnummer|tracking\\s*number|zendingnummer|shipment\\s*number)"
+                    + "(?:\\(s\\)|s)\\s*:\\s{0,8}([0-9][0-9A-Z-]{7,24})\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
      * Tracking numbers also travel inside carrier links. Pulling them out of the query string is
      * more reliable than reading the sentence around them, which is often just "click here".
      */
@@ -126,11 +137,14 @@ public final class TrackingRules {
         // name or a session token — a support message's link token was being read as a parcel
         // number, and since every message in that thread carried the same token it pulled three
         // customer-service replies into an unrelated order.
-        Matcher anchored = ANCHORED.matcher(Text.withoutLinks(text));
-        while (anchored.find()) {
-            String candidate = anchored.group(1).toUpperCase(Locale.ROOT);
-            if (plausible(candidate) && notAlreadyCovered(found, candidate)) {
-                found.add(new TrackingNumber(sendingCarrier == null ? "" : sendingCarrier, candidate));
+        String prose = Text.withoutLinks(text);
+        for (Pattern pattern : List.of(ANCHORED, LISTED)) {
+            Matcher anchored = pattern.matcher(prose);
+            while (anchored.find()) {
+                String candidate = anchored.group(1).toUpperCase(Locale.ROOT);
+                if (plausible(candidate) && notAlreadyCovered(found, candidate)) {
+                    found.add(new TrackingNumber(sendingCarrier == null ? "" : sendingCarrier, candidate));
+                }
             }
         }
         return found;
