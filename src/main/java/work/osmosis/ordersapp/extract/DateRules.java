@@ -97,8 +97,62 @@ public final class DateRules {
                 weakest = readRelative(window, sentOn);
             }
         }
-        return weakest != null ? weakest : dayNamedFirst(text, sentOn);
+        if (weakest != null) {
+            return weakest;
+        }
+        DeliveryEstimate named = dayNamedFirst(text, sentOn);
+        return named != null ? named : leadTime(text, sentOn);
     }
+
+    /**
+     * A delivery time given as a count of days rather than a date: C&A's "De levertijd bedraagt
+     * 4 - 5 werkdagen", or "Delivery within 3-5 business days". Counted from the day the email was
+     * sent, skipping weekends when the shop says working days. Read last of all, so that any real
+     * date or weekday in the email wins over it. The wording has to be about delivery: "binnen 14
+     * dagen" on its own is the return period, which every confirmation also mentions.
+     */
+    private static DeliveryEstimate leadTime(String text, LocalDate sentOn) {
+        for (Pattern pattern : LEAD_TIME) {
+            Matcher m = pattern.matcher(text);
+            if (!m.find()) {
+                continue;
+            }
+            int low = Integer.parseInt(m.group(1));
+            int high = m.group(2) == null ? low : Integer.parseInt(m.group(2));
+            if (low < 1 || high < low || high > 30) {
+                continue;
+            }
+            boolean working = m.group(3).toLowerCase(Locale.ROOT).matches("(?:werk|working|business).*");
+            return new DeliveryEstimate(daysAfter(sentOn, low, working), daysAfter(sentOn, high, working));
+        }
+        return null;
+    }
+
+    private static LocalDate daysAfter(LocalDate from, int days, boolean working) {
+        LocalDate day = from;
+        for (int left = days; left > 0; ) {
+            day = day.plusDays(1);
+            if (!working || day.getDayOfWeek().getValue() < 6) {
+                left--;
+            }
+        }
+        return day;
+    }
+
+    /** "4 - 5 werkdagen", "3-5 business days", "2 dagen": the low count, the high one, the unit. */
+    private static final String DAY_COUNT =
+            "(\\d{1,2})(?:\\s*(?:-|\u2013|tot|to)\\s*(\\d{1,2}))?\\s*"
+                    + "(werkdagen|werkdag|working\\s+days?|business\\s+days?|dagen|days)\\b";
+
+    private static final List<Pattern> LEAD_TIME = List.of(
+            Pattern.compile(
+                    "(?:levertijd|leveringstijd|bezorgtijd|delivery\\s+time|shipping\\s+time|lead\\s+time)"
+                            + "[^\\p{Alnum}\\n]{0,4}(?:(?:bedraagt|is|van|of)[^\\p{Alnum}\\n]{1,4})?"
+                            + "(?:(?:ca\\.?|circa|ongeveer|about|approximately)\\s*)?" + DAY_COUNT,
+                    Pattern.CASE_INSENSITIVE),
+            Pattern.compile(
+                    "(?:delivered|deliver|arrive|arrives|bezorgd|geleverd|in\\s+huis)\\s+(?:with)?in\\s+" + DAY_COUNT,
+                    Pattern.CASE_INSENSITIVE));
 
     /**
      * The promise written the other way round, with the day at the front: "Morgen komen we uw pakket
