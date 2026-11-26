@@ -49,6 +49,16 @@ public final class OrderNumberRules {
             Pattern.CASE_INSENSITIVE);
 
     /**
+     * A reference that names its shop, written straight after the word "order": Gamebox's "Your
+     * Order ULIBSH-45678" and "A shipment for order ULIBSH-45678 is on the way". Letters, a dash and
+     * digits is a shape no price, date or article number takes, so it is safe to read without a
+     * label. Gamebox's confirmation and its three shipping emails stated no number between them, and
+     * one purchase was shown as three orders.
+     */
+    private static final Pattern PREFIXED_AFTER_ORDER =
+            Pattern.compile("\\b(?i:order|bestelling)\\s+(?:#\\s?)?([A-Z]{2,12}(?:-\\d{3,20})+)(?![-\\w])");
+
+    /**
      * The reference written straight after the word "order" in a subject line, with nothing to
      * introduce it: "Your order  90123 is confirmed". Only ever read in a subject, where a run of
      * digits sitting next to that word is the order and not, as it would be in a body, a price, a
@@ -114,6 +124,8 @@ public final class OrderNumberRules {
         collect(HASHED, subject, found, parcelNumbers);
         collect(BARE_IN_SUBJECT, subject, found, parcelNumbers);
         collect(TRAILING_IN_SUBJECT, subject, found, parcelNumbers);
+        collect(PREFIXED_AFTER_ORDER, subject, found, parcelNumbers);
+        collect(PREFIXED_AFTER_ORDER, head(prose), found, parcelNumbers);
         // In a body, only look for the hash form near the top: shops repeat "#12345" in footers and
         // unrelated recommendations further down.
         collect(HASHED, head(prose), found, parcelNumbers);
