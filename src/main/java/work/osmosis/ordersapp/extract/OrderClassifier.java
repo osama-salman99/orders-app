@@ -62,7 +62,10 @@ public final class OrderClassifier {
                             + "|new\\s+arrivals|shop\\s+now|bekijk\\s+de\\s+collectie|weer\\s+op\\s+voorraad"
                             + "|back\\s+in\\s+stock|verlanglijst|wishlist|winkelwagen|your\\s+cart|spaaractie"
                             + "|voucher|cadeaubon|tegoedbon|expires\\s+soon|verloopt\\s+binnenkort"
-                            + "|laatste\\s+kans|last\\s+chance|% \\s?korting|\\d+%\\s+off")),
+                            + "|laatste\\s+kans|last\\s+chance|% \\s?korting|\\d+%\\s+off"
+                            // Parcelbox's "New way of receiving parcels at home" sat on the page as a
+                            // delivered order, read off "as soon as your parcel is delivered".
+                            + "|new\\s+way\\s+(?:of|to)|nieuwe\\s+manier\\s+(?:van|om)")),
             new Rejection("a service or subscription notice", compile(
                     "abonnement\\s+(?:verlengd|verloopt|opgezegd)|subscription\\s+(?:renew|expir|cancel)"
                             + "|betaling\\s+mislukt|payment\\s+(?:failed|declined)|creditcard\\s+verloopt"

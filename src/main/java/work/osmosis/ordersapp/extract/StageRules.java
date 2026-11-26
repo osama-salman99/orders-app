@@ -141,6 +141,10 @@ public final class StageRules {
                             + "|klaar\\s+voor\\s+verzending")),
             new Signal(Stage.ORDERED, compile(
                     "bedankt\\s+voor\\s+j(?:e|ouw)\\s+(?:bestelling|aankoop|order|order\\b)"
+                            // The formal "u" a shop like C&A writes in: "Hartelijk dank voor uw bestelling".
+                            + "|(?:bedankt|dank)\\s+voor\\s+uw\\s+(?:bestelling|aankoop|order)"
+                            + "|bevestiging\\s+van\\s+uw\\s+bestelling"
+                            + "|(?:we|wij)\\s+hebben\\s+uw\\s+bestelling\\s+(?:goed\\s+)?ontvangen"
                             + "|thank\\s+you\\s+for\\s+your\\s+(?:order|purchase)"
                             + "|(?:we|wij)\\s+hebben\\s+j(?:e|ouw)\\s+bestelling\\s+(?:goed\\s+)?ontvangen"
                             + "|(?:we\\s+have|we've)\\s+received\\s+your\\s+order"
@@ -224,7 +228,9 @@ public final class StageRules {
                             + "|bestelbevestiging|order\\s+confirmation"
                             + "|thank\\s+you\\s+for\\s+your\\s+order|bestelling\\s+ontvangen|order\\s+received"
                             + "|we\\s+hebben\\s+je\\s+bestelling|bevestiging\\s+van\\s+je\\s+bestelling"
-                            + "|your\\s+order\\s+(?:is\\s+)?confirmed")));
+                            + "|your\\s+order\\s+(?:is\\s+)?confirmed"
+                            + "|bevestiging\\s+van\\s+ontvangst|ontvangstbevestiging"
+                            + "|(?:bedankt|dank)\\s+voor\\s+uw\\s+bestelling")));
 
     /** How much of a body is worth reading. Past this it is footers, help links and small print. */
     private static final int BODY_OPENING = 1500;
@@ -249,7 +255,8 @@ public final class StageRules {
      *     explaining the parts of the journey that have not happened yet
      */
     public static Stage read(String subject, String text) {
-        String opening = text == null ? "" : text.substring(0, Math.min(text.length(), BODY_OPENING));
+        String opening = withoutPromises(
+                text == null ? "" : text.substring(0, Math.min(text.length(), BODY_OPENING)));
         Stage decided = firstMatch(SUBJECT_FIRST, subject);
         if (decided != Stage.UNKNOWN) {
             // PostNL titles a parcel dropped at a pickup point "Afgeleverd: je pakket van Coolblue"
@@ -282,6 +289,25 @@ public final class StageRules {
     public static boolean statesProgress(String subject) {
         return firstMatch(SUBJECT_FIRST, subject) != Stage.UNKNOWN
                 || firstMatch(STRICT, subject) != Stage.UNKNOWN;
+    }
+
+    /**
+     * A sentence about what will happen later, which says nothing about where the order is now.
+     * C&A's order confirmation explains "Zodra we uw bestelling hebben verzonden, ontvangt u van ons
+     * een verzendbevestiging", and the word "verzendbevestiging" in that promise made a parcel that
+     * had not left the shop read as shipped. Only the promise is dropped, from its first word to
+     * the end of the sentence: "We have received your order and it will be processed as soon as
+     * possible" still says the order was received.
+     */
+    private static final Pattern PROMISE = Pattern.compile(
+            "\\b(?:zodra|as\\s+soon\\s+as|once\\s+(?:your|we|it|the)|when\\s+(?:your|we|it|the)"
+                    + "|(?:u|je|jij)\\s+ontvangt|ontvangt\\s+(?:u|je)|ontvang\\s+je|krijg(?:t)?\\s+(?:u|je)"
+                    + "|you\\s+will\\s+(?:receive|get)|you'll\\s+(?:receive|get)|we\\s+will\\s+(?:send|email|let)"
+                    + "|we'll\\s+(?:send|email|let))\\b[^.!?\\n]*[.!?]?",
+            Pattern.CASE_INSENSITIVE);
+
+    static String withoutPromises(String text) {
+        return PROMISE.matcher(text).replaceAll(" ");
     }
 
     private static Stage firstMatch(List<Signal> signals, String where) {

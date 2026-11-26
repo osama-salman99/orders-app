@@ -71,6 +71,9 @@ public final class Senders {
             Map.entry("freshmarket.example", "Fresh Market"),
             Map.entry("quickmart.example", "Quickmart"),
             Map.entry("mall.example", "Mall Shop"),
+            // C&A mails from shop-c-and-a.com, which read as a shop called "Shop-c-and-a".
+            Map.entry("c-and-a.com", "C&A"),
+            Map.entry("shop-c-and-a.com", "C&A"),
             Map.entry("phones.example", "Phone Shop"),
             Map.entry("hats.example", "Hatshop"),
             Map.entry("jewels.example", "Jewel Shop"));
