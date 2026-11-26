@@ -42,6 +42,11 @@ public final class ItemRules {
                     + "|you ordered this|your order|order summary|order overview|order details"
                     + "|items ordered|your items|what you ordered|items in this (?:order|shipment)"
                     + "|in this (?:order|parcel|shipment)"
+                    // Decathlon, C&A, and Coolblue's pick-up confirmation, which names the order
+                    // number in the heading itself.
+                    + "|details van (?:de|je|jouw) bestelling|artikel\\s*overzicht"
+                    + "|(?:your order|je bestelling|jouw bestelling) (?:with|met) (?:order ?number|ordernummer|bestelnummer)"
+                    + "\\s*[#:]?\\s*[A-Z0-9-]{4,}"
                     // The heading a till receipt puts above what was carried out of the shop.
                     + "|gekochte artikelen|purchased items)\\s*:?\\s*$",
             Pattern.CASE_INSENSITIVE);
@@ -59,7 +64,13 @@ public final class ItemRules {
                     + "|^\\s*(?:bestel|order)nummer\\s*$|^\\s*besteldatum\\s*$"
                     + "|^\\s*hier wordt het bezorgd|^\\s*change (?:order|delivery)|^\\s*kan ik nog"
                     + "|^\\s*herroepingsrecht|^\\s*you may also like|^\\s*misschien vind je"
-                    + "|^\\s*(?:aanbevolen|recommended|others also)\\b",
+                    + "|^\\s*(?:aanbevolen|recommended|others also)\\b"
+                    // What a shop prints once the goods are listed: the returns note and the sign-off
+                    // (Coolblue), the buttons to change the order or ask for help (Decathlon).
+                    + "|^\\s*exchanges? (?:and|or) returns?|^\\s*ruilen (?:en|of) retourneren|^\\s*with a smile"
+                    + "|^\\s*met een glimlach|^\\s*waiting therapy|^\\s*wachttherapie"
+                    + "|^\\s*mijn bestelling wijzigen|^\\s*maak mijn profiel|^\\s*(?:naar onze )?faq\\b"
+                    + "|^\\s*neem contact op",
             Pattern.CASE_INSENSITIVE);
 
     /** A line that is only a price, which is what follows an item rather than being one. */
@@ -69,7 +80,7 @@ public final class ItemRules {
 
     /** A quantity on its own line: "1x", "2 x", "Aantal: 3". */
     private static final Pattern QUANTITY = Pattern.compile(
-            "^\\s*(?:aantal|quantity|qty)?\\s*:?\\s*\\d{1,3}\\s*(?:x|×|stuks?|pcs?)?\\s*$", Pattern.CASE_INSENSITIVE);
+            "^\\s*(?:aantal|hoeveelheid|quantity|qty)?\\s*:?\\s*\\d{1,3}\\s*(?:x|×|stuks?|pcs?)?\\s*$", Pattern.CASE_INSENSITIVE);
 
     /** Fields the shop prints beside an item; the label is not the product. */
     private static final Pattern LABELLED = Pattern.compile(
@@ -112,7 +123,12 @@ public final class ItemRules {
                     + "|^(?:view|bekijk|volg|track|download|klik|click)\\b"
                     // The marketplaces print the seller's shop name directly above the thing bought,
                     // and a seller is always named "<something> Store" there.
-                    + "|^[\\p{L}0-9][\\p{L}0-9 &.'-]{0,24}\\s+store$",
+                    + "|^[\\p{L}0-9][\\p{L}0-9 &.'-]{0,24}\\s+store$"
+                    // A split order numbers its parts and says when each is ready: Decathlon's
+                    // "Pakket 1" and "Beschikbaar vanaf 25-7-2026" sit above the first item.
+                    + "|^(?:pakket|parcel|package|zending|shipment|levering|delivery)\\s+\\d{1,2}"
+                    + "(?:\\s*(?:/|of|van)\\s*\\d{1,2})?$"
+                    + "|^(?:beschikbaar|available)\\s+(?:vanaf|from)\\b",
             Pattern.CASE_INSENSITIVE);
 
     /**
@@ -155,7 +171,9 @@ public final class ItemRules {
     private static final Pattern TRAILING_LINK = Pattern.compile("\\s*\\((?:https?://|www\\.)\\S*\\)\\s*$");
 
     /** Shops append the quantity to the name: "Acme Desk Lamp × 1". */
-    private static final Pattern TRAILING_QUANTITY = Pattern.compile("\\s*[x×]\\s*\\d{1,3}\\s*$", Pattern.CASE_INSENSITIVE);
+    // The letter x only counts with a space before it, so "160X200" and "ipx8" keep their ends.
+    private static final Pattern TRAILING_QUANTITY =
+            Pattern.compile("(?:\\s+x|\\s*×)\\s*\\d{1,3}\\s*$", Pattern.CASE_INSENSITIVE);
 
     /** How many lines past the heading the item list can plausibly still be running. */
     private static final int BLOCK_LINES = 40;
@@ -174,6 +192,9 @@ public final class ItemRules {
             return fromSubject;
         }
         List<String> items = itemsInBody(text);
+        if (items.isEmpty()) {
+            items = itemsUnderTheirPictures(text);
+        }
         if (items.isEmpty()) {
             items = itemsAboveTheTotal(text);
         }
@@ -284,7 +305,9 @@ public final class ItemRules {
             "bedrag", "amount", "totaal", "total", "subtotaal", "subtotal", "btw", "vat", "incl",
             "inclusief", "excl", "exclusief",
             // The German shops in this mailbox head the same table in their own words.
-            "preis", "anzahl", "menge", "gesamt", "summe", "mwst", "stück", "stuks");
+            "preis", "anzahl", "menge", "gesamt", "summe", "mwst", "stück", "stuks",
+            // Bedshop's "Productomschrijving Aantal" and C&A's "ARTIKEL MAAT KLEUR PRIJS".
+            "productomschrijving", "artikelomschrijving", "maat", "kleur", "size", "colour", "color");
 
     private static List<String> itemsFrom(String[] lines, int start) {
         List<String> items = new ArrayList<>();
@@ -302,6 +325,50 @@ public final class ItemRules {
             }
         }
         return items;
+    }
+
+    /**
+     * The items of a shop that shows each one as a picture with its name below: IKEA. Flattened, the
+     * picture leaves its description in brackets and the name follows on the next line, identical —
+     * "[FJELLA]", "FJELLA", then what it is, "lamp shade", then the price. A logo or a button never
+     * repeats itself like that, and a price within the next few lines is required as well, so only
+     * things that were bought are read. Every IKEA order was untitled before.
+     */
+    private static List<String> itemsUnderTheirPictures(String text) {
+        List<String> items = new ArrayList<>();
+        if (text == null || text.isBlank()) {
+            return items;
+        }
+        String[] lines = text.lines().map(String::trim).filter(line -> !line.isEmpty()).toArray(String[]::new);
+        for (int i = 0; i + 1 < lines.length && items.size() < 9; i++) {
+            String line = lines[i];
+            if (!(line.startsWith("[") && line.endsWith("]")) || !lines[i + 1].equals(line.substring(1, line.length() - 1))) {
+                continue;
+            }
+            String name = tidy(lines[i + 1]);
+            if (!isProductName(name) || !priceWithin(lines, i + 2, 3)) {
+                continue;
+            }
+            if (i + 2 < lines.length && WHAT_IT_IS.matcher(lines[i + 2]).matches()) {
+                name = name + " " + lines[i + 2];
+            }
+            if (!containsIgnoringCase(items, name)) {
+                items.add(name);
+            }
+        }
+        return items;
+    }
+
+    /** "lamp shade", "shelf with doors": a few plain words saying what the named thing is. */
+    private static final Pattern WHAT_IT_IS = Pattern.compile("^\\p{Ll}[\\p{L} ,'-]{2,40}$");
+
+    private static boolean priceWithin(String[] lines, int from, int count) {
+        for (int i = from; i < Math.min(lines.length, from + count); i++) {
+            if (lines[i].matches(".*(?:€|\\$|£)\\s*\\d.*|.*\\d[.,]\\d{2}\\s*(?:€|eur)\\s*$")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -367,7 +434,9 @@ public final class ItemRules {
     }
 
     private static final Pattern TRAILING_PRICE = Pattern.compile(
-            "\\s+(?:\\d{1,3}\\s*(?:x|×|stuks?|pcs?)?\\s+)?(?:€|\\$|£|eur|usd)\\s*[0-9][0-9.,]*\\s*[A-Z]?\\s*$",
+            "\\s+(?:\\d{1,3}\\s*(?:x|×|stuks?|pcs?)?\\s+)?(?:€|\\$|£|eur|usd)\\s*[0-9][0-9.,]*\\s*[A-Z]?\\s*$"
+                    // Coolblue writes the amount with no currency at all: "… Bureaulamp (link) 25.00".
+                    + "|(?<=\\))\\s+[0-9]{1,5}[.,][0-9]{2}\\s*$",
             Pattern.CASE_INSENSITIVE);
 
     /** The nearest line at or above {@code from} that has anything on it. */
@@ -443,7 +512,7 @@ public final class ItemRules {
             return false;
         }
         // A price sitting on the same line as words is a specification or a total, not a name.
-        if (line.matches(".*[€$£]\\s*\\d.*")) {
+        if (line.matches(".*[€$£]\\s*\\d.*|.*\\d\\s*(?:€|eur\\b).*")) {
             return false;
         }
         // Product names are noun phrases. Anything written as a sentence to the reader is the shop
