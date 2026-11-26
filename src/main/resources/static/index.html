@@ -406,8 +406,9 @@
    * A day's date as the rail beside its orders shows it: the day of the month big, then the month,
    * then the weekday — or "Today" and its neighbours, which are what the reader actually thinks in.
    */
-  function dayMark(iso) {
+  function dayMark(iso, untilIso) {
     var d = parseDay(iso);
+    if (untilIso) { return windowMark(d, parseDay(untilIso)); }
     var mark = text('div', 'daymark');
     mark.setAttribute('role', 'heading');
     mark.setAttribute('aria-level', '2');
@@ -419,6 +420,34 @@
     mark.appendChild(text('span', 'dwk' + (near ? ' is-near' : ''), near || DAY[d.getDay()].slice(0, 3)));
     for (var i = 0; i < mark.children.length; i++) { mark.children[i].setAttribute('aria-hidden', 'true'); }
     return mark;
+  }
+
+  /**
+   * A shop's window rather than its day — "4 to 5 working days" read off the confirmation — as the rail shows it:
+   * "2–3", "Dec", "Wed–Thu". The first day is where the order sits on the timeline; the rest of the window is the
+   * answer to "when is it coming", which a single date would have hidden.
+   */
+  function windowMark(d, u) {
+    var mark = text('div', 'daymark is-window');
+    mark.setAttribute('role', 'heading');
+    mark.setAttribute('aria-level', '2');
+    var sameMonth = d.getMonth() === u.getMonth();
+    var year = d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear();
+    mark.setAttribute('aria-label', 'Between ' + dayText(isoOf(d)) + ' and ' + dayText(isoOf(u)));
+    var num = text('span', 'dnum', d.getDate() + '\u2013' + u.getDate());
+    if (String(d.getDate()).length + String(u.getDate()).length > 2) { num.classList.add('is-long'); }
+    mark.appendChild(num);
+    mark.appendChild(text('span', 'dmon', (sameMonth ? MON[d.getMonth()] : MON[d.getMonth()] + '\u2013' + MON[u.getMonth()]) + year));
+    mark.appendChild(text('span', 'dwk is-near', DAY[d.getDay()].slice(0, 3) + '\u2013' + DAY[u.getDay()].slice(0, 3)));
+    for (var i = 0; i < mark.children.length; i++) { mark.children[i].setAttribute('aria-hidden', 'true'); }
+    return mark;
+  }
+
+  /** The last day of a window still ahead, for an order that has one and sits on its first day. */
+  function windowEnd(order) {
+    if (order.finished || order.dateAssumed || !order.expectedFrom || !order.expectedTo) { return null; }
+    if (order.expectedTo <= order.expectedFrom || order.sortDate !== order.expectedFrom) { return null; }
+    return daysFromToday(order.expectedTo) - daysFromToday(order.expectedFrom) <= 14 ? order.expectedTo : null;
   }
 
   /**
@@ -567,9 +596,12 @@
       // Everything below this line is still to come. The list is already in date order, so the
       // marker belongs at the first order that is not in the past.
       if (!nowMarkPlaced && order.sortDate >= todayIso) { placeNow(); }
-      if (order.sortDate !== lastDay) {
-        lastDay = order.sortDate;
-        startDay(dayMark(order.sortDate), order.sortDate < todayIso ? 'is-past' : '');
+      // Orders sharing a day but not a window each get a rail of their own: the rail states the window.
+      var until = windowEnd(order);
+      var key = order.sortDate + (until ? '/' + until : '');
+      if (key !== lastDay) {
+        lastDay = key;
+        startDay(dayMark(order.sortDate, until), order.sortDate < todayIso ? 'is-past' : '');
       }
       slips.appendChild(entryOf(order));
     });

@@ -333,6 +333,11 @@ button {
     font-stretch: 62%;
 }
 
+/* A window: "2–3" stays in the number's own type, smaller once it holds four digits, so it keeps to the rail. */
+.daymark.is-window .dnum.is-long {
+    font-size: 30px;
+}
+
 .daymark.is-undated {
     font-size: 15px;
     font-weight: 700;
@@ -1472,6 +1477,14 @@ button {
 
     .daymark .dnum {
         font-size: 34px;
+    }
+
+    .daymark.is-window .dnum {
+        font-size: 28px;
+    }
+
+    .daymark.is-window .dnum.is-long {
+        font-size: 21px;
     }
 
     .daymark .dmon,
