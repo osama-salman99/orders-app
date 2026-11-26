@@ -56,6 +56,12 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // ArchiveReplay reads a copy of the mail archive only when told where it is.
+    ['replay.dir', 'replay.out', 'replay.self'].each { key ->
+        if (System.getProperty(key) != null) {
+            systemProperty key, System.getProperty(key)
+        }
+    }
 }
 
 // Bake the build version into every page's badge and into the /version resource (from
