@@ -201,7 +201,7 @@ public final class ItemRules {
         if (items.isEmpty()) {
             return null;
         }
-        String first = items.get(0);
+        String first = shortName(items.get(0));
         // The count is only worth printing when the rest of the block was as clean as the first line,
         // so an implausibly long list is reported as a name alone rather than as a wrong number.
         if (items.size() == 1 || items.size() > 8) {
@@ -209,6 +209,25 @@ public final class ItemRules {
         }
         return first + " +" + (items.size() - 1) + " more";
     }
+
+    /**
+     * The product's name without the shop's sales copy hung after it: "Nova Bureaulamp BL-100 -
+     * LED leeslamp - Desk Light" is a Nova Bureaulamp BL-100, and "NOVA Wireless 3.0
+     * USB Adapter Plus | WA-200" a NOVA Wireless 3.0 USB Adapter Plus. Cut at the first spaced dash
+     * or bar, but only when what is left still names a thing in at least two words.
+     */
+    static String shortName(String name) {
+        Matcher m = SALES_COPY.matcher(name);
+        if (m.find()) {
+            String head = name.substring(0, m.start()).trim();
+            if (head.length() >= 8 && countWords(head) >= 2) {
+                return head;
+            }
+        }
+        return name;
+    }
+
+    private static final Pattern SALES_COPY = Pattern.compile("\\s+(?:-{1,2}|–|—|\\|)\\s+");
 
     private static String fromSubject(String subject) {
         if (subject == null) {
