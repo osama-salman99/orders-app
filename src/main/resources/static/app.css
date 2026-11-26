@@ -708,6 +708,10 @@ button {
     animation: picture-in 0.2s ease;
 }
 
+.thumb.was-drawn img {
+    animation: none;
+}
+
 @keyframes picture-in {
     from { opacity: 0; }
 }

@@ -294,21 +294,27 @@
    * the item's picture takes its place once the picture has actually been drawn. A picture that
    * never arrives just leaves the letter.
    */
+  var drawn = {};
   function slotOf(order) {
     var slot = text('span', 'thumb');
     slot.appendChild(text('span', 'initial', (order.shop || '?').trim().charAt(0).toUpperCase() || '?'));
     slot.firstChild.setAttribute('aria-hidden', 'true');
     if (order.image) {
       var img = document.createElement('img');
+      // A picture this page has already drawn is shown at once when the list is redrawn (coming back to the app
+      // after mail arrived): waiting for its load event again flashed the shop's letter for a frame on every row.
+      if (drawn[order.image]) {
+        slot.classList.add('has-picture', 'was-drawn');
+      }
       // Fetched as its row nears the screen, not all at once: the list opens on a handful of its 170-odd rows, and
       // the pictures are shops' full-size ones (up to 240 KB each for a 56 px square).
       img.loading = 'lazy';
-      img.decoding = 'async';
+      img.decoding = drawn[order.image] ? 'sync' : 'async';
       img.src = order.image;
       img.alt = '';
       img.setAttribute('aria-hidden', 'true');
-      img.addEventListener('load', function () { slot.classList.add('has-picture'); });
-      img.addEventListener('error', function () { slot.removeChild(img); });
+      img.addEventListener('load', function () { drawn[order.image] = true; slot.classList.add('has-picture'); });
+      img.addEventListener('error', function () { slot.classList.remove('has-picture', 'was-drawn'); slot.removeChild(img); });
       slot.appendChild(img);
     }
     return slot;
