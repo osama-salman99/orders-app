@@ -736,11 +736,6 @@
     return block;
   }
 
-  /**
-   * Where the parcel is on its way, as four stops on a line, for an order that is travelling or
-   * arrived. Returned, cancelled, re-ordered or missing orders get none: the heading says what
-   * happened to them, and a half-filled line would suggest they are still on the way.
-   */
   /** Which of the four stops an order has reached, or undefined for one that left the line. */
   function stopOf(order) {
     return { UNKNOWN: 0, ORDERED: 0, QUIET: 0, PROCESSING: 0, SHIPPED: 1, OUT_FOR_DELIVERY: 2, READY_FOR_PICKUP: 2, DELIVERED: 3 }[order.stage];
@@ -750,6 +745,11 @@
     return ['Ordered', 'Shipped', order.stage === 'READY_FOR_PICKUP' ? 'Ready for pickup' : 'Out for delivery', 'Delivered'];
   }
 
+  /**
+   * Where the parcel is on its way, as four stops on a line, for an order that is travelling or
+   * arrived. Returned, cancelled, re-ordered or missing orders get none: the heading says what
+   * happened to them, and a half-filled line would suggest they are still on the way.
+   */
   function trackOf(order) {
     var at = stopOf(order);
     if (at === undefined) { return null; }
