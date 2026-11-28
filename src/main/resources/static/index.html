@@ -819,6 +819,22 @@
     return wrapper;
   }
 
+  /**
+   * The carrier's page for an order still on its way, as a button beside "Mark as delivered": where is it
+   * is the other thing an open order is opened for. Only for one followable parcel; several stay listed
+   * in the parcel card, each with its own link.
+   */
+  function trackLink(order) {
+    var followable = order.parcels.filter(function (p) { return p.url; });
+    if (order.finished || followable.length !== 1) { return null; }
+    var link = text('a', 'mark is-toned tone-moving', 'Track parcel');
+    link.href = followable[0].url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', 'Track parcel ' + followable[0].number + ' (opens a new tab)');
+    return link;
+  }
+
   /** Setting aside mail that looks like an order and is not one: it leaves the list and the numbers. */
   function dismissControl(order) {
     var wrapper = text('div', 'mark-row');
@@ -1006,8 +1022,13 @@
     // the reason an open order is looked at, and a mark made by mistake is taken back from the toast.
     // The rarer answers stay folded below it, and so does every answer on a finished order (see
     // markChoice for which way round marking goes there).
-    var main = mainMark(order);
-    if (main) { summary.appendChild(main); }
+    // Beside it, the carrier's tracking page, when there is one parcel to follow: the other reason.
+    var main = mainMark(order), follow = trackLink(order);
+    if (main || follow) {
+      var mainRow = main || text('div', 'mark-row is-main');
+      if (follow) { mainRow.insertBefore(follow, mainRow.firstChild); mainRow.classList.add('has-track'); }
+      summary.appendChild(mainRow);
+    }
     var answers = text('div', 'mark-row is-rare');
     if (!main) { answers.appendChild(markControl(order)); }
     // The two rarer answers only on an order that is still outstanding: a delivered order was
@@ -1032,7 +1053,7 @@
         var row = text('div', 'parcel');
         row.appendChild(text('span', 'carrier', parcel.carrier || 'Carrier unknown'));
         row.appendChild(text('span', 'num', parcel.number));
-        if (parcel.url) {
+        if (parcel.url && !follow) {   // else it is the button above, not said twice
           var link = text('a', null, 'Track it');
           link.href = parcel.url;
           link.target = '_blank';

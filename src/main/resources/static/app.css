@@ -1110,6 +1110,27 @@ button {
     font-weight: 700;
 }
 
+.mark-row.is-main.has-track {
+    grid-template-columns: 1fr 1fr;
+}
+
+.mark-row.is-main .mark-note {
+    grid-column: 1 / -1;
+}
+
+.mark-row.is-main .mark-note:empty {
+    display: none;
+}
+
+/* The tracking link looks like the button beside it. */
+.mark-row.is-main a.mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    text-decoration: none;
+}
+
 /* The answers, folded away under a quiet line of text. */
 .more {
     margin-top: 16px;
