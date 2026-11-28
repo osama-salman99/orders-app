@@ -355,7 +355,12 @@
     // Each fact its own item, spaced apart, rather than one string strung together with dots.
     var meta = text('div', 'meta');
     if (order.total) { meta.appendChild(text('span', 'amount', order.total)); }
-    if (order.orderNumber) { meta.appendChild(text('span', null, order.orderNumber)); }
+    // The order number is on the order's own page; in the list it is shown only when it is what the
+    // reader searched for, so they can see why the row matched.
+    var needle = document.getElementById('filter').value.trim().toLowerCase();
+    if (order.orderNumber && needle && order.orderNumber.toLowerCase().indexOf(needle) >= 0) {
+      meta.appendChild(text('span', null, order.orderNumber));
+    }
     if (order.parcels.length > 1) { meta.appendChild(text('span', null, order.parcels.length + ' parcels')); }
     if (meta.childNodes.length) { words.appendChild(meta); }
 
