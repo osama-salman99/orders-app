@@ -673,6 +673,22 @@
     return wrapper;
   }
 
+  /**
+   * A number a shop or carrier will ask for, copied with one tap: long-pressing to select it is fiddly
+   * on a phone. The shown element goes inside a plain button, so it keeps its look.
+   */
+  function copyOnTap(shown, value, what) {
+    var button = text('button', 'copy');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Copy ' + what.toLowerCase() + ' ' + value);
+    button.appendChild(shown);
+    button.addEventListener('click', function () {
+      if (!navigator.clipboard) { return; }
+      navigator.clipboard.writeText(value).then(function () { say(what + ' copied'); }, function () {});
+    });
+    return button;
+  }
+
   /** "in 3 days", "2 weeks ago": how far the expected day is from today, in the unit that reads best. */
   function distanceText(iso) {
     var days = daysFromToday(iso);
@@ -1009,7 +1025,7 @@
     }
     var figs = text('div', 'figs');
     if (order.total) { figs.appendChild(text('span', 'fig total', order.total)); }
-    if (order.orderNumber) { figs.appendChild(figure('number', 'Order number', order.orderNumber)); }
+    if (order.orderNumber) { figs.appendChild(copyOnTap(figure('number', 'Order number', order.orderNumber), order.orderNumber, 'Order number')); }
     figs.appendChild(figure('mail', 'Emails about this order', String(order.emailCount)));
     summary.appendChild(figs);
     if (order.replacedBy) {
@@ -1052,7 +1068,7 @@
       order.parcels.forEach(function (parcel) {
         var row = text('div', 'parcel');
         row.appendChild(text('span', 'carrier', parcel.carrier || 'Carrier unknown'));
-        row.appendChild(text('span', 'num', parcel.number));
+        row.appendChild(copyOnTap(text('span', 'num', parcel.number), parcel.number, 'Parcel number'));
         if (parcel.url && !follow) {   // else it is the button above, not said twice
           var link = text('a', null, 'Track it');
           link.href = parcel.url;
@@ -1609,6 +1625,15 @@
     box.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(hideToast, 6000);
+  }
+  /** A short word in the toast, with nothing to undo. */
+  function say(message) {
+    var box = document.getElementById('toast');
+    box.textContent = '';
+    box.appendChild(text('span', 'toastmsg', message));
+    box.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 2000);
   }
   function hideToast() {
     clearTimeout(toastTimer);
