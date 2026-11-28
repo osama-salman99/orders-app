@@ -448,13 +448,51 @@ button {
     color: var(--ink-2);
 }
 
+.status[hidden] {
+    display: none;
+}
+
+/* A round dot, as every app in the fleet marks a state. (It was a square, and an empty one for a
+   placed order, which beside the button read as a box waiting to be ticked.) */
 .status::before {
     content: "";
-    width: 9px;
-    height: 9px;
-    border-radius: 2px;
-    border: 2px solid currentColor;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 0;
+    background: currentColor;
     flex: none;
+}
+
+/* An order on its way: the word, then the four stops of its page as a short bar. */
+.status.has-steps {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.status.has-steps::before {
+    display: none;
+}
+
+.steps {
+    display: flex;
+    gap: 3px;
+}
+
+.steps i {
+    width: 18px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--rule-strong);
+}
+
+.steps i.is-on {
+    background: var(--moving);
+}
+
+.status.is-late .steps i.is-on {
+    background: var(--trouble);
 }
 
 .status.is-moving,

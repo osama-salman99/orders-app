@@ -367,7 +367,18 @@
     // button is always an answer to the state printed above it.
     var side = text('div', 'entryside');
     var state = statusOf(order);
-    side.appendChild(text('span', 'status ' + state.mood, state.label));
+    var status = text('span', 'status ' + state.mood, state.label);
+    side.appendChild(status);
+    // An order on its way shows how far along it is: the four stops of its own page as a short bar
+    // under the word, instead of a mark that read as an unticked box beside the button.
+    var at = stopOf(order);
+    if (!isDone(order) && at !== undefined) {
+      status.classList.add('has-steps');
+      var steps = text('span', 'steps');
+      steps.setAttribute('aria-hidden', 'true');
+      for (var s = 0; s < 4; s++) { steps.appendChild(text('i', s <= at ? 'is-on' : null)); }
+      status.appendChild(steps);
+    }
 
     // A finished row carries no button. "Never arrived" and taking a mark back both live on the
     // order's own page: in the list they put an "Undo" beside every delivered order, a hundred small
@@ -709,10 +720,19 @@
    * arrived. Returned, cancelled, re-ordered or missing orders get none: the heading says what
    * happened to them, and a half-filled line would suggest they are still on the way.
    */
+  /** Which of the four stops an order has reached, or undefined for one that left the line. */
+  function stopOf(order) {
+    return { UNKNOWN: 0, ORDERED: 0, QUIET: 0, PROCESSING: 0, SHIPPED: 1, OUT_FOR_DELIVERY: 2, READY_FOR_PICKUP: 2, DELIVERED: 3 }[order.stage];
+  }
+
+  function stopsOf(order) {
+    return ['Ordered', 'Shipped', order.stage === 'READY_FOR_PICKUP' ? 'Ready for pickup' : 'Out for delivery', 'Delivered'];
+  }
+
   function trackOf(order) {
-    var at = { UNKNOWN: 0, ORDERED: 0, QUIET: 0, PROCESSING: 0, SHIPPED: 1, OUT_FOR_DELIVERY: 2, READY_FOR_PICKUP: 2, DELIVERED: 3 }[order.stage];
+    var at = stopOf(order);
     if (at === undefined) { return null; }
-    var stops = ['Ordered', 'Shipped', order.stage === 'READY_FOR_PICKUP' ? 'Ready for pickup' : 'Out for delivery', 'Delivered'];
+    var stops = stopsOf(order);
     var list = text('ol', 'track' + (at === 3 ? ' is-arrived' : ''));
     list.setAttribute('aria-label', 'Progress: ' + stops[at]);
     stops.forEach(function (name, i) {
@@ -911,6 +931,9 @@
     var state = statusOf(order);
     stageLine.textContent = state.label;
     stageLine.className = 'status ' + state.mood;
+    // Said once: when the line of stops below already lights up this very word, the heading leaves it
+    // to them, and keeps it only when it adds something (late, PostNL's slot, a state off the line).
+    stageLine.hidden = stopOf(order) !== undefined && stopsOf(order)[stopOf(order)] === state.label;
 
     var summary = text('section', 'sheet');
     // Beside the name rather than above it: what was bought is the thing being looked at, and the
