@@ -1091,6 +1091,25 @@ button {
     margin-top: 10px;
 }
 
+/* The main answer for an order on its way, the width of the sheet and easy to reach. */
+.mark-row.is-main {
+    display: grid;
+    gap: 8px;
+}
+
+.mark-row.is-main + .more {
+    margin-top: 4px;
+    padding-top: 0;
+    border-top: 0;
+}
+
+.mark-row.is-main .mark {
+    width: 100%;
+    height: 50px;
+    font-size: 16px;
+    font-weight: 700;
+}
+
 /* The answers, folded away under a quiet line of text. */
 .more {
     margin-top: 16px;

@@ -787,6 +787,38 @@
     return wrapper;
   }
 
+  /**
+   * "Mark as delivered" for an order still on its way, as the page's main button. Marked, the order is
+   * dealt with, so the page goes back to the list it came from, with the Undo that a mark made there
+   * gets: what comes next is the rest of the list, not this order again.
+   */
+  function mainMark(order) {
+    var choice = markChoice(order);
+    if (order.finished || choice.undo || choice.what !== 'delivered' || !choice.on) { return null; }
+    var wrapper = text('div', 'mark-row is-main');
+    var button = text('button', 'mark is-toned tone-done', choice.long);
+    button.type = 'button';
+    var note = text('span', 'mark-note', '');
+    button.addEventListener('click', function () {
+      button.disabled = true;
+      sendMark(order, choice.what, true, false)
+        .then(function (updated) {
+          remember(updated);
+          if (openId === order.id && !detailView.hidden) { showList(); }   // unless the reader moved on
+          offerUndo('Marked delivered: ' + (order.shop || 'order'),
+              function () { return sendMark(updated, choice.what, false, false); });
+        })
+        .catch(function (err) {
+          button.disabled = false;
+          note.textContent = 'That did not save.';   // the strip above says why
+          problem(err);
+        });
+    });
+    wrapper.appendChild(button);
+    wrapper.appendChild(note);
+    return wrapper;
+  }
+
   /** Setting aside mail that looks like an order and is not one: it leaves the list and the numbers. */
   function dismissControl(order) {
     var wrapper = text('div', 'mark-row');
@@ -970,11 +1002,14 @@
     order.replaces.forEach(function (earlier) {
       summary.appendChild(sentenceAbout('Replaces ', earlier, ', which never arrived.'));
     });
-    // Every answer is folded away: one stray tap on a phone should not file an order as arrived.
-    // Marking it is always offered, and on a shop-confirmed order it is the more useful of the two
-    // directions: see markChoice for which way round it goes.
+    // The one common answer, that an order still on its way has arrived, sits out in the open: it is
+    // the reason an open order is looked at, and a mark made by mistake is taken back from the toast.
+    // The rarer answers stay folded below it, and so does every answer on a finished order (see
+    // markChoice for which way round marking goes there).
+    var main = mainMark(order);
+    if (main) { summary.appendChild(main); }
     var answers = text('div', 'mark-row is-rare');
-    answers.appendChild(markControl(order));
+    if (!main) { answers.appendChild(markControl(order)); }
     // The two rarer answers only on an order that is still outstanding: a delivered order was
     // real, and a finished one has nothing left to wait for.
     if (!order.dismissed && !order.finished) {
