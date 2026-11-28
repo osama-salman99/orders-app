@@ -1042,7 +1042,11 @@
     var main = mainMark(order), follow = trackLink(order);
     if (main || follow) {
       var mainRow = main || text('div', 'mark-row is-main');
-      if (follow) { mainRow.insertBefore(follow, mainRow.firstChild); mainRow.classList.add('has-track'); }
+      if (follow) {
+        mainRow.insertBefore(follow, mainRow.firstChild);
+        // Two halves only beside "Mark as delivered"; alone (an order said never to have come) it spans the card.
+        if (main) { mainRow.classList.add('has-track'); }
+      }
       summary.appendChild(mainRow);
     }
     var answers = text('div', 'mark-row is-rare');
