@@ -1131,8 +1131,13 @@ button {
     font-weight: 700;
 }
 
+/* Two equal halves: plain 1fr columns grow to fit their words, so the longer label got the wider button. */
 .mark-row.is-main.has-track {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mark-row.is-main.has-track .mark {
+    padding: 0 8px;
 }
 
 .mark-row.is-main .mark-note {
