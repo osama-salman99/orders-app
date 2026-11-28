@@ -669,6 +669,18 @@
     return days > 0 ? 'in ' + amount : amount + ' ago';
   }
 
+  /**
+   * How far off a shop's window is: "in 4–5 days" for one still ahead, so it says the same as the
+   * "2–3" on the rail. Measuring only to its last day said "in 5 days" for a parcel that can come in 4.
+   * Once the window has begun, or when its ends read in different units, the last day is what counts.
+   */
+  function windowDistance(fromIso, toIso) {
+    var a = daysFromToday(fromIso), b = daysFromToday(toIso);
+    if (a >= 2 && b < 14) { return 'in ' + a + '–' + b + ' days'; }
+    if (a <= 1 && b >= 2) { return b < 14 ? 'within ' + b + ' days' : distanceText(toIso); }
+    return distanceText(toIso);
+  }
+
   /** The expected day, big, with how far off it is and PostNL's slot underneath. */
   function whenBlock(order) {
     var block = text('div', 'whenbig');
@@ -682,7 +694,7 @@
       day.setAttribute('aria-label', 'Expected ' + day.textContent);
       words.appendChild(day);
       var under = [];
-      var off = distanceText(order.expectedTo || order.expectedFrom);
+      var off = range ? windowDistance(order.expectedFrom, order.expectedTo) : distanceText(order.expectedFrom);
       if (off) { under.push(off); }
       if (order.carrierWindow && !order.finished) { under.push(order.carrierWindow); }
       if (order.dateAssumed) { under.push('date guessed from the emails'); }
