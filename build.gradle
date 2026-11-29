@@ -46,6 +46,10 @@ dependencies {
     // a number glued to the label beside it.
     implementation 'org.jsoup:jsoup:1.24.1'
 
+    // Lets Java read the WebP photographs most shops send, so they can be stored at the size the page shows them
+    // (PictureShrinker). Reading only; what is stored is written as an ordinary JPEG.
+    implementation 'com.twelvemonkeys.imageio:imageio-webp:3.15.3'
+
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     // An in-memory database for the tests that start the whole app (the wall's tests); production uses PostgreSQL.
     testRuntimeOnly 'com.h2database:h2'

@@ -36,6 +36,8 @@ public class ImageWarmer {
     private final ShutdownSignal shutdown;
     private final Leader leader;
 
+    private boolean shrunkStored;
+
     public ImageWarmer(OrderRepository orders, ProductImages images, ShutdownSignal shutdown, Leader leader) {
         this.orders = orders;
         this.images = images;
@@ -48,6 +50,14 @@ public class ImageWarmer {
         // Only the copy holding the lock fetches; see Leader.
         if (!leader.holds()) {
             return;
+        }
+        // Once a start: the pictures stored large before they were kept at the size the page shows them.
+        if (!shrunkStored) {
+            shrunkStored = true;
+            int shrunk = images.shrinkStored(() -> shutdown.requested() || Thread.currentThread().isInterrupted());
+            if (shrunk > 0) {
+                log.info("Shrank {} stored product picture(s) to the size the page shows", shrunk);
+            }
         }
         int tried = 0;
         int fetched = 0;

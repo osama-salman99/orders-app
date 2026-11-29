@@ -12,11 +12,14 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -141,14 +144,14 @@ public class ProductImages {
             if (bytes.length == 0 || bytes.length > MAX_BYTES) {
                 return give(failure, url, bytes.length == 0 ? "sent nothing" : "sent too much");
             }
-            Path target = root.resolve(nameOf(url) + "." + extensionOf(type));
-            Path temp = Files.createTempFile(root, "fetching-", ".part");
-            try {
-                Files.write(temp, bytes);
-                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-            } finally {
-                Files.deleteIfExists(temp);
+            // Kept at the size the page shows it, not the size the shop made it; see PictureShrinker.
+            Optional<byte[]> small = PictureShrinker.smaller(bytes);
+            if (small.isPresent()) {
+                bytes = small.get();
+                type = "image/jpeg";
             }
+            Path target = root.resolve(nameOf(url) + "." + extensionOf(type));
+            store(target, bytes);
             Files.deleteIfExists(failure);
             return Optional.of(new Stored(target, type));
         } catch (InterruptedException e) {
@@ -159,6 +162,61 @@ public class ProductImages {
             return Optional.empty();
         } catch (Exception e) {
             return give(failure, url, e.toString());
+        }
+    }
+
+    /**
+     * Shrinks the pictures stored at the size the shop sent them, before PictureShrinker existed; how many it shrank.
+     * A picture is swapped for its small copy in one move, so a request at that moment gets one or the other whole.
+     */
+    public int shrinkStored(BooleanSupplier stop) {
+        List<Path> files;
+        try (Stream<Path> listing = Files.list(root)) {
+            files = listing.toList();
+        } catch (IOException e) {
+            log.warn("Could not list the stored pictures: {}", e.toString());
+            return 0;
+        }
+        int shrunk = 0;
+        for (Path file : files) {
+            if (stop.getAsBoolean()) {
+                break;
+            }
+            String name = file.getFileName().toString();
+            int dot = name.lastIndexOf('.');
+            if (dot <= 0 || !SHRINKABLE.contains(name.substring(dot + 1))) {
+                continue;
+            }
+            try {
+                if (Files.size(file) <= PictureShrinker.SMALL_ENOUGH) {
+                    continue;
+                }
+                Optional<byte[]> small = PictureShrinker.smaller(Files.readAllBytes(file));
+                if (small.isEmpty()) {
+                    continue;
+                }
+                Path target = root.resolve(name.substring(0, dot) + ".jpg");
+                store(target, small.get());
+                if (!target.equals(file)) {
+                    Files.deleteIfExists(file);
+                }
+                shrunk++;
+            } catch (IOException e) {
+                log.debug("Left {} as it is: {}", name, e.toString());
+            }
+        }
+        return shrunk;
+    }
+
+    private static final Set<String> SHRINKABLE = Set.of("jpg", "png", "webp", "gif");
+
+    private void store(Path target, byte[] bytes) throws IOException {
+        Path temp = Files.createTempFile(root, "fetching-", ".part");
+        try {
+            Files.write(temp, bytes);
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 
