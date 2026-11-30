@@ -45,6 +45,8 @@ public final class ItemRules {
                     // Decathlon, C&A, and Coolblue's pick-up confirmation, which names the order
                     // number in the heading itself.
                     + "|details van (?:de|je|jouw) bestelling|artikel\\s*overzicht"
+                    // The Corner Pharmacy: "Inhoud van uw bestelling", then "Ordernr: ..." above the items.
+                    + "|inhoud van (?:uw|je|jouw) bestelling"
                     + "|(?:your order|je bestelling|jouw bestelling) (?:with|met) (?:order ?number|ordernummer|bestelnummer)"
                     + "\\s*[#:]?\\s*[A-Z0-9-]{4,}"
                     // The heading a till receipt puts above what was carried out of the shop.
@@ -57,7 +59,7 @@ public final class ItemRules {
      * under a heading called "Order Summary", which is otherwise a perfectly good place to start.
      */
     private static final Pattern BLOCK_END = Pattern.compile(
-            "^\\s*(?:sub)?(?:totaal|total)\\b|^\\s*verzendkosten|^\\s*shipping\\b|^\\s*delivery\\s+(?:free|costs?)"
+            "^\\s*(?:sub[- ]?)?(?:totaal|total)\\b|^\\s*verzendkosten|^\\s*shipping\\b|^\\s*delivery\\s+(?:free|costs?)"
                     + "|^\\s*bezorgadres|^\\s*afleveradres|^\\s*factuuradres|^\\s*invoice address"
                     + "|^\\s*(?:delivery|billing|shipping) address|^\\s*ship to\\b|^\\s*je hebt betaald"
                     + "|^\\s*betaal(?:methode|wijze)|^\\s*payment|^\\s*order (?:number|date|id|total)\\s*$"
@@ -84,7 +86,7 @@ public final class ItemRules {
 
     /** Fields the shop prints beside an item; the label is not the product. */
     private static final Pattern LABELLED = Pattern.compile(
-            "^\\s*(?:bestelnummer|ordernummer|bestelling|order(?:\\s*(?:number|no|id|date))?|verkoper|seller"
+            "^\\s*(?:bestelnummer|ordernummer|(?:order|bestel)nr\\.?|bestelling|order(?:\\s*(?:number|no|id|date))?|verkoper|seller"
                     + "|bezorgdatum|leverdatum|verwachte?\\s+\\w+|delivery(?:\\s+\\w+)?|levering|prijs|price"
                     + "|artikelnummer|artikelnr\\.?|art\\.?\\s*(?:nr|no)\\.?|item\\s*(?:number|no)"
                     + "|kleur|colou?r|maat|size|sold by|verzonden door"
@@ -168,6 +170,8 @@ public final class ItemRules {
             Pattern.CASE_INSENSITIVE);
 
     /** A link is written "name (https://…)" once the HTML has been flattened. */
+    private static final Pattern LINK_ONLY = Pattern.compile("^<?(?:https?://|www\\.)\\S*>?$", Pattern.CASE_INSENSITIVE);
+
     private static final Pattern TRAILING_LINK = Pattern.compile("\\s*\\((?:https?://|www\\.)\\S*\\)\\s*$");
 
     /** Shops append the quantity to the name: "Acme Desk Lamp × 1". */
@@ -508,6 +512,10 @@ public final class ItemRules {
 
     private static boolean isProductName(String line) {
         if (line.length() < 3 || line.length() > 90) {
+            return false;
+        }
+        // A plain-text email puts each product's link on a line of its own: "<https://…>".
+        if (LINK_ONLY.matcher(line).matches()) {
             return false;
         }
         if (line.chars().noneMatch(Character::isLetter)) {
