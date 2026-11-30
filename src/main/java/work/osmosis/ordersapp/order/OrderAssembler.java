@@ -163,6 +163,9 @@ public class OrderAssembler {
         matched.addAll(ordersThatMentioned(email, facts));
         if (onlyItsOwn(email, matched)) {
             Long home = openOrderOfTheShop(email);
+            if (home == null && wanted.stream().allMatch(claim -> claim.startsWith("solo:"))) {
+                home = theOrderJustPlaced(email, facts);
+            }
             if (home != null) {
                 matched.add(home);
             }
@@ -307,6 +310,33 @@ public class OrderAssembler {
                 .max(Comparator.comparing(Order::getFirstEmailAt))
                 .map(Order::getId)
                 .orElse(null);
+    }
+
+    /**
+     * The order a shop's numberless follow-up is about, when it comes straight after one.
+     *
+     * <p>Many shops send a second note minutes after the confirmation — "Thank you for your order!",
+     * "Your package is shipping tomorrow" — that names neither the order nor a parcel. On its own it
+     * became an order of its own, a blank twin of the real one next to it. So it joins the shop's
+     * order with a number that began in the three hours before it, but only when there is exactly
+     * one: two orders placed at the same shop that close together leave it on its own, because
+     * nothing says which of the two it is about.
+     */
+    private Long theOrderJustPlaced(ReceivedEmail email, EmailFacts facts) {
+        if (facts.fromCarrier() || facts.shopKey() == null || email.getSentAt() == null) {
+            return null;
+        }
+        java.time.Instant since = email.getSentAt().minus(java.time.Duration.ofHours(3));
+        List<Long> candidates = orders.findAll().stream()
+                .filter(order -> !order.getId().equals(email.getOrderId()))
+                .filter(order -> facts.shopKey().equals(order.getShopKey()))
+                .filter(order -> order.getOrderNumber() != null)
+                .filter(order -> order.getFirstEmailAt() != null
+                        && !order.getFirstEmailAt().isBefore(since)
+                        && !order.getFirstEmailAt().isAfter(email.getSentAt()))
+                .map(Order::getId)
+                .toList();
+        return candidates.size() == 1 ? candidates.get(0) : null;
     }
 
     /** "examplegadgets" out of "examplegadgets.example". */
