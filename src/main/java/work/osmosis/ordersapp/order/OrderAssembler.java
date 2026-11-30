@@ -169,6 +169,10 @@ public class OrderAssembler {
             if (home == null && wanted.stream().allMatch(claim -> claim.startsWith("solo:"))) {
                 home = theOrderUnderWay(email, facts);
             }
+            if (home == null && wanted.stream()
+                    .allMatch(claim -> claim.startsWith("solo:") || claim.startsWith("track:"))) {
+                home = theReturnJustRegistered(email, facts, wanted);
+            }
             if (home != null) {
                 matched.add(home);
             }
@@ -337,6 +341,37 @@ public class OrderAssembler {
                 .filter(order -> order.getFirstEmailAt() != null
                         && !order.getFirstEmailAt().isBefore(since)
                         && !order.getFirstEmailAt().isAfter(email.getSentAt()))
+                .map(Order::getId)
+                .toList();
+        return candidates.size() == 1 ? candidates.get(0) : null;
+    }
+
+    /**
+     * The other half of a return the shop confirmed in two emails at once.
+     *
+     * <p>IKEA confirms a return with "IKEA order return confirmation", which names no order and no
+     * parcel, and a minute or two later sends "Your return has been registered" with only the
+     * PostNL label for it. Each became a return of its own, so one return showed twice. Such a
+     * return email joins the shop's return begun within ten minutes of it when one of the two has
+     * the parcel and the other has not, neither names an order, and there is exactly one.
+     */
+    private Long theReturnJustRegistered(ReceivedEmail email, EmailFacts facts, Set<String> wanted) {
+        if (facts.stage() != Stage.RETURNED || facts.fromCarrier() || facts.shopKey() == null
+                || email.getSentAt() == null) {
+            return null;
+        }
+        boolean hasParcel = wanted.stream().anyMatch(claim -> claim.startsWith("track:"));
+        java.time.Instant sent = email.getSentAt();
+        java.time.Duration near = java.time.Duration.ofMinutes(10);
+        List<Long> candidates = orders.findAll().stream()
+                .filter(order -> !order.getId().equals(email.getOrderId()))
+                .filter(order -> order.getReplacedByOrderId() == null)
+                .filter(order -> facts.shopKey().equals(order.getShopKey()))
+                .filter(order -> order.getOrderNumber() == null && order.getStage() == Stage.RETURNED)
+                .filter(order -> order.getFirstEmailAt() != null
+                        && java.time.Duration.between(order.getFirstEmailAt(), sent).abs().compareTo(near) <= 0)
+                .filter(order -> hasParcel != claims.findByOrderId(order.getId()).stream()
+                        .anyMatch(claim -> claim.getClaim().startsWith("track:")))
                 .map(Order::getId)
                 .toList();
         return candidates.size() == 1 ? candidates.get(0) : null;
