@@ -298,7 +298,25 @@ public final class Senders {
         String registered = registeredDomain(domain);
         String label = registered.contains(".") ? registered.substring(0, registered.indexOf('.')) : registered;
         String name = label.isEmpty() ? registered : Character.toUpperCase(label.charAt(0)) + label.substring(1);
-        return new Sender(registered, name, false);
+        String spelled = spelledOut(shown, label);
+        return new Sender(registered, spelled != null ? spelled : name, false);
+    }
+
+    /**
+     * The shop's own spelling of its web address, when the From line writes it in words: mail from
+     * thecornerpharmacy.example signed "The Corner Pharmacy" read as a shop called "Thecornerpharmacy". Only a
+     * name that is exactly the address split into words counts, so a person's name or a slogan in
+     * the From line never becomes the shop; one in capitals only is left alone, since it reads worse
+     * than the address does.
+     */
+    static String spelledOut(String shown, String label) {
+        if (shown == null || label.isEmpty()) {
+            return null;
+        }
+        String name = shown.replaceAll("(?i)\\.(nl|com|de|eu|be)$", "").trim();
+        boolean words = name.contains(" ");
+        boolean shouting = name.equals(name.toUpperCase(Locale.ROOT));
+        return words && !shouting && compact(name).equals(compact(label)) ? name : null;
     }
 
     /**
