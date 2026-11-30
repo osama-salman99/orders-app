@@ -195,16 +195,15 @@
    * delivered can be contradicted, which is the case that used to have no control at all. Either
    * mark, once set, turns the offer into taking it back.
    *
-   * <p>Both pages read from here so that they cannot drift apart in either the wording or, worse,
-   * in which of the two things a press actually does.
+   * <p>Both buttons on the order's page read from here so that they cannot drift apart in either
+   * the wording or, worse, in which of the two things a press actually does.
    */
   function markChoice(order) {
     // Set aside as not a real order: bringing it back is the only thing left to say about it.
     if (order.dismissed) {
       return {
         what: 'dismissed', on: false, undo: true,
-        short: 'Undo', long: 'It is a real order',
-        hint: 'Bring this back to the list',
+        long: 'It is a real order',
         note: ''
       };
     }
@@ -214,40 +213,34 @@
     if (order.replacedBy) {
       return {
         what: 'replaced-by', on: false, undo: true,
-        // "Undo" would sit in a list beside other buttons that undo something else entirely.
-        short: 'Not re-ordered', long: 'Not re-ordered after all',
-        hint: 'Unlink ' + order.replacedBy.name + ' and bring this back to the outstanding orders',
+        long: 'Not re-ordered after all',
         note: ''
       };
     }
     if (order.markedNotDelivered) {
       return {
         what: 'not-delivered', on: false, undo: true,
-        short: 'Undo', long: 'It turned up after all',
-        hint: 'Go back to what the shop said and file this away with the completed orders',
+        long: 'It turned up after all',
         note: 'You said this one never arrived.'
       };
     }
     if (order.markedDelivered) {
       return {
         what: 'delivered', on: false, undo: true,
-        short: 'Undo', long: 'Not delivered after all',
-        hint: 'Put this back among the outstanding orders',
+        long: 'Not delivered after all',
         note: 'You marked this as arrived.'
       };
     }
     if (order.stageFinished) {
       return {
         what: 'not-delivered', on: true, undo: false,
-        short: 'Never arrived', long: 'It never arrived',
-        hint: 'Say this one never turned up, and it comes back to the outstanding orders',
+        long: 'It never arrived',
         note: ''
       };
     }
     return {
       what: 'delivered', on: true, undo: false,
-      short: 'Mark delivered', long: 'Mark as delivered',
-      hint: 'Say this one arrived, and file it away with the completed ones',
+      long: 'Mark as delivered',
       note: ''
     };
   }
@@ -368,9 +361,14 @@
     a.appendChild(words);
     row.appendChild(a);
 
-    // Where the order stands, and the one thing that can be said back about it, side by side: the
-    // button is always an answer to the state printed above it.
+    // Where the order stands. Marking an order delivered is done on its own page, not from the row:
+    // a button on every open card was one stray tap from filing away a parcel still on its way.
+    // The state beside the link opens the order too, so the whole card is one thing to tap.
     var side = text('div', 'entryside');
+    side.addEventListener('click', function (event) {
+      if (!ownClick(event)) { return; }
+      openOrder(order.id);
+    });
     var state = statusOf(order);
     var status = text('span', 'status ' + state.mood, state.label);
     side.appendChild(status);
@@ -385,27 +383,11 @@
       status.appendChild(steps);
     }
 
-    // A finished row carries no button. "Never arrived" and taking a mark back both live on the
-    // order's own page: in the list they put an "Undo" beside every delivered order, a hundred small
-    // targets a few pixels from the row they sat in. A mark made by mistake is taken back from the
-    // toast that follows it, which is where the mistake is noticed.
-    var choice = markChoice(order);
-    if (isDone(order)) {
-      if (state.mood === 'is-done') {
-        // Arrived is how an order ends: said once for screen readers, and the cost shown instead.
-        side.firstChild.className = 'sr-only';
-        if (order.total && /[1-9]/.test(order.total)) { side.appendChild(text('span', 'amount', order.total)); }
-      }
-      row.appendChild(side);
-      return row;
+    if (isDone(order) && state.mood === 'is-done') {
+      // Arrived is how an order ends: said once for screen readers, and the cost shown instead.
+      side.firstChild.className = 'sr-only';
+      if (order.total && /[1-9]/.test(order.total)) { side.appendChild(text('span', 'amount', order.total)); }
     }
-    var button = text('button', 'mark' + (choice.undo ? ' is-undo' : ''), choice.short);
-    button.type = 'button';
-    button.title = choice.hint;
-    button.setAttribute('aria-label', choice.short + ': ' + (order.shop || 'order')
-        + (order.orderNumber ? ' ' + order.orderNumber : ''));
-    button.addEventListener('click', function () { setMarked(order, choice, button); });
-    side.appendChild(button);
     row.appendChild(side);
     return row;
   }
@@ -1576,27 +1558,6 @@
     var y = document.getElementById('detailpage').scrollTop;
     renderDetail(updated, emailsOf(updated.id));
     document.getElementById('detailpage').scrollTop = y;
-  }
-
-  function setMarked(order, choice, button) {
-    button.disabled = true;
-    sendMark(order, choice.what, choice.on, false)
-      .then(function (updated) {
-        remember(updated);
-        listDirty = false;
-        keepingPlace(function () { render('keep'); });
-        showFresh(updated);
-        if (choice.on) {
-          offerUndo((choice.what === 'delivered' ? 'Marked delivered: ' : 'Marked: ') + (order.shop || 'order'),
-              function () { return sendMark(updated, choice.what, false, false); });
-        }
-      })
-      .catch(function (err) {
-        button.disabled = false;
-        button.textContent = 'Try again';
-        button.classList.add('is-bad');
-        problem(err);
-      });
   }
 
   /**

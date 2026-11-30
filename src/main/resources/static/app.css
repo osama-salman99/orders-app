@@ -426,15 +426,12 @@ button {
 
 .entryside {
     display: grid;
-    grid-template-columns: 9.5rem 8.5rem;
+    grid-template-columns: 9.5rem;
     align-items: center;
     justify-items: start;
     gap: 10px;
     padding: 12px 14px 12px 4px;
-}
-
-.entryside .mark {
-    justify-self: end;
+    cursor: pointer;
 }
 
 /* A state is a word in its colour with a small square of the same colour in front of it. An order
@@ -1600,7 +1597,7 @@ button {
         font-size: 13px;
     }
 
-    /* The state and the button move under the order, where they can have the whole width. */
+    /* The state moves under the order, where it can have the whole width. */
     .entry {
         grid-template-columns: minmax(0, 1fr);
     }
