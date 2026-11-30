@@ -222,7 +222,11 @@ public final class StageRules {
                     "pakken\\s+we\\s+in|in\\s+behandeling|wordt\\s+voorbereid|being\\s+prepared"
                             + "|preparing\\s+your|processing\\s+your\\s+order|klaargemaakt|verzameld"
                             + "|awaiting\\s+(?:for\\s+)?shipment|ready\\s+to\\s+ship"
-                            + "|alterations?\\s+are\\s+underway|has\\s+been\\s+packed")),
+                            + "|alterations?\\s+are\\s+underway|has\\s+been\\s+packed"
+                            // "Uw bestelling met nummer … is ingepakt" (The Corner Pharmacy): packed and
+                            // waiting for the carrier. A subject saying "ingepakt en verzonden" is
+                            // still read as shipped, because that list is tried first.
+                            + "|ingepakt")),
             new Signal(Stage.ORDERED, compile(
                     "bedankt\\s+voor\\s+j(?:e|ouw)\\s+(?:bestelling|aankoop)|orderbevestiging"
                             + "|bestelbevestiging|order\\s+confirmation"
