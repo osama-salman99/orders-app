@@ -236,6 +236,10 @@ public final class StageRules {
                             + "|bevestiging\\s+van\\s+ontvangst|ontvangstbevestiging"
                             + "|(?:bedankt|dank)\\s+voor\\s+uw\\s+bestelling")));
 
+    /** A body saying the shipping still lies ahead, which a bare "shipping update" subject does not overrule. */
+    private static final Pattern NOT_YET_SHIPPED = compile(
+            "pre-?order\\s+shipping\\s+update|(?:expected|scheduled|estimated)\\s+to\\s+ship");
+
     /** How much of a body is worth reading. Past this it is footers, help links and small print. */
     private static final int BODY_OPENING = 1500;
 
@@ -275,6 +279,11 @@ public final class StageRules {
             return stated;
         }
         Stage hinted = firstMatch(LOOSE, subject);
+        if (hinted == Stage.SHIPPED && NOT_YET_SHIPPED.matcher(opening).find()) {
+            // Gamebox's "Shipping update for Pocket Quest" was a pre-order note saying the game is
+            // "expected to ship the first week of April": the order is waiting, not on its way.
+            return Stage.PROCESSING;
+        }
         if (hinted != Stage.UNKNOWN) {
             return hinted;
         }
