@@ -166,6 +166,9 @@ public class OrderAssembler {
             if (home == null && wanted.stream().allMatch(claim -> claim.startsWith("solo:"))) {
                 home = theOrderJustPlaced(email, facts);
             }
+            if (home == null && wanted.stream().allMatch(claim -> claim.startsWith("solo:"))) {
+                home = theOrderUnderWay(email, facts);
+            }
             if (home != null) {
                 matched.add(home);
             }
@@ -334,6 +337,57 @@ public class OrderAssembler {
                 .filter(order -> order.getFirstEmailAt() != null
                         && !order.getFirstEmailAt().isBefore(since)
                         && !order.getFirstEmailAt().isAfter(email.getSentAt()))
+                .map(Order::getId)
+                .toList();
+        return candidates.size() == 1 ? candidates.get(0) : null;
+    }
+
+    /**
+     * The order a shop's numberless news about the delivery is about.
+     *
+     * <p>Fashion & Co writes "Your order is on its way" and "Your order is ready to be picked up" with
+     * neither the order number nor the parcel in them; Coolblue's "Your order was delivered" is the
+     * same, and so is Gamebox's pre-order note that the game will ship in April. Each was an order of
+     * its own beside the real one, which never heard its parcel had moved. So such an email joins the
+     * shop's order that was under way when it was sent: begun in the 30 days before, known by a
+     * number or a parcel, and not yet delivered, returned or cancelled by then. "Delivered" is only
+     * believed of an order that was out for delivery or waiting at a pickup point, so an in-store
+     * receipt (IKEA's "kassabon", read as delivered) never lands on a parcel still travelling. Two
+     * orders under way at once leave it on its own.
+     */
+    private Long theOrderUnderWay(ReceivedEmail email, EmailFacts facts) {
+        Stage said = facts.stage();
+        boolean news = said == Stage.PROCESSING || said == Stage.SHIPPED || said == Stage.OUT_FOR_DELIVERY
+                || said == Stage.READY_FOR_PICKUP || said == Stage.DELIVERED;
+        if (!news || facts.fromCarrier() || facts.shopKey() == null || email.getSentAt() == null) {
+            return null;
+        }
+        java.time.Instant sent = email.getSentAt();
+        java.time.Instant since = sent.minus(java.time.Duration.ofDays(30));
+        List<Long> candidates = orders.findAll().stream()
+                .filter(order -> !order.getId().equals(email.getOrderId()))
+                .filter(order -> order.getReplacedByOrderId() == null)
+                .filter(order -> facts.shopKey().equals(order.getShopKey()))
+                .filter(order -> order.getFirstEmailAt() != null
+                        && !order.getFirstEmailAt().isBefore(since)
+                        && !order.getFirstEmailAt().isAfter(sent))
+                .filter(order -> order.getOrderNumber() != null
+                        || claims.findByOrderId(order.getId()).stream()
+                                .anyMatch(claim -> claim.getClaim().startsWith("track:")))
+                .filter(order -> {
+                    Stage then = Stage.UNKNOWN;
+                    for (ReceivedEmail earlier : emails.findByOrderIdOrderBySentAtAscIdAsc(order.getId())) {
+                        if (earlier.getSentAt() != null && earlier.getSentAt().isBefore(sent)
+                                && !earlier.getId().equals(email.getId())) {
+                            then = advance(then, earlier.getStage());
+                        }
+                    }
+                    if (then.finished()) {
+                        return false;
+                    }
+                    return said != Stage.DELIVERED
+                            || then == Stage.OUT_FOR_DELIVERY || then == Stage.READY_FOR_PICKUP;
+                })
                 .map(Order::getId)
                 .toList();
         return candidates.size() == 1 ? candidates.get(0) : null;
