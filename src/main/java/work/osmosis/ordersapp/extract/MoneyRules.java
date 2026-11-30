@@ -103,8 +103,18 @@ public final class MoneyRules {
                 }
             }
         }
-        return null;
+        Matcher bold = BOLD_TOTAL.matcher(text);
+        return bold.find() ? "€ " + bold.group(1) : null;
     }
+
+    /**
+     * "Totaal: *13,95*": the plain word, but with the sum printed in bold, which the flattened text
+     * keeps as asterisks. A shop sets only the amount charged apart like that (The Corner Pharmacy), so
+     * the bold is what makes a bare number safe to read here; "Sub-Totaal" never counts.
+     */
+    private static final Pattern BOLD_TOTAL = Pattern.compile(
+            "(?<![\\p{L}-])(?:totaal|total)\\s*:?\\s*\\*\\s*(\\d{1,3}(?:\\.\\d{3})*,\\d{2}|\\d{1,3}(?:,\\d{3})*\\.\\d{2})\\s*\\*",
+            Pattern.CASE_INSENSITIVE);
 
     private static final List<Pattern> BARE_LABELS =
             List.of("eindtotaal", "totaalbedrag", "factuurbedrag", "totaal\\s*te\\s*voldoen").stream()
