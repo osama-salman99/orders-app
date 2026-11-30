@@ -37,6 +37,11 @@ public final class TrackingRules {
             // digit run has to start lower than the twelve-or-so most of them use.
             new SelfIdentifying("PostNL", Pattern.compile("\\b3S[A-Z]{0,5}\\d{7,14}\\b")),
             new SelfIdentifying("DHL", Pattern.compile("\\bJVGL\\d{14,22}\\b")),
+            // YunExpress, which carries parcels for shops shipping from China (Artshop, Keyshop,
+            // Hatshop). Its numbers start with letters, so the "tracking number:" rule below,
+            // which wants a digit first, never saw them, and each shipping email became an order
+            // of its own with no parcel.
+            new SelfIdentifying("YunExpress", Pattern.compile("\\bYT\\d{16}\\b")),
             // The Universal Postal Union's format, used by national post services worldwide.
             new SelfIdentifying("Post", Pattern.compile("\\b[A-Z]{2}\\d{9}[A-Z]{2}\\b")));
 

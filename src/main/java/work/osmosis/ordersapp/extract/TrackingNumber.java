@@ -40,6 +40,7 @@ public record TrackingNumber(String carrier, String number) implements Comparabl
             case "UPS" -> "https://www.ups.com/track?tracknum=" + number;
             case "DPD" -> "https://tracking.dpd.de/status/nl_NL/parcel/" + number;
             case "Aramex" -> "https://www.aramex.com/track/results?ShipmentNumber=" + number;
+            case "YunExpress" -> "https://www.yuntrack.com/parcelTracking?id=" + number;
             default -> null;
         };
     }
