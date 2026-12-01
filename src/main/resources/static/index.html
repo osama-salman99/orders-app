@@ -531,15 +531,54 @@
     page.scrollTop = Math.max(0, page.scrollHeight - fromBottom);
   }
 
-  function render(anchor) {
+  /*
+   * The first draw of an opening from the home screen shows only what is near today: the older finished orders,
+   * far above the screen, cost most of the page's first layout (236 of 356 ms at phone speed, 2026-12-01) and are
+   * added once the opening has played, above the rows on screen, which stay put. Every order from the oldest one
+   * still on its way onwards is always drawn, so the list rests exactly where the full list would.
+   */
+  var FIRST_PAST = 20;
+  var heldBack = false;
+  function heldRows(orders) {
+    var past = orders.filter(function (o) { return !o.dateAssumed && o.sortDate < todayIso; });
+    var from = Math.max(0, past.length - FIRST_PAST);
+    for (var i = 0; i < from; i++) { if (!isDone(past[i])) { from = i; break; } }
+    var held = new Set(past.slice(0, from));
+    orders.forEach(function (o) { if (o.dateAssumed && isDone(o)) { held.add(o); } });
+    return held;
+  }
+  function drawRest() {
+    if (!heldBack) { return; }
+    if (!listOnScreen()) { listDirty = true; return; }
+    keepingPlace(function () { render('keep'); });
+  }
+  /* After the opening, once its moves are over, so no row it is moving is replaced under it. */
+  function afterMoves(fn) {
+    afterOpening(function () {
+      var moving = [];
+      try {
+        moving = document.getAnimations().filter(function (a) {
+          return a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime);
+        }).map(function (a) { return a.finished.catch(function () {}); });
+      } catch (e) {}
+      var done = false, go = function () { if (!done) { done = true; setTimeout(fn, 0); } };
+      Promise.all(moving).then(go, go);
+      setTimeout(go, 1500);
+    });
+  }
+
+  function render(anchor, firstScreen) {
     var host = document.getElementById('timeline');
     var needle = document.getElementById('filter').value.trim().toLowerCase();
     var orders = all.filter(function (o) {
       return matches(o, needle);
     });
+    var held = firstScreen && !needle ? heldRows(orders) : null;
+    heldBack = !!(held && held.size);
+    if (heldBack) { orders = orders.filter(function (o) { return !held.has(o); }); }
 
     document.getElementById('filtercount').textContent =
-      needle ? orders.length + ' of ' + all.length : '';
+      needle ? orders.length + ' of ' + all.length : '';   // never held back: a search draws everything
     document.getElementById('filter').parentNode.classList.toggle('is-counting', !!needle);
 
     host.textContent = '';
@@ -1746,9 +1785,10 @@
         fromSnap = true;
         document.querySelectorAll('.ghost').forEach(function (g) { g.remove(); });
         document.getElementById('bar').hidden = false;
-        render('bottom');
+        render('bottom', true);
         window.osmosisSnap.drawn();
         autoPick();
+        afterMoves(drawRest);
       } catch (e) { all = []; snapText = null; fromSnap = false; }
     }
   }
