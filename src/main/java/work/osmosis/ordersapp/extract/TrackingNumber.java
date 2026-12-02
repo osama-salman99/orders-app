@@ -24,8 +24,9 @@ public record TrackingNumber(String carrier, String number) implements Comparabl
      *
      * <p>PostNL will not show a parcel from its barcode alone — its page answers "the opened link
      * does not contain a (valid) postal code" and makes you type one in. The postcode goes in the
-     * address itself, as {@code <barcode>-<country>-<postcode>}. Every other carrier here is happy
-     * with the number on its own, so the postcode is ignored for them.
+     * address itself, as {@code <barcode>-<country>-<postcode>}. DHL eCommerce takes it too, and
+     * shows more with it. The other carriers are happy with the number on its own, so the postcode
+     * is ignored for them.
      *
      * @param postcode the delivery postcode, spaces and case not important; null or blank is fine
      *                 and simply gives the plain link back
@@ -36,7 +37,13 @@ public record TrackingNumber(String carrier, String number) implements Comparabl
             case "PostNL" -> tidy.isEmpty()
                     ? "https://jouw.postnl.nl/track-and-trace/" + number
                     : "https://jouw.postnl.nl/track-and-trace/" + number + "-NL-" + tidy;
-            case "DHL" -> "https://www.dhl.com/nl-nl/home/tracking.html?tracking-id=" + number;
+            // A JVGL number is DHL eCommerce Netherlands, whose app on the phone answers only for
+            // its own address: this is the link DHL's own emails use, so a tap opens the DHL app
+            // when it is installed and DHL's page when it is not. dhl.com is not one the app takes.
+            case "DHL" -> number.startsWith("JVGL")
+                    ? "https://my.dhlecommerce.nl/go-track-trace?pid=" + number + "&lang=en_NL"
+                            + (tidy.isEmpty() ? "" : "&pc=" + tidy)
+                    : "https://www.dhl.com/nl-nl/home/tracking.html?tracking-id=" + number;
             case "UPS" -> "https://www.ups.com/track?tracknum=" + number;
             case "DPD" -> "https://tracking.dpd.de/status/nl_NL/parcel/" + number;
             case "Aramex" -> "https://www.aramex.com/track/results?ShipmentNumber=" + number;
