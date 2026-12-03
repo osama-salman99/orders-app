@@ -164,6 +164,9 @@
     // "Late" means it has not turned up yet on a day it was promised, which is already the whole of
     // what a missing parcel is. Saying both gives "Late, said delivered, never arrived".
     if (order.markedNotDelivered) { return false; }
+    // Waiting at a pickup point it has arrived: the next move is the reader's, not the carrier's,
+    // and "Ready for pickup, but late" read as though something had gone wrong.
+    if (order.stage === 'READY_FOR_PICKUP') { return false; }
     var due = dueDay(order);
     if (!due || due >= todayIso) { return false; }
     return daysFromToday(due) >= -LATE_WINDOW_DAYS;
