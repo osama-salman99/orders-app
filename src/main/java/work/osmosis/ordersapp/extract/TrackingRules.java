@@ -50,7 +50,9 @@ public final class TrackingRules {
      * same email, and shops are inconsistent about which they use.
      */
     private static final Pattern ANCHORED = Pattern.compile(
-            "(?:track(?:ing|\\s*&\\s*trace|\\s*and\\s*trace)?|trackingnummer|barcode|zendingnummer"
+            // Whole words only: "zending" sits inside "verzending" (shipping), so C&A's subject
+            // "bevestiging van de verzending - <order number>" made its order number a second parcel.
+            "\\b(?:track(?:ing|\\s*&\\s*trace|\\s*and\\s*trace)?|trackingnummer|barcode|zendingnummer"
                     // A carrier writing to say something is wrong with a parcel introduces it as
                     // "Zending 2345678901" and nothing else, which left the message with no way of
                     // ever joining the order it was about.
