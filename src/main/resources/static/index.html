@@ -156,6 +156,23 @@
   }
 
   /**
+   * A euro total the way it is written in the Netherlands, whatever the shop wrote: Coolblue sends
+   * "€ 1234.56" and others "€ 12,34", and side by side they looked like two currencies. Other
+   * currencies stay as written (the Jordanian dinar has three decimals).
+   */
+  var EURO = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
+  function money(total) {
+    var m = /^€\s*([\d.,]+)$/.exec(String(total || '').trim());
+    if (!m) { return total; }
+    var digits = m[1];
+    var last = Math.max(digits.lastIndexOf('.'), digits.lastIndexOf(','));
+    var cents = last >= 0 && digits.length - last - 1 <= 2;
+    var whole = (cents ? digits.slice(0, last) : digits).replace(/[.,]/g, '');
+    var value = Number(whole + (cents ? '.' + digits.slice(last + 1) : ''));
+    return isFinite(value) ? EURO.format(value) : total;
+  }
+
+  /**
    * Past its expected day and still not here. Only counted when a shop actually named the day —
    * a date this app guessed from the last email is not a promise anyone made.
    */
@@ -350,7 +367,7 @@
 
     // Each fact its own item, spaced apart, rather than one string strung together with dots.
     var meta = text('div', 'meta');
-    if (order.total) { meta.appendChild(text('span', 'amount', order.total)); }
+    if (order.total) { meta.appendChild(text('span', 'amount', money(order.total))); }
     // The order number is on the order's own page; in the list it is shown only when it is what the
     // reader searched for, so they can see why the row matched.
     var needle = document.getElementById('filter').value.trim().toLowerCase();
@@ -389,7 +406,7 @@
     if (isDone(order) && state.mood === 'is-done') {
       // Arrived is how an order ends: said once for screen readers, and the cost shown instead.
       side.firstChild.className = 'sr-only';
-      if (order.total && /[1-9]/.test(order.total)) { side.appendChild(text('span', 'amount', order.total)); }
+      if (order.total && /[1-9]/.test(order.total)) { side.appendChild(text('span', 'amount', money(order.total))); }
     }
     row.appendChild(side);
     return row;
@@ -980,7 +997,7 @@
     var words = text('div', 'pickwords');
     var line = text('div', 'pickline');
     line.appendChild(text('span', 'picknum', candidate.orderNumber || 'no order number'));
-    if (candidate.total) { line.appendChild(text('span', 'amount', candidate.total)); }
+    if (candidate.total) { line.appendChild(text('span', 'amount', money(candidate.total))); }
     if (candidate.sortDate) { line.appendChild(text('span', 'mark-note', dayText(candidate.sortDate))); }
     words.appendChild(line);
     if (candidate.title) { words.appendChild(text('div', 'meta', candidate.title)); }
@@ -1048,7 +1065,7 @@
       summary.appendChild(said);
     }
     var figs = text('div', 'figs');
-    if (order.total) { figs.appendChild(text('span', 'fig total', order.total)); }
+    if (order.total) { figs.appendChild(text('span', 'fig total', money(order.total))); }
     if (order.orderNumber) { figs.appendChild(copyOnTap(figure('number', 'Order number', order.orderNumber), order.orderNumber, 'Order number')); }
     figs.appendChild(figure('mail', 'Emails about this order', String(order.emailCount)));
     summary.appendChild(figs);
