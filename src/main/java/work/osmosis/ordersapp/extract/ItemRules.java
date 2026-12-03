@@ -332,8 +332,16 @@ public final class ItemRules {
             // Bedshop's "Productomschrijving Aantal" and C&A's "ARTIKEL MAAT KLEUR PRIJS".
             "productomschrijving", "artikelomschrijving", "maat", "kleur", "size", "colour", "color");
 
+    /**
+     * The names in one block. When the shop links some of its lines to their product pages, only those
+     * lines are items: Coolblue links each product's name and prints its specifications ("Television |
+     * 55 inch | 4K") and its extra services ("Connect and place in the desired spot") under it
+     * unlinked. Counted as items too, they turned two products into "+3 more" and a
+     * five-item order into one name, the list having grown past what a count is trusted for.
+     */
     private static List<String> itemsFrom(String[] lines, int start) {
         List<String> items = new ArrayList<>();
+        List<String> linked = new ArrayList<>();
         int limit = Math.min(lines.length, start + BLOCK_LINES);
         for (int i = start; i < limit; i++) {
             if (BLOCK_END.matcher(lines[i]).find()) {
@@ -342,12 +350,21 @@ public final class ItemRules {
             if (isColumnHeading(lines[i])) {
                 continue;
             }
-            String candidate = tidy(withoutTrailingPrice(lines[i]));
+            String line = withoutTrailingPrice(lines[i]);
+            String candidate = tidy(line);
             if (isProductName(candidate) && !containsIgnoringCase(items, candidate)) {
                 items.add(candidate);
+                if (TRAILING_LINK.matcher(line).find()) {
+                    linked.add(candidate);
+                }
+            }
+            // The linked lines mark where each item begins, so with them the list may run as long as
+            // the shop's does: a delivery of five large items with their services is over forty lines.
+            if (i == limit - 1 && !linked.isEmpty()) {
+                limit = Math.min(lines.length, limit + BLOCK_LINES);
             }
         }
-        return items;
+        return linked.isEmpty() ? items : linked;
     }
 
     /**

@@ -44,6 +44,9 @@ public final class DateRules {
             "(?:bezorgdatum|bezorgmoment|leverdatum|leveringsdatum|afleverdatum|verwachte?\\s+(?:levering|bezorging"
                     + "|leveringsdatum|bezorgdatum|aankomst)|wordt\\s+bezorgd|bezorgen\\s+we|we\\s+bezorgen"
                     + "|komen\\s+we\\s+bij\\s+je\\s+langs|bezorgd\\s+op|in\\s+huis\\s+op|verwacht"
+                    // Coolblue's confirmation: "Delivery time Sunday between 07:30 and 17:00", the
+                    // date itself only in a calendar tile ("6 DEC") fused onto the label.
+                    + "|delivery\\s+time|bezorgtijd"
                     + "|delivery\\s+date|estimated\\s+delivery|scheduled\\s+delivery|expected\\s+delivery"
                     + "|expected\\s+to\\s+arrive|will\\s+(?:be\\s+delivered|arrive|deliver)|arriving"
                     + "|out\\s+for\\s+delivery|delivered\\s+on|deliver(?:y|ed)?\\s+between|delivery\\s+day|bezorgdag"

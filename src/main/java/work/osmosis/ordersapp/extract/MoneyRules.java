@@ -45,17 +45,24 @@ public final class MoneyRules {
             .map(p -> Pattern.compile("^\\s*(?:" + p + ")\\s*:?\\s*$", Pattern.CASE_INSENSITIVE))
             .toList();
 
+    /**
+     * The euros before the cents: grouped in thousands ("1.234", "1,234") or written straight out.
+     * Coolblue writes "€ 1234.56" with no grouping, and reading at most three digits filed a
+     * € 1,234.56 order at "€ 123".
+     */
+    private static final String WHOLE = "(?:\\d{1,3}(?:[.,]\\d{3})+|\\d+)";
+
     /** A line holding an amount and nothing besides. */
     private static final Pattern AMOUNT_ALONE = Pattern.compile(
-            "^\\s*(?:(?:€|\\$|£|EUR|USD|JOD)\\s*\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{1,2})?"
-                    + "|\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{1,2})?\\s*(?:€|\\$|£|EUR|USD|JOD))\\s*$",
+            "^\\s*(?:(?:€|\\$|£|EUR|USD|JOD)\\s*" + WHOLE + "(?:[.,]\\d{1,2})?"
+                    + "|" + WHOLE + "(?:[.,]\\d{1,2})?\\s*(?:€|\\$|£|EUR|USD|JOD))\\s*$",
             Pattern.CASE_INSENSITIVE);
 
     /**
      * An amount in euros, dollars or Jordanian dinars, with the symbol on either side. Both decimal
      * conventions appear — Dutch mail writes {@code 42,00} and English mail {@code 42.00}.
      */
-    private static final String AMOUNT = "(\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{1,2})?)";
+    private static final String AMOUNT = "(" + WHOLE + "(?:[.,]\\d{1,2})?)(?!\\d)";
 
     private static final Pattern SYMBOL_FIRST = Pattern.compile("(€|\\$|£|EUR|USD|JOD)\\s*" + AMOUNT);
     private static final Pattern SYMBOL_LAST = Pattern.compile(AMOUNT + "\\s*(€|\\$|£|EUR|USD|JOD)");
@@ -113,7 +120,7 @@ public final class MoneyRules {
      * the bold is what makes a bare number safe to read here; "Sub-Totaal" never counts.
      */
     private static final Pattern BOLD_TOTAL = Pattern.compile(
-            "(?<![\\p{L}-])(?:totaal|total)\\s*:?\\s*\\*\\s*(\\d{1,3}(?:\\.\\d{3})*,\\d{2}|\\d{1,3}(?:,\\d{3})*\\.\\d{2})\\s*\\*",
+            "(?<![\\p{L}-])(?:totaal|total)\\s*:?\\s*\\*\\s*(\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d{1,3}(?:,\\d{3})+\\.\\d{2}|\\d+[.,]\\d{2})\\s*\\*",
             Pattern.CASE_INSENSITIVE);
 
     private static final List<Pattern> BARE_LABELS =
@@ -123,7 +130,7 @@ public final class MoneyRules {
 
     /** A number written with two decimals, in either convention. Anything else is not a price. */
     private static final Pattern BARE_AMOUNT =
-            Pattern.compile("(\\d{1,3}(?:\\.\\d{3})*,\\d{2}|\\d{1,3}(?:,\\d{3})*\\.\\d{2})");
+            Pattern.compile("(\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d{1,3}(?:,\\d{3})+\\.\\d{2}|\\d+[.,]\\d{2})(?!\\d)");
 
     /** The receipt column: the label alone on its line, the amount alone on the next. */
     private static String amountUnderTheLabel(String text) {
