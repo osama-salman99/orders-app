@@ -103,6 +103,8 @@ public final class StageRules {
                             + "|ligt\\s+(?:voor\\s+j(?:e|ou)\\s+)?klaar|kun\\s+je\\s+ophalen|afhaalgereed")),
             new Signal(Stage.OUT_FOR_DELIVERY, compile(
                     "out\\s+for\\s+delivery|komen\\s+we\\s+bij\\s+je\\s+langs|bezorgen\\s+we\\s+vandaag"
+                            // DHL's morning mail: "We komen vandaag langs".
+                            + "|komen\\s+vandaag\\s+(?:bij\\s+(?:je|u)\\s+)?langs"
                             + "|wordt\\s+vandaag\\s+bezorgd|bezorger\\s+is\\s+onderweg|arriving\\s+today"
                             + "|we\\s+will\\s+deliver\\s+between|bezorgen\\s+we\\s+tussen")),
             new Signal(Stage.SHIPPED, compile(
@@ -110,6 +112,9 @@ public final class StageRules {
                             + "(?:verzonden|verstuurd|onderweg|shipp?ed|dispatched|on\\s+(?:its|the)\\s+way)"
                             + "|(?:we|wij)\\s+hebben\\s+j(?:e|ouw)\\s+" + THING + "\\s+ver(?:zonden|stuurd)"
                             + "|" + THING + "\\s+(?:has|have)\\s+shipped|shipment\\s+from\\s+order"
+                            // Picked up by someone named is the carrier taking it from the shop:
+                            // "Your order has been picked up by Aramex".
+                            + "|" + THING + "[^\\n]{0,20}?\\s+(?:has|have)\\s+been\\s+picked\\s+up\\s+by\\b"
                             + "|ontvangen\\s+door\\s+(?:dpd|postnl|dhl|ups|gls)"
                             + "|verzendbericht|shipment\\s+confirmation|verzendbevestiging"
                             + "|is\\s+vertrokken|has\\s+left\\s+(?:our|the)\\s+(?:warehouse|facility)"
@@ -133,9 +138,9 @@ public final class StageRules {
                             + "|" + THING + "\\s+wordt\\s+(?:voorbereid|klaargemaakt|ingepakt|verzameld)"
                             + "|" + THING + "\\s+(?:is|zijn)\\s+verzameld|(?:is|are)\\s+being\\s+prepared"
                             + "|(?:we\\s+are|we're)\\s+(?:preparing|processing)\\s+your\\s+order"
-                            + "|processing\\s+your\\s+order|" + THING + "[^\\n]{0,20}?\\s+(?:has|have)\\s+been\\s+picked"
+                            + "|processing\\s+your\\s+order|" + THING + "[^\\n]{0,20}?\\s+(?:is|(?:has|have)\\s+been)\\s+picked(?!\\s+up)"
                             + "|awaiting\\s+shipment|ready\\s+to\\s+ship|klaar\\s+om\\s+te\\s+verzenden"
-                            + "|alterations?\\s+are\\s+underway|in\\s+behandeling"
+                            + "|alterations?\\s+are\\s+(?:underway|in\\s+progress)|in\\s+behandeling"
                             // Promised for tomorrow is not gone today.
                             + "|" + THING + "\\s+is\\s+shipping\\s+tomorrow"
                             + "|klaar\\s+voor\\s+verzending")),
@@ -159,7 +164,7 @@ public final class StageRules {
                             // An invoice is the shop billing for something it has accepted. It says
                             // nothing about shipping, and saying "Ordered" is both true and harmless:
                             // it is the earliest stage, so it can never drag a later one backwards.
-                            + "|factuur\\s+(?:van|voor)\\s+(?:j(?:e|ouw)\\s+)?bestelling"
+                            + "|factuur\\s+(?:van|voor)\\s+(?:(?:j(?:e|ouw)|uw)\\s+)?bestelling"
                             + "|factuur\\s+\\d[\\d-]*\\s+van\\b|invoice\\s+for\\s+your\\s+order"
                             // Both spellings of the same label. Only "ordernummer" was listed, and
                             // the shop that writes "Bestelnummer" instead had its replacement
@@ -198,12 +203,14 @@ public final class StageRules {
                             + "|haal\\s+j(?:e|ouw)\\s+pakket")),
             new Signal(Stage.OUT_FOR_DELIVERY, compile(
                     "out\\s+for\\s+delivery|komen\\s+we\\s+bij\\s+je\\s+langs|bezorgen\\s+we\\s+vandaag"
+                            // DHL's morning mail: "We komen vandaag langs".
+                            + "|komen\\s+vandaag\\s+(?:bij\\s+(?:je|u)\\s+)?langs"
                             + "|wordt\\s+vandaag\\s+bezorgd|bezorger\\s+is\\s+onderweg|arriving\\s+today"
                             + "|we\\s+will\\s+deliver\\s+between|bezorgen\\s+we\\s+tussen"
                             // "We are at your door today between 12.00 and 13.40."
                             + "|staan\\s+vandaag\\s+voor\\s+de\\s+deur")),
             new Signal(Stage.SHIPPED, compile(
-                    "verzonden|onderweg|is\\s+vertrokken|shipp?ed|dispatched|on\\s+(?:its|the)\\s+way"
+                    "verzonden|onderweg|is\\s+vertrokken|shipp?ed|dispatched|on\\s+(?:its|the)\\s+(?:way|move)"
                             + "|has\\s+left|track\\s*(?:&|and)?\\s*trace|volg\\s+je\\s+pakket"
                             + "|shipment\\s+confirmation|verzendbericht|verzendbevestiging"
                             + "|je\\s+pakket\\s+van"
@@ -222,7 +229,7 @@ public final class StageRules {
                     "pakken\\s+we\\s+in|in\\s+behandeling|wordt\\s+voorbereid|being\\s+prepared"
                             + "|preparing\\s+your|processing\\s+your\\s+order|klaargemaakt|verzameld"
                             + "|awaiting\\s+(?:for\\s+)?shipment|ready\\s+to\\s+ship"
-                            + "|alterations?\\s+are\\s+underway|has\\s+been\\s+packed"
+                            + "|alterations?\\s+are\\s+(?:underway|in\\s+progress)|has\\s+been\\s+packed"
                             // "Uw bestelling met nummer … is ingepakt" (The Corner Pharmacy): packed and
                             // waiting for the carrier. A subject saying "ingepakt en verzonden" is
                             // still read as shipped, because that list is tried first.
@@ -239,6 +246,17 @@ public final class StageRules {
     /** A body saying the shipping still lies ahead, which a bare "shipping update" subject does not overrule. */
     private static final Pattern NOT_YET_SHIPPED = compile(
             "pre-?order\\s+shipping\\s+update|(?:expected|scheduled|estimated)\\s+to\\s+ship");
+
+    /**
+     * "Your order is collected" is two opposite things: the reader fetched it, or the carrier fetched
+     * it from the shop. IKEA means the second — the mail goes on "is coming soon. Your order will be
+     * delivered by our carrier DHL" and brings the parcel number — so only a body saying the order
+     * is still to come makes this subject read as on its way.
+     */
+    private static final Pattern COLLECTED = compile(THING + "\\s+is\\s+collected");
+
+    private static final Pattern STILL_TO_COME = compile(
+            "is\\s+coming\\s+soon|will\\s+be\\s+delivered\\s+by\\s+our\\s+carrier|is\\s+on\\s+(?:its|the)\\s+way");
 
     /** How much of a body is worth reading. Past this it is footers, help links and small print. */
     private static final int BODY_OPENING = 1500;
@@ -277,6 +295,9 @@ public final class StageRules {
         Stage stated = firstMatch(STRICT, subject);
         if (stated != Stage.UNKNOWN) {
             return stated;
+        }
+        if (subject != null && COLLECTED.matcher(subject).find() && STILL_TO_COME.matcher(opening).find()) {
+            return Stage.SHIPPED;
         }
         Stage hinted = firstMatch(LOOSE, subject);
         if (hinted == Stage.SHIPPED && NOT_YET_SHIPPED.matcher(opening).find()) {

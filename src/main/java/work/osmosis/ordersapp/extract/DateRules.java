@@ -38,11 +38,13 @@ public final class DateRules {
      * <p>A phrase written as a heading — ending its line, with or without a colon — is followed onto
      * the next line: IKEA prints "Delivery date:" and puts "Thursday 12 March 2026" underneath it,
      * Coolblue does the same under "Your delivery day". A pick-up date counts as the delivery date:
-     * it is the day the parcel can be collected.
+     * it is the day the parcel can be collected. DHL's heading is two labels in one, "Verwacht
+     * bezorgmoment", and has to be listed whole: read as "Verwacht" alone it ends at the second word
+     * and never reaches the day on the next line.
      */
     private static final Pattern ANCHOR = Pattern.compile(
             "(?:bezorgdatum|bezorgmoment|leverdatum|leveringsdatum|afleverdatum|verwachte?\\s+(?:levering|bezorging"
-                    + "|leveringsdatum|bezorgdatum|aankomst)|wordt\\s+bezorgd|bezorgen\\s+we|we\\s+bezorgen"
+                    + "|leveringsdatum|bezorgdatum|aankomst|bezorgmoment)|wordt\\s+bezorgd|bezorgen\\s+we|we\\s+bezorgen"
                     + "|komen\\s+we\\s+bij\\s+je\\s+langs|bezorgd\\s+op|in\\s+huis\\s+op|verwacht"
                     // Coolblue's confirmation: "Delivery time Sunday between 07:30 and 17:00", the
                     // date itself only in a calendar tile ("6 DEC") fused onto the label.
