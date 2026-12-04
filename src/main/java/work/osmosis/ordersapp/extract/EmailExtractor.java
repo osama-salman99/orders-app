@@ -25,7 +25,7 @@ public class EmailExtractor {
      * Bump this whenever any rule in this package changes. Every stored email with a lower number is
      * read again in the background, so a fix reaches the whole archive and not just new arrivals.
      */
-    public static final int VERSION = 40;
+    public static final int VERSION = 41;
 
     private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
 
@@ -65,6 +65,10 @@ public class EmailExtractor {
 
         LocalDate sentOn = (sentAt == null ? java.time.Instant.now() : sentAt).atZone(AMSTERDAM).toLocalDate();
         Stage stage = StageRules.read(subjectLine, body);
+        if (Senders.servesAtTheTable(senderAddress) && (stage == Stage.UNKNOWN || stage == Stage.ORDERED)) {
+            // Ordered at a café table and brought over: by the time the receipt is read it is done.
+            stage = Stage.DELIVERED;
+        }
         DeliveryEstimate delivery = DateRules.find(subjectLine + "\n" + body, sentOn);
         if (delivery == null && stage == Stage.DELIVERED) {
             // "Your parcel has been delivered" rarely repeats the date. The email is the evidence.
@@ -83,6 +87,12 @@ public class EmailExtractor {
             String named = Senders.shopNamedInCarrierSubject(subjectLine);
             if (named != null) {
                 shopName = named;
+            }
+        }
+        if (Senders.servesAtTheTable(senderAddress)) {
+            String place = Senders.placeNamedInSubject(subjectLine);
+            if (place != null) {
+                shopName = place;
             }
         }
 

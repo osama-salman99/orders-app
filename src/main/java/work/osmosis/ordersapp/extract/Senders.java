@@ -185,6 +185,35 @@ public final class Senders {
     }
 
     /**
+     * Services a café takes orders through at the table: scan the code, pay, and the coffee is
+     * brought over. The mail is a receipt for something already in the reader's hands, so nothing
+     * is ever coming and no later mail will say it arrived.
+     */
+    private static final Set<String> SERVES_AT_THE_TABLE = Set.of("orderbilly.com");
+
+    /** Whether the address belongs to a service whose orders are served on the spot. */
+    public static boolean servesAtTheTable(String address) {
+        String domain = domainOf(address);
+        return !domain.isEmpty() && longestSuffixMatch(domain, keysAsMap(SERVES_AT_THE_TABLE)) != null;
+    }
+
+    private static final Pattern PLACE_IN_SUBJECT = Pattern.compile(
+            "^\\s*(?:your\\s+order\\s+at|je\\s+bestelling\\s+bij)\\s+([\\p{L}0-9&.'\\- ]{2,40}?)\\s*[.!]?\\s*$",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The café such a service writes for, which its subject names: "Your order at Café Example". For
+     * display only, like a shop named in a carrier's subject.
+     */
+    public static String placeNamedInSubject(String subject) {
+        if (subject == null) {
+            return null;
+        }
+        Matcher m = PLACE_IN_SUBJECT.matcher(subject);
+        return m.find() ? m.group(1).trim() : null;
+    }
+
+    /**
      * A shop's name reduced to letters and digits, so the ways one shop writes itself compare equal:
      * "Example Gadgets" in a Sendcloud From line, "Examplegadgets" from its own domain.
      */
