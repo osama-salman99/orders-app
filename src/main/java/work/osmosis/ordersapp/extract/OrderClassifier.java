@@ -77,6 +77,10 @@ public final class OrderClassifier {
                             + "|(?:signed\\s+up|aangemeld)\\s+to\\s+receive\\s+notifications"
                             + "|notifications?\\s+about\\s+(?:delivery\\s+)?availability"
                             + "|(?:now\\s+)?available\\s+for\\s+pre-?order|pre-?order\\s+(?:now|open)")),
+            // The opposite notice: "The lamp is no longer sold for delivery". A product once looked at
+            // can no longer be sent. The word "delivery" made it an order with nothing in it.
+            new Rejection("a notice that something can no longer be bought", compile(
+                    "no\\s+longer\\s+(?:being\\s+)?(?:sold|available)\\s+for\\s+(?:delivery|collection|order)")),
             // The marketplaces route a seller's own message through their notification address, and
             // it quotes the order it is about without being a step in it.
             new Rejection("a message from a seller rather than about a parcel", compile(

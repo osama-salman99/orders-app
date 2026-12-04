@@ -25,7 +25,7 @@ public class EmailExtractor {
      * Bump this whenever any rule in this package changes. Every stored email with a lower number is
      * read again in the background, so a fix reaches the whole archive and not just new arrivals.
      */
-    public static final int VERSION = 39;
+    public static final int VERSION = 40;
 
     private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
 
