@@ -805,7 +805,7 @@
     return list;
   }
 
-  /** What PostNL's own tracking said last, and when it was asked. */
+  /** What the carrier's own tracking said last, and when it was asked. */
   function carrierText(order) {
     var asked = new Date(order.carrierCheckedAt);
     var clock = asked.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -1060,7 +1060,7 @@
     if (track) { summary.appendChild(track); }
     if (order.carrierCheckedAt) {
       var said = text('p', 'carriersaid');
-      said.appendChild(icon('truck', 'What PostNL says'));
+      said.appendChild(icon('truck', 'What the carrier says'));
       said.appendChild(text('span', null, carrierText(order)));
       summary.appendChild(said);
     }

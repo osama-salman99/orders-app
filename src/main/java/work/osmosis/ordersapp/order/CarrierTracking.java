@@ -2,9 +2,11 @@ package work.osmosis.ordersapp.order;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -30,22 +32,23 @@ import work.osmosis.ordersapp.extract.Stage;
 import work.osmosis.ordersapp.extract.TrackingNumber;
 
 /**
- * Asks PostNL itself when each open order's parcels are coming.
+ * Asks the carrier itself — PostNL or DHL — when each open order's parcels are coming.
  *
- * <p>The dates on the page used to come only from emails, and PostNL's emails never carry one: its
- * "a parcel is on its way" mail just links to the tracking page, which is where the day — and on
- * the day itself, a two-hour slot — actually lives. So every half hour, each order that is still
- * open and has a PostNL barcode is looked up there, and what comes back is stored on the order for
- * the rebuild to prefer over whatever the emails said.
+ * <p>The dates on the page used to come only from emails, and a carrier's emails rarely carry one:
+ * PostNL's "a parcel is on its way" mail just links to the tracking page, which is where the day —
+ * and on the day itself, a time slot — actually lives. So every half hour, each order that is still
+ * open and has a PostNL or DHL barcode is looked up there, and what comes back is stored on the
+ * order for the rebuild to prefer over whatever the emails said.
  *
- * <p>An order is asked about until PostNL itself says the parcel was delivered or collected — not
- * merely until an email says so, because PostNL's "Afgeleverd" mail is also what it sends when a
- * parcel is left at a pickup point, and that one still has to be picked up. And new mail on an
+ * <p>An order is asked about until the carrier itself says the parcel was delivered or collected —
+ * not merely until an email says so, because PostNL's "Afgeleverd" mail is also what it sends when
+ * a parcel is left at a pickup point, and that one still has to be picked up. And new mail on an
  * order, which is usually what brings the barcode in the first place, is looked up within a minute
  * instead of waiting for the next half-hourly round.
  *
  * <p>Nothing happens without a delivery postcode: PostNL will not describe a parcel from its
- * barcode alone.
+ * barcode alone, and DHL's "delivered" is only believed for a parcel addressed to that postcode
+ * (see {@link DhlParcel}).
  */
 @Component
 public class CarrierTracking {
@@ -80,6 +83,14 @@ public class CarrierTracking {
      * by this, so a barcode PostNL does not recognise is not asked about again every minute.
      */
     private final Map<Long, Instant> lastTried = new ConcurrentHashMap<>();
+
+    /**
+     * Orders the carrier has nothing more to say about, though they are not delivered: the parcel
+     * was handed over at an address that is not the reader's, days ago. Kept with the time of the
+     * order's last email, so that new mail starts the asking again. Only in memory: after a restart
+     * each is asked about once more and lands here again.
+     */
+    private final Map<Long, Instant> nothingMoreToSay = new ConcurrentHashMap<>();
 
     public CarrierTracking(
             OrderRepository orders,
@@ -120,7 +131,7 @@ public class CarrierTracking {
         Instant since = Instant.now().minus(RECENT);
         int updated = 0;
         for (Order order : orders.findAll()) {
-            // Each order can mean several PostNL lookups of up to 20 s; stop between orders on shutdown.
+            // Each order can mean several lookups of up to 20 s; stop between orders on shutdown.
             if (shutdown.requested() || Thread.currentThread().isInterrupted()) {
                 break;
             }
@@ -128,23 +139,27 @@ public class CarrierTracking {
                     || !wanted.test(order)) {
                 continue;
             }
-            lastTried.put(order.getId(), Instant.now());
-            List<String> barcodes = postnlBarcodes(order.getId());
-            if (barcodes.isEmpty()) {
+            if (order.getLastEmailAt().equals(nothingMoreToSay.get(order.getId()))) {
                 continue;
             }
-            List<PostnlParcel> parcels = new ArrayList<>();
-            for (String barcode : barcodes) {
-                PostnlParcel parcel = lookUp(barcode);
+            lastTried.put(order.getId(), Instant.now());
+            List<CarrierParcel> parcels = new ArrayList<>();
+            for (TrackingNumber barcode : barcodes(order.getId())) {
+                CarrierParcel parcel = "DHL".equals(barcode.carrier())
+                        ? DhlParcel.lookUp(barcode.number(), postcode, this::askDhl)
+                        : lookUpAtPostnl(barcode.number());
                 if (parcel != null) {
                     parcels.add(parcel);
                 }
             }
-            // Nothing PostNL recognised: what an earlier lookup said is better than nothing.
+            // Nothing the carrier recognised: what an earlier lookup said is better than nothing.
             if (parcels.isEmpty()) {
                 continue;
             }
-            PostnlParcel all = PostnlParcel.combine(parcels);
+            CarrierParcel all = CarrierParcel.combine(parcels);
+            if (all.elsewhereAt() != null && all.elsewhereAt().isBefore(Instant.now().minus(SETTLING))) {
+                nothingMoreToSay.put(order.getId(), order.getLastEmailAt());
+            }
             order.setCarrierTracking(
                     all.from(), all.to(), all.window(), all.note(), all.deliveredAt(), all.atPickupPoint(), Instant.now());
             orders.save(order);
@@ -152,14 +167,15 @@ public class CarrierTracking {
             updated++;
         }
         if (updated > 0) {
-            log.info("Looked up {} order(s) at PostNL", updated);
+            log.info("Looked up {} order(s) at the carriers", updated);
         }
     }
 
     /**
-     * Whether PostNL may still have something to say. An email saying "delivered" does not settle it
-     * — only PostNL's own word, or the reader's — so a parcel left at a pickup point keeps being
-     * looked up until it is collected. PostNL's word settles it only once it has stood for a while.
+     * Whether the carrier may still have something to say. An email saying "delivered" does not
+     * settle it — only the carrier's own word, or the reader's — so a parcel left at a pickup point
+     * keeps being looked up until it is collected. The carrier's word settles it only once it has
+     * stood for a while.
      */
     private static boolean stillToCome(Order order) {
         return order.getDismissedAt() == null
@@ -171,30 +187,35 @@ public class CarrierTracking {
                 && order.getStage() != Stage.CANCELLED;
     }
 
-    private List<String> postnlBarcodes(Long orderId) {
-        Set<String> found = new LinkedHashSet<>();
+    /** The order's parcels that a carrier here can be asked about. */
+    private List<TrackingNumber> barcodes(Long orderId) {
+        Set<TrackingNumber> found = new LinkedHashSet<>();
         for (ReceivedEmail email : emails.findByOrderIdOrderBySentAtAscIdAsc(orderId)) {
             for (TrackingNumber tracking : OrderAssembler.parseTracking(email.getTrackingNumbers())) {
-                if ("PostNL".equals(tracking.carrier()) && !tracking.number().isEmpty()) {
-                    found.add(tracking.number());
+                if (canBeAskedAbout(tracking)) {
+                    found.add(tracking);
                 }
             }
         }
         return new ArrayList<>(found);
     }
 
+    /**
+     * PostNL's barcodes, and DHL's own Dutch parcel numbers. DHL's other numbers (an Express waybill
+     * of ten digits) belong to a different DHL, which the address asked here does not know.
+     */
+    static boolean canBeAskedAbout(TrackingNumber tracking) {
+        return !tracking.number().isEmpty()
+                && ("PostNL".equals(tracking.carrier())
+                        || ("DHL".equals(tracking.carrier()) && tracking.number().startsWith("JVGL")));
+    }
+
     /** One parcel at PostNL, or null when the lookup failed or PostNL does not know it. */
-    private PostnlParcel lookUp(String barcode) {
+    private CarrierParcel lookUpAtPostnl(String barcode) {
         URI address = URI.create("https://jouw.postnl.nl/track-and-trace/api/trackAndTrace/"
                 + barcode + "-NL-" + postcode + "?language=en");
-        HttpRequest request = HttpRequest.newBuilder(address)
-                .timeout(TIMEOUT)
-                .header("User-Agent", "Mozilla/5.0")
-                .header("Accept", "application/json")
-                .GET()
-                .build();
         try {
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = send(address);
             if (response.statusCode() != 200) {
                 log.warn("PostNL answered {} for a parcel", response.statusCode());
                 return null;
@@ -207,5 +228,37 @@ public class CarrierTracking {
             Thread.currentThread().interrupt();
             return null;
         }
+    }
+
+    /** One question to DHL's parcel tracking; "not found" is an answer, a failure is status -1. */
+    private DhlParcel.Answer askDhl(String key) {
+        URI address = URI.create(
+                "https://api-gw.dhlparcel.nl/track-trace?key=" + URLEncoder.encode(key, StandardCharsets.UTF_8));
+        try {
+            HttpResponse<String> response = send(address);
+            if (response.statusCode() != 200) {
+                if (response.statusCode() != 404) {
+                    log.warn("DHL answered {} for a parcel", response.statusCode());
+                }
+                return new DhlParcel.Answer(response.statusCode(), null);
+            }
+            return new DhlParcel.Answer(200, json.readTree(response.body()));
+        } catch (IOException | RuntimeException e) {
+            log.warn("DHL lookup failed: {}", e.toString());
+            return new DhlParcel.Answer(-1, null);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new DhlParcel.Answer(-1, null);
+        }
+    }
+
+    private HttpResponse<String> send(URI address) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(address)
+                .timeout(TIMEOUT)
+                .header("User-Agent", "Mozilla/5.0")
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 }
