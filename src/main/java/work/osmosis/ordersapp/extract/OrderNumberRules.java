@@ -30,7 +30,12 @@ public final class OrderNumberRules {
                     // A shop that was walked into rather than ordered from emails a till receipt,
                     // and its ticket number is the only reference such a purchase ever has. Ten of
                     // these sat on the page as a bare shop name.
-                    + "|kasticket\\s*(?:nr\\.?|nummer)?)"
+                    + "|kasticket\\s*(?:nr\\.?|nummer)?"
+                    // A replacement sent out under warranty is never given an order number: the
+                    // maker writes about it under its case number and the authorisation it issued
+                    // (the RMA), and those two are all its three emails have in common. Acme
+                    // writes the second both as "(RMA) number is" and as "number (RMA) is".
+                    + "|case\\s*(?:number|no\\.?|nr\\.?|#)|\\brma\\b\\)?\\s*(?:number|no\\.?|nr\\.?|#)?)"
                     // A shop that wants the number noticed puts it on a line of its own: "Your order
                     // number is:" and then the number underneath. The blank space between label and
                     // value was already allowed for; the connecting word was not, and one word is

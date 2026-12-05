@@ -157,6 +157,13 @@ public final class DateRules {
                     Pattern.CASE_INSENSITIVE),
             Pattern.compile(
                     "(?:delivered|deliver|arrive|arrives|bezorgd|geleverd|in\\s+huis)\\s+(?:with)?in\\s+" + DAY_COUNT,
+                    Pattern.CASE_INSENSITIVE),
+            // "Once shipped, allow 7-14 business days for you to receive the replacement unit."
+            // Only with the receiving said in the same sentence: "allow 5 days" is also how long a
+            // refund takes.
+            Pattern.compile(
+                    "\\ballow\\s+(?:up\\s+to\\s+|about\\s+)?" + DAY_COUNT
+                            + "(?=[^.\\n]{0,60}\\b(?:receive|deliver|arriv))",
                     Pattern.CASE_INSENSITIVE));
 
     /**

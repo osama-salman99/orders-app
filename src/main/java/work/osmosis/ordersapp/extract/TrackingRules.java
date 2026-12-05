@@ -74,6 +74,42 @@ public final class TrackingRules {
             Pattern.CASE_INSENSITIVE);
 
     /**
+     * "You may track your package here:" and then the bare number on the next line, where a link
+     * would usually be. The words between "track" and the number, and the line break, are more than
+     * the sentence rule above allows for, so Acme's shipped replacement had no parcel at all.
+     */
+    private static final Pattern TRACK_HERE = Pattern.compile(
+            "\\btrack\\s+(?:your|the|this)\\s+(?:package|parcel|shipment|order|replacement)\\s+here\\s*:?\\s{0,8}"
+                    + "([0-9][0-9A-Z-]{7,24})\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The carrier a shop names on a line of its own: "Shipping Type:DHLC-Parcel-DHLENDUSER",
+     * "Carrier: PostNL". It is the only thing that says who has a parcel whose number is a plain run
+     * of digits, and without it the page cannot offer that carrier's tracking page.
+     */
+    private static final Pattern NAMED_CARRIER = Pattern.compile(
+            "(?im)^\\s*(?:shipping\\s*(?:type|method|carrier)|shipped\\s+(?:via|with)|carrier|vervoerder|verzendmethode"
+                    + "|verzonden\\s+(?:via|met))\\s*:?\\s*([^\\n]{2,40})$");
+
+    private static final List<String> CARRIER_NAMES = List.of("PostNL", "DHL", "UPS", "DPD", "GLS", "FedEx", "Aramex");
+
+    /** The carrier the email names for its parcels, or an empty string when it names none or several. */
+    static String namedCarrier(String prose) {
+        Set<String> named = new LinkedHashSet<>();
+        Matcher m = NAMED_CARRIER.matcher(prose);
+        while (m.find()) {
+            String line = m.group(1).toUpperCase(Locale.ROOT);
+            for (String carrier : CARRIER_NAMES) {
+                if (line.contains(carrier.toUpperCase(Locale.ROOT))) {
+                    named.add(carrier);
+                }
+            }
+        }
+        return named.size() == 1 ? named.iterator().next() : "";
+    }
+
+    /**
      * Tracking numbers also travel inside carrier links. Pulling them out of the query string is
      * more reliable than reading the sentence around them, which is often just "click here".
      */
@@ -145,12 +181,15 @@ public final class TrackingRules {
         // number, and since every message in that thread carried the same token it pulled three
         // customer-service replies into an unrelated order.
         String prose = Text.withoutLinks(text);
-        for (Pattern pattern : List.of(ANCHORED, LISTED)) {
+        // Who has a parcel whose number does not say: the carrier that sent the email, else the one
+        // the shop names on a line of its own.
+        String carrier = sendingCarrier != null ? sendingCarrier : namedCarrier(prose);
+        for (Pattern pattern : List.of(ANCHORED, LISTED, TRACK_HERE)) {
             Matcher anchored = pattern.matcher(prose);
             while (anchored.find()) {
                 String candidate = anchored.group(1).toUpperCase(Locale.ROOT);
                 if (plausible(candidate) && notAlreadyCovered(found, candidate)) {
-                    found.add(new TrackingNumber(sendingCarrier == null ? "" : sendingCarrier, candidate));
+                    found.add(new TrackingNumber(carrier, candidate));
                 }
             }
         }

@@ -36,6 +36,7 @@ public final class Senders {
             Map.entry("coolblue.eu", "Coolblue"),
             Map.entry("bol.com", "bol"),
             Map.entry("ikea.com", "IKEA"),
+            Map.entry("acme-electronics.example", "Acme"),
             Map.entry("ikea-abroad.example", "IKEA Abroad"),
             Map.entry("amazon.nl", "Amazon"),
             Map.entry("amazon.de", "Amazon"),

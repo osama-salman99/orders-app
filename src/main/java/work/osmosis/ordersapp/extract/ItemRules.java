@@ -203,7 +203,7 @@ public final class ItemRules {
             items = itemsAboveTheTotal(text);
         }
         if (items.isEmpty()) {
-            return null;
+            return replacementNamed(text);
         }
         String first = shortName(items.get(0));
         // The count is only worth printing when the rest of the block was as clean as the first line,
@@ -232,6 +232,27 @@ public final class ItemRules {
     }
 
     private static final Pattern SALES_COPY = Pattern.compile("\\s+(?:-{1,2}|–|—|\\|)\\s+");
+
+    /**
+     * What a warranty replacement is, which its emails state on a labelled line rather than in a
+     * list with prices: "Replacement Product Description:" and the maker's own name for the part,
+     * on the same line or the next. Acme writes that name as a run of codes with bare commas,
+     * "COVER,ABC,12,10 PRO"; the commas are given their spaces so that it wraps like a name.
+     */
+    private static final Pattern REPLACEMENT_NAMED = Pattern.compile(
+            "(?im)^\\s*replacement\\s+product\\s+description\\s*:[ \\t]*\\n?[ \\t]*(\\S[^\\n]{2,80})$");
+
+    private static String replacementNamed(String text) {
+        if (text == null) {
+            return null;
+        }
+        Matcher m = REPLACEMENT_NAMED.matcher(text);
+        if (!m.find()) {
+            return null;
+        }
+        String name = m.group(1).replaceAll("\\s*,\\s*", ", ").replaceAll("\\s+", " ").trim();
+        return name.length() < 3 ? null : name;
+    }
 
     private static String fromSubject(String subject) {
         if (subject == null) {

@@ -104,7 +104,10 @@ public final class OrderClassifier {
                     + "|bezorg\\w*|afgeleverd|delivered|delivery|leverdatum|levering|geleverd|leverdag"
                     + "|pakket\\w*|parcel|package|zending|shipment|track\\s*(?:&|and)?\\s*trace"
                     + "|receipt|kassabon|je\\s+aankoop|your\\s+purchase|retour|artikelen\\s+komen"
-                    + "|refund|terugbetaling|invoice|factuur");
+                    + "|refund|terugbetaling|invoice|factuur"
+                    // A replacement sent under warranty is a parcel on its way like any other, and
+                    // its first email says nothing else an order would: no "order", no "shipped".
+                    + "|warranty\\s+replacement|garantie\\s*vervanging");
 
     private OrderClassifier() {}
 

@@ -230,6 +230,8 @@ public final class StageRules {
                             + "|preparing\\s+your|processing\\s+your\\s+order|klaargemaakt|verzameld"
                             + "|awaiting\\s+(?:for\\s+)?shipment|ready\\s+to\\s+ship"
                             + "|alterations?\\s+are\\s+(?:underway|in\\s+progress)|has\\s+been\\s+packed"
+                            // Acme, between granting a replacement and sending it.
+                            + "|replacement\\s+request\\s+has\\s+been\\s+processed"
                             // "Uw bestelling met nummer … is ingepakt" (The Corner Pharmacy): packed and
                             // waiting for the carrier. A subject saying "ingepakt en verzonden" is
                             // still read as shipped, because that list is tried first.
