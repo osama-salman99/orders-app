@@ -41,6 +41,12 @@ public record EmailFacts(
         DeliveryEstimate delivery,
         Stage stage) {
 
+    /** The same email set aside for a reason the rules could not know, such as the reader's own word. */
+    public EmailFacts setAside(String reason) {
+        return new EmailFacts(false, reason, shopKey, shopName, fromCarrier,
+                Set.of(), Set.of(), Set.of(), null, null, null, null, Stage.UNKNOWN);
+    }
+
     /** True when this email says nothing that could tie it to any other email about the order. */
     public boolean hasNoIdentity() {
         return orderNumbers.isEmpty() && tracking.isEmpty();

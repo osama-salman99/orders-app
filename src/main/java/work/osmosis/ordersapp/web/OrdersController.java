@@ -32,6 +32,7 @@ import work.osmosis.ordersapp.order.DhlParcel;
 import work.osmosis.ordersapp.order.OrderAssembler;
 import work.osmosis.ordersapp.order.ProductImages;
 import work.osmosis.ordersapp.order.ReaderMarks;
+import work.osmosis.ordersapp.order.ReaderQuestions;
 
 /**
  * What the two pages read.
@@ -54,13 +55,16 @@ public class OrdersController {
     private final String deliveryPostcode;
     private final ReaderMarks marks;
     private final ProductImages images;
+    private final ReaderQuestions questions;
 
     public OrdersController(
             OrderRepository orders,
             ReceivedEmailRepository emails,
             @Value("${orders.delivery-postcode:}") String deliveryPostcode,
             ReaderMarks marks,
-            ProductImages images) {
+            ProductImages images,
+            ReaderQuestions questions) {
+        this.questions = questions;
         this.orders = orders;
         this.emails = emails;
         this.deliveryPostcode = deliveryPostcode;
@@ -111,7 +115,11 @@ public class OrdersController {
             boolean dismissed,
             String carrierWindow,
             String carrierNote,
-            Instant carrierCheckedAt) {}
+            Instant carrierCheckedAt,
+            boolean question) {}
+
+    /** What "not an order" answers with: the handle that takes the answer back. */
+    public record SetAside(String undo) {}
 
     /**
      * Another order, named the way a person would recognise it.
@@ -303,7 +311,10 @@ public class OrdersController {
                 order.getDismissedAt() != null,
                 order.getCarrierWindow(),
                 DhlParcel.noteFor(order.getCarrierNote(), stage),
-                order.getCarrierCheckedAt());
+                order.getCarrierCheckedAt(),
+                // Asked only while the order is still open in every other way: one the reader has
+                // already marked or set aside has had its answer.
+                order.isInQuestion() && !order.isSettled());
     }
 
     /** How another order is named on this one: the shop's reference if it has one, else the goods. */
@@ -551,6 +562,58 @@ public class OrdersController {
             return "same total";
         }
         return null;
+    }
+
+    /**
+     * The reader's yes to "is this an order?", asked about an order made only of mail found outside
+     * the Orders label. It vouches for the sender, so this order and that sender's later mail are
+     * ordinary orders from here on.
+     */
+    @RequiresPrivilege(EDIT)
+    @PostMapping("/api/orders/{id}/is-order")
+    public ResponseEntity<OrderRow> isAnOrder(@PathVariable Long id) {
+        if (!orders.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        questions.yes(id);
+        return orders.findById(id).map(order -> ResponseEntity.ok(rowOf(order)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @RequiresPrivilege(EDIT)
+    @DeleteMapping("/api/orders/{id}/is-order")
+    public ResponseEntity<OrderRow> notSureAfterAll(@PathVariable Long id) {
+        if (!orders.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        questions.notSureAfterAll(id);
+        return orders.findById(id).map(order -> ResponseEntity.ok(rowOf(order)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * The reader's no: mail from this sender is not about orders. The order goes, with every other
+     * one waiting on the same sender, and the answer comes back with what undoes it.
+     */
+    @RequiresPrivilege(EDIT)
+    @PostMapping("/api/orders/{id}/not-order")
+    public ResponseEntity<SetAside> notAnOrder(@PathVariable Long id) {
+        Optional<Order> found = orders.findById(id);
+        if (found.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        // Only for an order the page is asking about: any other is set aside with "Not a real order".
+        if (!found.get().isInQuestion()) {
+            return ResponseEntity.status(409).build();
+        }
+        return ResponseEntity.ok(new SetAside(questions.no(id)));
+    }
+
+    @RequiresPrivilege(EDIT)
+    @DeleteMapping("/api/not-order/{undo}")
+    public ResponseEntity<SetAside> anOrderAfterAll(@PathVariable String undo) {
+        questions.anOrderAfterAll(undo);
+        return ResponseEntity.ok(new SetAside(null));
     }
 
     private ResponseEntity<OrderRow> update(Long id, java.util.function.Consumer<Order> change) {

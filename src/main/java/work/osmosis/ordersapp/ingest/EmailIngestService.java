@@ -76,6 +76,37 @@ public class EmailIngestService {
      */
     @Transactional
     public boolean ingestIfNew(byte[] raw, Instant receivedAt) throws java.io.IOException {
+        return ingestIfNew(raw, receivedAt, false);
+    }
+
+    /**
+     * The same, for a message found outside the Orders label. It is filed in the archive's folder for
+     * such mail, which is how everything after this knows where it came from.
+     */
+    @Transactional
+    public boolean ingestOutsideIfNew(byte[] raw, Instant receivedAt) throws java.io.IOException {
+        return ingestIfNew(raw, receivedAt, true);
+    }
+
+    /**
+     * A message held from outside the Orders label has since been filed under it: it becomes ordinary
+     * labelled mail, and is read again as such.
+     *
+     * @return whether anything changed
+     */
+    @Transactional
+    public boolean bringUnderTheLabel(String messageId) throws java.io.IOException {
+        ReceivedEmail email = messageId.isBlank() ? null : repository.findByMessageId(messageId).orElse(null);
+        if (email == null || !EmailArchive.isOutside(email.getArchivePath())) {
+            return false;
+        }
+        email.movedTo(archive.moveUnderTheLabel(email.getArchivePath()));
+        repository.save(email);
+        log.info("Email {} was found outside the label and has been filed under it since", email.getId());
+        return true;
+    }
+
+    private boolean ingestIfNew(byte[] raw, Instant receivedAt, boolean outside) throws java.io.IOException {
         ParsedEmail parsed;
         try {
             parsed = reader.read(raw, selfAddresses);
@@ -86,7 +117,7 @@ public class EmailIngestService {
         if (repository.findByMessageId(parsed.messageId()).isPresent()) {
             return false;
         }
-        record(raw, receivedAt, archive.store(raw, receivedAt));
+        record(raw, receivedAt, outside ? archive.storeOutside(raw, receivedAt) : archive.store(raw, receivedAt));
         return true;
     }
 

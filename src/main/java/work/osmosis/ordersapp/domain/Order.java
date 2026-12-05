@@ -117,6 +117,18 @@ public class Order {
     private Instant dismissedAt;
 
     /**
+     * True while the page should ask the reader whether this is an order at all: every email about
+     * it was found outside the Orders label, from a sender nothing vouches for yet. Worked out again
+     * each time the order is rebuilt, so it clears by itself once the reader answers or a rule or a
+     * labelled email comes to vouch for the sender.
+     *
+     * <p>The default is in the column itself because this table already has rows; see
+     * {@link #deliveryDateAssumed}.
+     */
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean inQuestion;
+
+    /**
      * The order that was sent out to make up for this one, when the reader has said there was one.
      *
      * <p>Two order numbers really are two orders — the shop billed them separately, wrote about them
@@ -333,6 +345,14 @@ public class Order {
 
     public void setDismissedAt(Instant dismissedAt) {
         this.dismissedAt = dismissedAt;
+    }
+
+    public boolean isInQuestion() {
+        return inQuestion;
+    }
+
+    public void setInQuestion(boolean inQuestion) {
+        this.inQuestion = inQuestion;
     }
 
     public String getTitle() {

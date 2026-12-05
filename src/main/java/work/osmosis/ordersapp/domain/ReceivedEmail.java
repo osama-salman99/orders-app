@@ -331,6 +331,12 @@ public class ReceivedEmail {
         this.stage = stage == null ? Stage.UNKNOWN : stage;
     }
 
+    /** The archived file now lies somewhere else, which can change how the email is read: read it again. */
+    public void movedTo(String archivePath) {
+        this.archivePath = archivePath;
+        this.extractorVersion = 0;
+    }
+
     /** A later copy of the same message replaces what we hold: the most recent send wins. */
     public void refreshFrom(
             String subject,

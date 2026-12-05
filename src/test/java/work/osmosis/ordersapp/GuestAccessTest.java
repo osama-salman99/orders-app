@@ -89,7 +89,7 @@ class GuestAccessTest {
         AUTH.grant("guest-friend", "orders:view");
         Wall.Csrf borrowed = Wall.csrf(mvc, user("guest-friend"));
         long other = Wall.order(orders, "GUEST-2", LocalDate.of(2026, 11, 5));
-        for (MockHttpServletRequestBuilder change : Wall.changes(id, other)) {
+        for (MockHttpServletRequestBuilder change : Wall.everyChange(id, other)) {
             mvc.perform(borrowed.on(change).cookie(user("guest")).accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isForbidden())
                     .andExpect(header().doesNotExist("Location"))
@@ -118,7 +118,7 @@ class GuestAccessTest {
                         JsonCompareMode.STRICT));
         // The page still gets its token, so it loads normally; every change is then refused.
         Wall.Csrf csrf = Wall.csrf(mvc, user("viewer"));
-        for (MockHttpServletRequestBuilder change : Wall.changes(id, other)) {
+        for (MockHttpServletRequestBuilder change : Wall.everyChange(id, other)) {
             mvc.perform(csrf.on(change).cookie(user("viewer")).accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isForbidden())
                     .andExpect(header().doesNotExist("Location"))

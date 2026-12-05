@@ -126,7 +126,12 @@ public final class Senders {
             "gameaccount.example",
             "handyman.example",
             "sportsretail.example",
-            "paylater.example");
+            "paylater.example",
+            // Seen once mail outside the Orders label was looked at too: a meal brought to the door is
+            // eaten before any email could say it arrived, and a build report about a repository
+            // with "order" in its name is not an order at all.
+            "rides.example",
+            "github.com");
 
     /**
      * Consumer mail providers. A shop never sends an order confirmation from one, so an email still
@@ -397,6 +402,22 @@ public final class Senders {
             }
         }
         return Character.toUpperCase(cleaned.charAt(0)) + cleaned.substring(1).toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * True when the rules name this sender themselves, as a shop or as a delivery company. Mail from
+     * one of these is order mail wherever the mailbox filed it.
+     */
+    public static boolean isKnown(String address) {
+        String domain = domainOf(address);
+        return !domain.isEmpty()
+                && (longestSuffixMatch(domain, SHOPS) != null || longestSuffixMatch(domain, CARRIERS) != null);
+    }
+
+    /** The site an address writes from, as a person would name it: {@code mail.shop.nl} is {@code shop.nl}. */
+    public static String siteOf(String address) {
+        String domain = domainOf(address);
+        return domain.isEmpty() ? "" : registeredDomain(domain);
     }
 
     /** True when this sender's mail should never be treated as an order, whatever it says. */

@@ -78,7 +78,12 @@ class EndpointDeclarationsTest {
                 Map.entry("POST /api/orders/{id}/dismissed", "orders:edit"),
                 Map.entry("DELETE /api/orders/{id}/dismissed", "orders:edit"),
                 Map.entry("POST /api/orders/{id}/replaced-by/{otherId}", "orders:edit"),
-                Map.entry("DELETE /api/orders/{id}/replaced-by", "orders:edit")));
+                Map.entry("DELETE /api/orders/{id}/replaced-by", "orders:edit"),
+                // The answers to "is this an order?", and taking each back.
+                Map.entry("POST /api/orders/{id}/is-order", "orders:edit"),
+                Map.entry("DELETE /api/orders/{id}/is-order", "orders:edit"),
+                Map.entry("POST /api/orders/{id}/not-order", "orders:edit"),
+                Map.entry("DELETE /api/not-order/{undo}", "orders:edit")));
         assertThat(rules).isEqualTo(expected);
     }
 

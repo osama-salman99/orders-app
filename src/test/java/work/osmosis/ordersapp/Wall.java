@@ -58,6 +58,20 @@ final class Wall {
                 post("/api/orders/" + id + "/dismissed"),
                 delete("/api/orders/" + id + "/dismissed"),
                 post("/api/orders/" + id + "/replaced-by/" + other),
-                delete("/api/orders/" + id + "/replaced-by"));
+                delete("/api/orders/" + id + "/replaced-by"),
+                post("/api/orders/" + id + "/is-order"),
+                delete("/api/orders/" + id + "/is-order"));
+    }
+
+    /** The two changes that answer "not an order": refused like the rest, but with an answer of their own shape. */
+    static List<MockHttpServletRequestBuilder> notAnOrder(long id) {
+        return List.of(post("/api/orders/" + id + "/not-order"), delete("/api/not-order/1"));
+    }
+
+    /** Everything that must be refused to someone who may not change anything. */
+    static List<MockHttpServletRequestBuilder> everyChange(long id, long other) {
+        List<MockHttpServletRequestBuilder> all = new java.util.ArrayList<>(changes(id, other));
+        all.addAll(notAnOrder(id));
+        return all;
     }
 }

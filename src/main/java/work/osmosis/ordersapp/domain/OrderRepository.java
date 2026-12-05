@@ -29,6 +29,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
      */
     List<Order> findByReplacedByOrderId(Long replacedByOrderId);
 
+    /** The orders the page is asking the reader about. Rarely any, never many. */
+    List<Order> findByInQuestionTrue();
+
     /** Every order that is standing in for an earlier one, for building both directions at once. */
     @Query("select o from Order o where o.replacedByOrderId is not null")
     List<Order> replacedOnes();

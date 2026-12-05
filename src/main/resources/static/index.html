@@ -177,7 +177,7 @@
    * a date this app guessed from the last email is not a promise anyone made.
    */
   function isLate(order) {
-    if (order.finished || order.dateAssumed) { return false; }
+    if (order.finished || order.dateAssumed || order.question) { return false; }
     // "Late" means it has not turned up yet on a day it was promised, which is already the whole of
     // what a missing parcel is. Saying both gives "Late, said delivered, never arrived".
     if (order.markedNotDelivered) { return false; }
@@ -560,7 +560,7 @@
   var FIRST_PAST = 20;
   var heldBack = false;
   function heldRows(orders) {
-    var past = orders.filter(function (o) { return !o.dateAssumed && o.sortDate < todayIso; });
+    var past = orders.filter(function (o) { return !o.dateAssumed && !o.question && o.sortDate < todayIso; });
     var from = Math.max(0, past.length - FIRST_PAST);
     for (var i = 0; i < from; i++) { if (!isDone(past[i])) { from = i; break; } }
     var held = new Set(past.slice(0, from));
@@ -641,15 +641,26 @@
       startDay(heading, 'is-undated');
       group.forEach(function (order) { slips.appendChild(entryOf(order)); });
     }
+    // Mail found outside the Orders label that reads like an order, from a sender nothing vouches
+    // for yet. Until the reader has said yes or no it is no part of the timeline or of its count:
+    // it waits right under today, where the page opens, so that it is seen without looking for it.
+    var asked = orders.filter(function (o) { return o.question; });
     function placeNow() {
       nowMarkPlaced = true;
-      host.appendChild(nowMark(orders.filter(function (o) { return !isDone(o); })));
+      host.appendChild(nowMark(orders.filter(function (o) { return !isDone(o) && !o.question; })));
+      if (asked.length) {
+        var heading = text('div', 'daymark is-undated', 'Is this an order?');
+        heading.setAttribute('role', 'heading');
+        heading.setAttribute('aria-level', '2');
+        startDay(heading, 'is-undated is-asking');
+        asked.forEach(function (order) { slips.appendChild(entryOf(order)); });
+      }
       lastDay = null;
     }
 
     addUndated(orders.filter(function (o) { return o.dateAssumed && isDone(o); }));
     orders.forEach(function (order) {
-      if (order.dateAssumed) { return; }
+      if (order.dateAssumed || order.question) { return; }
       // Everything below this line is still to come. The list is already in date order, so the
       // marker belongs at the first order that is not in the past.
       if (!nowMarkPlaced && order.sortDate >= todayIso) { placeNow(); }
@@ -664,7 +675,7 @@
     });
     // Everything shown is in the past: today still belongs at the end, where the next thing would go.
     if (!nowMarkPlaced) { placeNow(); }
-    addUndated(orders.filter(function (o) { return o.dateAssumed && !isDone(o); }));
+    addUndated(orders.filter(function (o) { return o.dateAssumed && !isDone(o) && !o.question; }));
 
     // The page always starts at today, with what has just happened above it and what is still to
     // come below, however many completed or undated orders sit on either side.
@@ -892,6 +903,63 @@
     return link;
   }
 
+  /**
+   * "Is this an order?", asked about an order made only of mail found outside the Orders label. Either
+   * answer is about the sender and is remembered: yes makes this and its later mail ordinary orders,
+   * no removes the order and keeps that sender's mail out. Both can be taken back from the toast.
+   */
+  function questionRow(order) {
+    var wrapper = text('div', 'mark-row is-main has-track is-asking');
+    var asks = text('span', 'mark-ask', 'Is this an order?');
+    var yes = text('button', 'mark is-toned tone-done', 'Yes, an order');
+    var no = text('button', 'mark is-toned tone-stopped', 'Not an order');
+    yes.type = 'button';
+    no.type = 'button';
+    var note = text('span', 'mark-note', '');
+    function failed(err) {
+      yes.disabled = no.disabled = false;
+      note.textContent = 'That did not save.';   // the strip above says why
+      problem(err);
+    }
+    var name = order.shop || 'order';
+    yes.addEventListener('click', function () {
+      yes.disabled = no.disabled = true;
+      send('POST', '/api/orders/' + order.id + '/is-order')
+        .then(function (updated) {
+          remember(updated);
+          if (openId === order.id && !detailView.hidden) { renderDetail(updated, emailsOf(updated.id)); }
+          offerUndo('Kept as an order: ' + name,
+              function () { return send('DELETE', '/api/orders/' + order.id + '/is-order'); });
+          refresh();   // other orders of the same sender were waiting on this answer too
+        })
+        .catch(failed);
+    });
+    no.addEventListener('click', function () {
+      yes.disabled = no.disabled = true;
+      send('POST', '/api/orders/' + order.id + '/not-order')
+        .then(function (answer) {
+          // The order is gone, so the list it came from is what comes next.
+          all = all.filter(function (o) { return o.id !== order.id; });
+          listDirty = true;
+          if (!fromSnap) { keepSnap(all); }
+          var wasOpen = openId === order.id && !detailView.hidden;
+          if (wasOpen) { showList(); }
+          if (listDirty && listOnScreen()) { listDirty = false; keepingPlace(function () { render('keep'); }); }
+          offerUndo('Not an order: ' + name, function () {
+            return send('DELETE', '/api/not-order/' + encodeURIComponent(answer.undo))
+              .then(function () { refresh(); return null; });   // it comes back as a new order: ask for the list
+          });
+          refresh();
+        })
+        .catch(failed);
+    });
+    wrapper.appendChild(asks);
+    wrapper.appendChild(yes);
+    wrapper.appendChild(no);
+    wrapper.appendChild(note);
+    return wrapper;
+  }
+
   /** Setting aside mail that looks like an order and is not one: it leaves the list and the numbers. */
   function dismissControl(order) {
     var wrapper = text('div', 'mark-row');
@@ -1080,7 +1148,11 @@
     // The rarer answers stay folded below it, and so does every answer on a finished order (see
     // markChoice for which way round marking goes there).
     // Beside it, the carrier's tracking page, when there is one parcel to follow: the other reason.
-    var main = mainMark(order), follow = trackLink(order);
+    // An order the page is still asking about has one thing to settle first, so the question takes
+    // the place of the main button; the answer brings the ordinary buttons back or removes the order.
+    var ask = order.question ? questionRow(order) : null;
+    if (ask) { summary.appendChild(ask); }
+    var main = ask ? null : mainMark(order), follow = ask ? null : trackLink(order);
     if (main || follow) {
       var mainRow = main || text('div', 'mark-row is-main');
       if (follow) {
@@ -1094,7 +1166,7 @@
     if (!main) { answers.appendChild(markControl(order)); }
     // The two rarer answers only on an order that is still outstanding: a delivered order was
     // real, and a finished one has nothing left to wait for.
-    if (!order.dismissed && !order.finished) {
+    if (!order.dismissed && !order.finished && !order.question) {
       answers.appendChild(dismissControl(order));
     }
     if (!order.replacedBy && !order.finished) {
@@ -1633,9 +1705,12 @@
     button.addEventListener('click', function () {
       button.disabled = true;
       undo().then(function (restored) {
-        remember(restored);
-        keepingPlace(function () { render('keep'); });
-        showFresh(restored);
+        // Nothing handed back: what was undone returns with the list the undo itself asked for.
+        if (restored && restored.id) {
+          remember(restored);
+          keepingPlace(function () { render('keep'); });
+          showFresh(restored);
+        }
         hideToast();
       }).catch(function (err) {
         // Left up while it failed: the mark it would take back is still made.
@@ -1691,7 +1766,7 @@
   var SNAP_FOR = 2 * 24 * 3600 * 1000;
   var ROW_FIELDS = ['id', 'shop', 'title', 'total', 'orderNumber', 'image', 'stage', 'stageLabel', 'carrierWindow',
       'finished', 'dateAssumed', 'markedNotDelivered', 'markedDelivered', 'dismissed', 'stageFinished', 'expectedFrom',
-      'expectedTo', 'sortDate'];
+      'expectedTo', 'sortDate', 'question'];
   var snapText = null, fromSnap = false;   // fromSnap: the list on screen is the kept one, not yet the server's
   function keepSnap(orders) {
     snapText = JSON.stringify(orders.map(function (o) {

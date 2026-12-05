@@ -9,6 +9,20 @@ public interface ReceivedEmailRepository extends JpaRepository<ReceivedEmail, Lo
 
     Optional<ReceivedEmail> findByMessageId(String messageId);
 
+    /**
+     * Whether any email filed under the Orders label was read as an order from this shop. The archive
+     * keeps mail found outside the label in a folder of its own, which is what the path says here.
+     */
+    @Query("select count(e) > 0 from ReceivedEmail e where e.shopKey = :shopKey and e.status = :status"
+            + " and (e.archivePath is null or e.archivePath not like 'outside/%')")
+    boolean labelledMailFrom(
+            @org.springframework.data.repository.query.Param("shopKey") String shopKey,
+            @org.springframework.data.repository.query.Param("status") ReceivedEmail.Status status);
+
+    /** Every email found outside the Orders label, oldest first. Never many. */
+    @Query("select e from ReceivedEmail e where e.archivePath like 'outside/%' order by e.id asc")
+    List<ReceivedEmail> foundOutside();
+
     /** Which archived files the database knows about, to spot any it has lost. */
     @Query("select e.archivePath from ReceivedEmail e where e.archivePath is not null")
     List<String> archivePaths();

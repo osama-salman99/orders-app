@@ -1141,6 +1141,14 @@ button {
     grid-column: 1 / -1;
 }
 
+/* The question above its two answers, in the words of the list's own heading for such orders. */
+.mark-row.is-main .mark-ask {
+    grid-column: 1 / -1;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
 .mark-row.is-main .mark-note:empty {
     display: none;
 }

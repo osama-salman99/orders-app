@@ -90,6 +90,26 @@ orders:
     refresh-token: ${ORDERS_GMAIL_REFRESH_TOKEN:}
     # Which mail counts as order mail: the label Mail files it under.
     query: ${ORDERS_GMAIL_QUERY:label:Orders}
+    # Order mail that was filed somewhere else is looked for as well: Mail files by sender, and a
+    # sender first met through a support case keeps that label when its parcel ships (Acme's
+    # replacement never showed up here). Anything whose subject uses one of these words is weighed,
+    # and an order made only of such mail is shown with a question. Blank switches this off.
+    wider-query: >-
+      -label:Orders -in:sent -in:draft -in:chats
+      subject:(order OR bestelling OR bestelbevestiging OR shipped OR shipment OR verzonden OR verzending
+      OR onderweg OR delivery OR levering OR bezorgd OR bezorging OR delivered OR pakket OR pakketje
+      OR parcel OR package OR dispatched OR "track & trace" OR tracking OR replacement OR afhalen OR pickup)
+    # A missed order can sit under almost any label (one was filed under Events), so what is named
+    # is where never to look: mail under one of these labels, or under anything nested below it, is
+    # never opened, whatever its subject says. Travel is here because a ticket or a booking is
+    # "ordered" and "confirmed" in the same words as a parcel and never arrives at the door.
+    never-labels: >-
+      Work,Money,Papers,
+      Private/Example,Private/Other
+    # How far back the first look after a start goes, in days, and how long a new message is left
+    # alone first, so that Mail has had its turn to file it under the Orders label.
+    wider-days: 30
+    wider-after: PT2H
 
 logging:
   level:

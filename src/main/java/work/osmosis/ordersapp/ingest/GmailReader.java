@@ -23,6 +23,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import work.osmosis.ordersapp.Leader;
 import work.osmosis.ordersapp.ShutdownSignal;
+import work.osmosis.ordersapp.extract.WiderNet;
+import work.osmosis.ordersapp.order.SenderAnswers;
 
 /**
  * Reads the order mail straight out of Gmail, so nothing has to be forwarded here any more.
@@ -59,6 +61,21 @@ public class GmailReader {
 
     private final Leader leader;
 
+    private final SenderAnswers answers;
+    private final String widerQuery;
+    private final List<String> neverLabels;
+    private final int widerDays;
+    private final Duration widerAfter;
+    /** Gmail ids found outside the label and dealt with since this start. */
+    private final Set<String> seenOutside = new HashSet<>();
+    private boolean walkedOutside;
+    private java.util.Map<String, String> labelNames;
+    private Instant labelNamesReadAt = Instant.EPOCH;
+
+    private static List<String> listOf(String commaSeparated) {
+        return java.util.Arrays.stream(commaSeparated.split(",")).map(String::strip).filter(s -> !s.isEmpty()).toList();
+    }
+
     private boolean walkedWholeLabel;
     private boolean signInRefused;
     private String accessToken;
@@ -69,11 +86,21 @@ public class GmailReader {
             @Value("${orders.gmail.client-secret:}") String clientSecret,
             @Value("${orders.gmail.refresh-token:}") String refreshToken,
             @Value("${orders.gmail.query:label:Orders}") String query,
+            @Value("${orders.gmail.wider-query:}") String widerQuery,
+            @Value("${orders.gmail.never-labels:}") String neverLabels,
+            @Value("${orders.gmail.wider-days:30}") int widerDays,
+            @Value("${orders.gmail.wider-after:PT2H}") Duration widerAfter,
             EmailIngestService ingest,
             ObjectMapper json,
             ShutdownSignal shutdown,
-            Leader leader) {
+            Leader leader,
+            SenderAnswers answers) {
         this.leader = leader;
+        this.answers = answers;
+        this.widerQuery = widerQuery.strip();
+        this.neverLabels = listOf(neverLabels);
+        this.widerDays = widerDays;
+        this.widerAfter = widerAfter;
         this.clientId = clientId.strip();
         this.clientSecret = clientSecret.strip();
         this.refreshToken = refreshToken.strip();
@@ -124,6 +151,16 @@ public class GmailReader {
             } else if (taken > 0) {
                 log.info("Took {} new email(s) from Gmail", taken);
             }
+            if (!widerQuery.isEmpty()) {
+                try {
+                    readOutsideTheLabel();
+                } catch (SignInRefused e) {
+                    throw e;
+                } catch (Exception e) {
+                    // The label is the main road and has been read; this side road is tried again next time.
+                    log.warn("Could not look outside the label this time: {}", e.toString());
+                }
+            }
         } catch (SignInRefused e) {
             signInRefused = true;
             log.error("Google refused the saved sign-in ({}); not reading Gmail until the token is replaced "
@@ -134,6 +171,102 @@ public class GmailReader {
         }
     }
 
+    /**
+     * Looks for order mail that was never filed under the label: anything whose subject talks about
+     * an order or a parcel. The first pass after a start looks a month back, later ones a few days.
+     *
+     * <p>Most of what such a search finds is not order mail, so each find is weighed on its labels,
+     * sender and subject before its body is fetched at all ({@link WiderNet}); what is taken in is
+     * kept apart in the archive, and an order made only of such mail is shown with a question.
+     */
+    private void readOutsideTheLabel() throws IOException, InterruptedException {
+        String q = widerQuery + " newer_than:" + (walkedOutside ? 3 : widerDays) + "d";
+        List<String> ids = list(q);
+        int taken = 0;
+        for (String id : ids) {
+            if (shutdown.requested()) {
+                return;
+            }
+            if (seenOutside.contains(id)) {
+                continue;
+            }
+            Boolean took = takeFromOutside(id);
+            if (took == null) {
+                continue;   // too fresh to judge: looked at again on a later pass
+            }
+            if (took) {
+                taken++;
+            }
+            seenOutside.add(id);
+        }
+        if (!walkedOutside) {
+            log.info("Looked outside the label in Gmail: {} message(s) with an order-like subject, {} taken in",
+                    ids.size(), taken);
+            walkedOutside = true;
+        } else if (taken > 0) {
+            log.info("Took {} email(s) from outside the label", taken);
+        }
+    }
+
+    /**
+     * @return whether the database gained the message, or null when it arrived too recently to say:
+     *     Mail files new mail under its label a little after it lands, and a message taken in before
+     *     that would be asked about although it was on its way to the Orders label all along
+     */
+    private Boolean takeFromOutside(String id) throws IOException, InterruptedException {
+        JsonNode meta = call("messages/" + id
+                + "?format=metadata&metadataHeaders=Message-ID&metadataHeaders=From&metadataHeaders=Subject");
+        Instant landed = Instant.ofEpochMilli(meta.path("internalDate").asLong(0));
+        if (landed.isAfter(Instant.now().minus(widerAfter))) {
+            return null;
+        }
+        List<String> labels = new ArrayList<>();
+        java.util.Map<String, String> names = labelNames();
+        for (JsonNode labelId : meta.path("labelIds")) {
+            String name = names.get(labelId.asText());
+            if (name != null) {
+                labels.add(name);
+            }
+        }
+        String messageId = "";
+        String from = "";
+        String subject = "";
+        for (JsonNode header : meta.path("payload").path("headers")) {
+            String name = header.path("name").asText();
+            String value = header.path("value").asText().strip();
+            if (name.equalsIgnoreCase("Message-ID")) {
+                messageId = value;
+            } else if (name.equalsIgnoreCase("From")) {
+                from = value;
+            } else if (name.equalsIgnoreCase("Subject")) {
+                subject = value;
+            }
+        }
+        if (!WiderNet.mayRead(labels, neverLabels) || !WiderNet.worthReading(from, subject)
+                || answers.refuses(WiderNet.addressOf(from)) || ingest.holds(messageId)) {
+            return false;
+        }
+        JsonNode message = call("messages/" + id + "?format=raw");
+        byte[] raw = Base64.getUrlDecoder().decode(message.path("raw").asText());
+        Instant arrived = Instant.ofEpochMilli(message.path("internalDate").asLong(System.currentTimeMillis()));
+        return ingest.ingestOutsideIfNew(raw, arrived);
+    }
+
+    /** The reader's own labels by id, asked for again once an hour: a new label is rare. */
+    private java.util.Map<String, String> labelNames() throws IOException, InterruptedException {
+        if (labelNames == null || Instant.now().isAfter(labelNamesReadAt.plusSeconds(3600))) {
+            java.util.Map<String, String> names = new java.util.HashMap<>();
+            for (JsonNode label : call("labels").path("labels")) {
+                if (label.path("type").asText().equalsIgnoreCase("user")) {
+                    names.put(label.path("id").asText(), label.path("name").asText());
+                }
+            }
+            labelNames = names;
+            labelNamesReadAt = Instant.now();
+        }
+        return labelNames;
+    }
+
     /** @return whether the database gained the message */
     private boolean take(String id) throws IOException, InterruptedException {
         // The headers alone answer "do we have it?" for the great majority, at a fraction of the bytes.
@@ -141,7 +274,9 @@ public class GmailReader {
         for (JsonNode header : meta.path("payload").path("headers")) {
             if (header.path("name").asText().equalsIgnoreCase("Message-ID")
                     && ingest.holds(header.path("value").asText().strip())) {
-                return false;
+                // Held already, but perhaps from before it was filed here: found outside the label
+                // first and labelled since, by Mail or by hand. The label is the last word on it.
+                return ingest.bringUnderTheLabel(header.path("value").asText().strip());
             }
         }
         JsonNode message = call("messages/" + id + "?format=raw");
@@ -165,7 +300,8 @@ public class GmailReader {
         return ids;
     }
 
-    private JsonNode call(String path) throws IOException, InterruptedException {
+    // Not private, so a test can stand in for Gmail.
+    JsonNode call(String path) throws IOException, InterruptedException {
         Thread.sleep(PACE.toMillis());
         HttpRequest request = HttpRequest.newBuilder(URI.create(BASE + path))
                 .timeout(Duration.ofSeconds(30))

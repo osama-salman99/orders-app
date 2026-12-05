@@ -23,6 +23,25 @@ Some mail that reaches this service will not be an order — a filter that catch
 also catches newsletters about ordering. Deciding what is an order is part of this service's job, not
 something inherited from the sender's filters.
 
+## Why the label is not the only way in
+
+A label is a decision about a sender, and it can be the wrong one. A shop first met through a
+warranty claim was filed under customer support, and the email saying its parcel had shipped went
+there too, so the parcel never showed up here. The mailbox is therefore also searched for mail
+outside the label whose subject talks about an order or a parcel (`orders.gmail.wider-query`).
+
+Most of what that finds is not an order, so it is handled with care:
+
+- Mail under a label that has nothing to do with shopping (`orders.gmail.never-labels`: jobs, the
+  bank, government, health, travel) is never opened; neither are replies or mail from a person.
+- What is taken in is archived under `data/archive/outside/`, which is how it stays known as mail
+  the reader never filed as an order.
+- An order made only of such mail, from a sender nothing vouches for, is shown under "Is this an
+  order?" with two answers. Yes vouches for the sender's whole site from then on; no removes the
+  order and keeps that address's mail out. Both are remembered in the `sender_answer` table.
+- A sender needs no answer when the rules name it as a shop or carrier, or when mail from the same
+  shop already sits under the label. Mail filed under the label later becomes ordinary label mail.
+
 ## Running it
 
 | | |

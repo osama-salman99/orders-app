@@ -61,6 +61,7 @@ public class OrderAssembler {
     private final EmailExtractor extractor;
     private final EmailArchive archive;
     private final MimeReader mime;
+    private final SenderAnswers answers;
 
     public OrderAssembler(
             ReceivedEmailRepository emails,
@@ -69,7 +70,9 @@ public class OrderAssembler {
             EmailCodeRepository codes,
             EmailExtractor extractor,
             EmailArchive archive,
-            MimeReader mime) {
+            MimeReader mime,
+            SenderAnswers answers) {
+        this.answers = answers;
         this.emails = emails;
         this.orders = orders;
         this.claims = claims;
@@ -94,6 +97,13 @@ public class OrderAssembler {
                 email.getBodyText(),
                 htmlOf(email),
                 email.getSentAt());
+        // The one thing the rules cannot know: the reader looked at mail from this sender, found
+        // outside the Orders label, and said it is not about orders. Mail under the label is theirs
+        // to file and is never set aside this way.
+        if (facts.order() && EmailArchive.isOutside(email.getArchivePath())
+                && answers.refuses(email.getSenderAddress())) {
+            facts = facts.setAside("you said mail from this sender is not about orders");
+        }
 
         email.setExtracted(
                 facts.shopKey(),
@@ -127,6 +137,15 @@ public class OrderAssembler {
         }
         if (email.getOrderId() != null) {
             rebuild(email.getOrderId());
+        }
+        // Mail from this shop under the Orders label vouches for what was found outside it, so an
+        // order of the same shop that was waiting for the reader's answer no longer needs one.
+        if (facts.order() && !EmailArchive.isOutside(email.getArchivePath()) && facts.shopKey() != null) {
+            for (Order asked : orders.findByInQuestionTrue()) {
+                if (facts.shopKey().equals(asked.getShopKey()) && !asked.getId().equals(email.getOrderId())) {
+                    rebuild(asked.getId());
+                }
+            }
         }
     }
 
@@ -743,7 +762,37 @@ public class OrderAssembler {
             sortOn = lastDay;
         }
         order.setSortDate(sortOn);
+        order.setInQuestion(belonging.stream().allMatch(this::asksTheReader));
         orders.save(order);
+    }
+
+    /**
+     * Whether this email, on its own, leaves it open that its order is an order at all.
+     *
+     * <p>Mail under the Orders label was put there on purpose and is never doubted. Mail found
+     * outside it is caught by a few words in its subject, and those catch a receipt for a train
+     * ticket as readily as a parcel. So an order made only of such mail is shown with a question
+     * until something vouches for the sender: the rules name it as a shop or a carrier, mail from
+     * the same shop already sits under the label, or the reader has said yes to it.
+     */
+    boolean asksTheReader(ReceivedEmail email) {
+        if (!EmailArchive.isOutside(email.getArchivePath()) || email.isFromCarrier()) {
+            return false;
+        }
+        String sender = email.getSenderAddress();
+        if (Senders.isKnown(sender) || answers.trusts(sender)) {
+            return false;
+        }
+        return email.getShopKey() == null
+                || !emails.labelledMailFrom(email.getShopKey(), ReceivedEmail.Status.ORDER);
+    }
+
+    /** Reads every email found outside the Orders label again, after the reader answered about a sender. */
+    @Transactional
+    public void readOutsideMailAgain() {
+        for (ReceivedEmail email : emails.foundOutside()) {
+            process(email.getId());
+        }
     }
 
     /**

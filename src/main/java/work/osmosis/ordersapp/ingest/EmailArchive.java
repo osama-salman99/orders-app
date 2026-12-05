@@ -51,8 +51,51 @@ public class EmailArchive {
      * original rather than destroying it.
      */
     public String store(byte[] raw, Instant receivedAt) throws IOException {
+        return store("", raw, receivedAt);
+    }
+
+    /**
+     * The folder for mail that was found outside the Orders label. Where a message was found is not
+     * written in the message, so it is kept in where the file lies: a database rebuilt from the
+     * archive then still knows which mail the reader never filed as an order.
+     */
+    public static final String OUTSIDE = "outside/";
+
+    /** True when the archived message at this path was found outside the Orders label. */
+    public static boolean isOutside(String relativePath) {
+        return relativePath != null && relativePath.startsWith(OUTSIDE);
+    }
+
+    /** The same as {@link #store}, for a message found outside the Orders label. */
+    public String storeOutside(byte[] raw, Instant receivedAt) throws IOException {
+        return store(OUTSIDE, raw, receivedAt);
+    }
+
+    /**
+     * Moves a message found outside the Orders label in with the labelled mail, once it has been
+     * filed there after all.
+     *
+     * @return its new path
+     */
+    public String moveUnderTheLabel(String relativePath) throws IOException {
+        if (!isOutside(relativePath)) {
+            return relativePath;
+        }
+        String moved = relativePath.substring(OUTSIDE.length());
+        Path from = root.resolve(relativePath).normalize();
+        Path to = root.resolve(moved).normalize();
+        if (!from.startsWith(root) || !to.startsWith(root)) {
+            throw new IOException("Archive path escapes the archive directory: " + relativePath);
+        }
+        Files.createDirectories(to.getParent());
+        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+        return moved;
+    }
+
+    private String store(String folder, byte[] raw, Instant receivedAt) throws IOException {
         String relative =
-                MONTH_DIR.format(receivedAt)
+                folder
+                        + MONTH_DIR.format(receivedAt)
                         + "/"
                         + FILE_STAMP.format(receivedAt)
                         + "-"
