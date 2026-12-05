@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
+import work.osmosis.ordersapp.extract.Stage;
 
 /**
  * Reads what DHL's own tracking says about one parcel.
@@ -29,6 +30,22 @@ public final class DhlParcel {
 
     /** What the page says when DHL handed the parcel over somewhere that is not the reader's address. */
     static final String ELSEWHERE = "Delivered, not at your address";
+
+    /** The same hand-over, once the shop has written that the order waits to be collected. */
+    static final String WHERE_YOU_COLLECT = "Delivered to the pickup place";
+
+    /**
+     * The carrier's note as the page should word it, given what stage the order is in.
+     *
+     * <p>"Delivered, not at your address" is a warning, and the right one while nobody has said where
+     * the parcel went. Once the shop has written that the order is ready to be collected, that other
+     * address is explained: it was the shop's counter or the pickup point, and the parcel is where it
+     * should be. The warning then stood beside "Ready for pickup" and read as if something had gone
+     * wrong with a parcel that was simply waiting.
+     */
+    public static String noteFor(String note, Stage stage) {
+        return ELSEWHERE.equals(note) && stage == Stage.READY_FOR_PICKUP ? WHERE_YOU_COLLECT : note;
+    }
 
     private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");

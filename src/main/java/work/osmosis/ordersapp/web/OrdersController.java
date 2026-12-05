@@ -28,6 +28,7 @@ import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
 import work.osmosis.ordersapp.extract.ReplacementRules;
 import work.osmosis.ordersapp.extract.Stage;
 import work.osmosis.ordersapp.extract.TrackingNumber;
+import work.osmosis.ordersapp.order.DhlParcel;
 import work.osmosis.ordersapp.order.OrderAssembler;
 import work.osmosis.ordersapp.order.ProductImages;
 import work.osmosis.ordersapp.order.ReaderMarks;
@@ -301,7 +302,7 @@ public class OrdersController {
                 replaces.stream().map(OrdersController::linkTo).toList(),
                 order.getDismissedAt() != null,
                 order.getCarrierWindow(),
-                order.getCarrierNote(),
+                DhlParcel.noteFor(order.getCarrierNote(), stage),
                 order.getCarrierCheckedAt());
     }
 
