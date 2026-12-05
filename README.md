@@ -28,7 +28,10 @@ something inherited from the sender's filters.
 A label is a decision about a sender, and it can be the wrong one. A shop first met through a
 warranty claim was filed under customer support, and the email saying its parcel had shipped went
 there too, so the parcel never showed up here. The mailbox is therefore also searched for mail
-outside the label whose subject talks about an order or a parcel (`orders.gmail.wider-query`).
+outside the label whose subject talks about an order or a parcel, or which says inside what only
+an order says, such as "order number", "bezorgadres" or "thank you for your order"
+(`orders.gmail.wider-query`). The second half is for the shop nobody has seen before, whose
+confirmation may be headed "Thank you!" and nothing else.
 
 Most of what that finds is not an order, so it is handled with care:
 

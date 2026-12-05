@@ -93,12 +93,23 @@ orders:
     # Order mail that was filed somewhere else is looked for as well: Mail files by sender, and a
     # sender first met through a support case keeps that label when its parcel ships (Acme's
     # replacement never showed up here). Anything whose subject uses one of these words is weighed,
-    # and an order made only of such mail is shown with a question. Blank switches this off.
+    # and so is anything that says inside what only an order says ("order number", "bezorgadres",
+    # "thank you for your order"): a shop nobody has seen before may well head its confirmation
+    # "Thank you!" and nothing more. An order made only of such mail is shown with a question.
+    # Blank switches this off.
     wider-query: >-
       -label:Orders -in:sent -in:draft -in:chats
-      subject:(order OR bestelling OR bestelbevestiging OR shipped OR shipment OR verzonden OR verzending
+      (subject:(order OR bestelling OR bestelbevestiging OR shipped OR shipment OR verzonden OR verzending
       OR onderweg OR delivery OR levering OR bezorgd OR bezorging OR delivered OR pakket OR pakketje
       OR parcel OR package OR dispatched OR "track & trace" OR tracking OR replacement OR afhalen OR pickup)
+      OR "order number" OR "order no" OR bestelnummer OR ordernummer OR "tracking number" OR "track & trace"
+      OR "shipping address" OR "delivery address" OR bezorgadres OR afleveradres OR verzendadres
+      OR verzendkosten OR "shipping costs" OR "shipping method" OR verzendmethode
+      OR "track your order" OR "track your package" OR "track your parcel"
+      OR "volg je bestelling" OR "volg je pakket" OR "volg uw bestelling" OR "volg uw pakket"
+      OR "has shipped" OR "is verzonden"
+      OR "thank you for your order" OR "thanks for your order" OR "bedankt voor je bestelling"
+      OR "bedankt voor uw bestelling" OR "thank you for your purchase" OR "bedankt voor je aankoop")
     # A missed order can sit under almost any label (one was filed under Events), so what is named
     # is where never to look: mail under one of these labels, or under anything nested below it, is
     # never opened, whatever its subject says. Travel is here because a ticket or a booking is
