@@ -161,8 +161,9 @@ public class OrderAssembler {
         List<OrderClaim> existing = claims.findByClaimIn(lookFor);
         Set<Long> matched = existing.stream().map(OrderClaim::getOrderId).collect(Collectors.toCollection(LinkedHashSet::new));
         matched.addAll(ordersThatMentioned(email, facts));
+        Long home = null;
         if (onlyItsOwn(email, matched)) {
-            Long home = openOrderOfTheShop(email);
+            home = openOrderOfTheShop(email);
             if (home == null && wanted.stream().allMatch(claim -> claim.startsWith("solo:"))) {
                 home = theOrderJustPlaced(email, facts);
             }
@@ -173,9 +174,12 @@ public class OrderAssembler {
                     .allMatch(claim -> claim.startsWith("solo:") || claim.startsWith("track:"))) {
                 home = theReturnJustRegistered(email, facts, wanted);
             }
-            if (home != null) {
-                matched.add(home);
-            }
+        }
+        if (home == null) {
+            home = theOrderWaitingForThisParcel(email, facts, wanted, matched);
+        }
+        if (home != null) {
+            matched.add(home);
         }
 
         Long target;
@@ -422,6 +426,72 @@ public class OrderAssembler {
                     }
                     return said != Stage.DELIVERED
                             || then == Stage.OUT_FOR_DELIVERY || then == Stage.READY_FOR_PICKUP;
+                })
+                .map(Order::getId)
+                .toList();
+        return candidates.size() == 1 ? candidates.get(0) : null;
+    }
+
+    /**
+     * The order a shop's shipping notice is about, when it brings the parcel and leaves out the
+     * order. The shop may have sent it itself or through a shipping service.
+     *
+     * <p>Plantshop confirms an order under its number and then has MyParcel send "Track &amp; Trace" with
+     * the PostNL barcode and no order number at all. The barcode tied that mail to PostNL's messages
+     * about the parcel, and nothing tied either to the purchase: one purchase stood on the page
+     * twice, once as an order that never moved and once as a parcel from nowhere. So such a notice
+     * joins the shop's order that was still waiting for a parcel when it was sent: begun in the 30
+     * days before, known by a number, with no parcel of its own yet and not finished by then. Exactly
+     * one, or it stays where it is.
+     *
+     * <p>Unlike the joins above, this one is also tried when the parcel already has company, because
+     * the carrier's mail about it usually has: on a re-read the notice and the carrier's messages
+     * are already one order. That company may only be the carrier's. A parcel that some shop's mail
+     * has already spoken for is left alone. This is also why a shipping service's notice is taken
+     * here although {@link #openOrderOfTheShop} exists for it: that join is only tried for an email
+     * with no company at all, so a notice once filed with the carrier's mail was never looked at
+     * again, and Plantshop's purchase stayed in two halves on every re-read.
+     */
+    private Long theOrderWaitingForThisParcel(
+            ReceivedEmail email, EmailFacts facts, Set<String> wanted, Set<Long> matched) {
+        Stage said = facts.stage();
+        boolean sending = said == Stage.PROCESSING || said == Stage.SHIPPED || said == Stage.OUT_FOR_DELIVERY
+                || said == Stage.READY_FOR_PICKUP;
+        if (!sending || facts.fromCarrier() || facts.shopKey() == null || email.getSentAt() == null) {
+            return null;
+        }
+        boolean bringsAParcel = wanted.stream().anyMatch(claim -> claim.startsWith("track:"));
+        boolean namesAnOrder = wanted.stream().anyMatch(claim -> claim.startsWith("order:"));
+        if (!bringsAParcel || namesAnOrder) {
+            return null;
+        }
+        for (Long found : matched) {
+            boolean spokenFor = emails.findByOrderIdOrderBySentAtAscIdAsc(found).stream()
+                    .anyMatch(other -> !other.getId().equals(email.getId()) && !other.isFromCarrier());
+            if (spokenFor) {
+                return null;
+            }
+        }
+        java.time.Instant sent = email.getSentAt();
+        java.time.Instant since = sent.minus(java.time.Duration.ofDays(30));
+        List<Long> candidates = orders.findAll().stream()
+                .filter(order -> !order.getId().equals(email.getOrderId()) && !matched.contains(order.getId()))
+                .filter(order -> order.getReplacedByOrderId() == null)
+                .filter(order -> facts.shopKey().equals(order.getShopKey()))
+                .filter(order -> order.getOrderNumber() != null)
+                .filter(order -> order.getFirstEmailAt() != null
+                        && !order.getFirstEmailAt().isBefore(since)
+                        && !order.getFirstEmailAt().isAfter(sent))
+                .filter(order -> claims.findByOrderId(order.getId()).stream()
+                        .noneMatch(claim -> claim.getClaim().startsWith("track:")))
+                .filter(order -> {
+                    Stage then = Stage.UNKNOWN;
+                    for (ReceivedEmail earlier : emails.findByOrderIdOrderBySentAtAscIdAsc(order.getId())) {
+                        if (earlier.getSentAt() != null && earlier.getSentAt().isBefore(sent)) {
+                            then = advance(then, earlier.getStage());
+                        }
+                    }
+                    return !then.finished();
                 })
                 .map(Order::getId)
                 .toList();
