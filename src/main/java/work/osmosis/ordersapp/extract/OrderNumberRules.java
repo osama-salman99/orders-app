@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  * used on its own, always paired with the sender.
  *
  * <p>There is no useful shape to match: the corpus has {@code H3338O8AQ2}, {@code 1234567890},
- * {@code KNSUS2345678901}, {@code AB1CD2EF3GH4-X}, {@code THU34567890}, {@code ULIBSH-45678} and
+ * {@code KNSUS2345678901}, {@code US8X9LNSDU5R-H}, {@code THU34567890}, {@code ULIBSH-91909} and
  * {@code 138-5678901-6789012}. So nothing is matched by shape alone — a candidate is only taken when
  * a word like "order number" or "bestelnummer" introduces it, or when it is written with a hash in a
  * subject line, which shops only do for order numbers.
@@ -55,7 +55,7 @@ public final class OrderNumberRules {
 
     /**
      * A reference that names its shop, written straight after the word "order": Gamebox's "Your
-     * Order ULIBSH-45678" and "A shipment for order ULIBSH-45678 is on the way". Letters, a dash and
+     * Order ULIBSH-91909" and "A shipment for order ULIBSH-91909 is on the way". Letters, a dash and
      * digits is a shape no price, date or article number takes, so it is safe to read without a
      * label. Gamebox's confirmation and its three shipping emails stated no number between them, and
      * one purchase was shown as three orders.
