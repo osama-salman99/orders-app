@@ -174,6 +174,9 @@ public class OrderAssembler {
                     .allMatch(claim -> claim.startsWith("solo:") || claim.startsWith("track:"))) {
                 home = theReturnJustRegistered(email, facts, wanted);
             }
+            if (home == null) {
+                home = theOrderThisInvoiceIsFor(email, facts, wanted);
+            }
         }
         if (home == null) {
             home = theOrderWaitingForThisParcel(email, facts, wanted, matched);
@@ -493,6 +496,51 @@ public class OrderAssembler {
                     }
                     return !then.finished();
                 })
+                .map(Order::getId)
+                .toList();
+        return candidates.size() == 1 ? candidates.get(0) : null;
+    }
+
+    /** A subject that says the email is an invoice. */
+    private static final java.util.regex.Pattern AN_INVOICE =
+            java.util.regex.Pattern.compile("\\b(?:invoice|factuur)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The order an invoice is the paperwork for, when the invoice states only its own number.
+     *
+     * <p>Coolblue's "This is your invoice #…" is a copy of the invoice the reader asked for. It
+     * gives the invoice's number, which no other email carries, and says nothing about the order.
+     * It became a second Coolblue order beside the real one: no items, no price, no delivery day,
+     * and nothing that could ever finish it. So an invoice that brings no news and no parcel joins
+     * the shop's order begun in the 30 days before it, whatever stage that order is in, because an
+     * invoice comes as readily after the delivery as before. Exactly one, or it stays on its own:
+     * an invoice is sometimes the only email a purchase ever sends, and with two recent orders
+     * nothing says which it is for.
+     *
+     * <p>An invoice worded as "the invoice for your order …" is left out on purpose. It reads as an
+     * order being placed and states the order's own number, so it either found its order already
+     * or is a purchase of its own.
+     */
+    private Long theOrderThisInvoiceIsFor(ReceivedEmail email, EmailFacts facts, Set<String> wanted) {
+        if (facts.stage() != Stage.UNKNOWN || facts.fromCarrier() || facts.shopKey() == null
+                || email.getSentAt() == null || email.getSubject() == null
+                || !AN_INVOICE.matcher(email.getSubject()).find()
+                || wanted.stream().anyMatch(claim -> claim.startsWith("track:"))) {
+            return null;
+        }
+        java.time.Instant sent = email.getSentAt();
+        java.time.Instant since = sent.minus(java.time.Duration.ofDays(30));
+        List<Long> candidates = orders.findAll().stream()
+                .filter(order -> !order.getId().equals(email.getOrderId()))
+                .filter(order -> order.getReplacedByOrderId() == null)
+                .filter(order -> facts.shopKey().equals(order.getShopKey()))
+                .filter(order -> order.getOrderNumber() != null)
+                // An order some email has said something about. One made of nothing but an earlier
+                // invoice is not it, or a monthly bill would chain every month onto the last.
+                .filter(order -> order.getStage() != null && order.getStage() != Stage.UNKNOWN)
+                .filter(order -> order.getFirstEmailAt() != null
+                        && !order.getFirstEmailAt().isBefore(since)
+                        && !order.getFirstEmailAt().isAfter(sent))
                 .map(Order::getId)
                 .toList();
         return candidates.size() == 1 ? candidates.get(0) : null;
