@@ -25,6 +25,7 @@ import work.osmosis.ordersapp.extract.EmailExtractor;
 import work.osmosis.ordersapp.extract.EmailFacts;
 import work.osmosis.ordersapp.extract.Senders;
 import work.osmosis.ordersapp.extract.Stage;
+import work.osmosis.ordersapp.extract.StageRules;
 import work.osmosis.ordersapp.extract.TrackingNumber;
 import work.osmosis.ordersapp.ingest.EmailArchive;
 import work.osmosis.ordersapp.ingest.MimeReader;
@@ -199,6 +200,9 @@ public class OrderAssembler {
         }
         if (home == null) {
             home = theOrderWaitingForThisParcel(email, facts, wanted, matched);
+        }
+        if (home == null) {
+            home = theDeliveryThisWasBoughtAt(email, facts, matched);
         }
         if (home != null) {
             matched.add(home);
@@ -515,6 +519,39 @@ public class OrderAssembler {
                     }
                     return !then.finished();
                 })
+                .map(Order::getId)
+                .toList();
+        return candidates.size() == 1 ? candidates.get(0) : null;
+    }
+
+    /**
+     * The order whose delivery this extra was bought at.
+     *
+     * <p>Coolblue's crew sells small extras at the door. Its three emails about one (a payment
+     * request, the receipt, a till invoice under a new order number) share nothing with the order
+     * being delivered, so the delivery and its extra showed as two Coolblue orders on the
+     * day it came. An email saying it was bought during the delivery joins the shop's one order
+     * that was out for delivery or delivered from a day before it to a few hours after; the other
+     * two follow through the invoice number they share with it. Two such orders: it stays apart.
+     * Coolblue's own "delivered" email mentions the extra too, which is harmless: it is already there.
+     */
+    private Long theDeliveryThisWasBoughtAt(ReceivedEmail email, EmailFacts facts, Set<Long> matched) {
+        if (facts.fromCarrier() || facts.shopKey() == null || email.getSentAt() == null
+                || !StageRules.boughtAtTheDoor(email.getBodyText())) {
+            return null;
+        }
+        java.time.Instant from = email.getSentAt().minus(java.time.Duration.ofHours(24));
+        java.time.Instant to = email.getSentAt().plus(java.time.Duration.ofHours(6));
+        List<Long> candidates = orders.findAll().stream()
+                .filter(order -> order.getReplacedByOrderId() == null)
+                .filter(order -> facts.shopKey().equals(order.getShopKey()))
+                // The extra's own paperwork (its till invoice reads as delivered) is not the delivery.
+                .filter(order -> !matched.contains(order.getId()))
+                .filter(order -> emails.findByOrderIdOrderBySentAtAscIdAsc(order.getId()).stream()
+                        .anyMatch(other -> !other.getId().equals(email.getId())
+                                && (other.getStage() == Stage.OUT_FOR_DELIVERY || other.getStage() == Stage.DELIVERED)
+                                && other.getSentAt() != null
+                                && !other.getSentAt().isBefore(from) && !other.getSentAt().isAfter(to)))
                 .map(Order::getId)
                 .toList();
         return candidates.size() == 1 ? candidates.get(0) : null;

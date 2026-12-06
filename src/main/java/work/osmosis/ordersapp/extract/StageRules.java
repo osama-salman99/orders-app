@@ -283,7 +283,21 @@ public final class StageRules {
                     + "|tijdens\\s+de\\s+(?:bezorging|levering)\\s+[^\\n]{0,40}?gekocht"
                     + "|factuur\\s+van\\s+de\\s+levering\\s+die\\s+(?:\\S+\\s+){0,6}?heeft\\s+plaatsgevonden");
 
+    /** Bought from the delivery crew at the door, which belongs with the order they brought. */
+    private static final Pattern AT_THE_DOOR = compile(
+            "(?:purchased|bought)\\s+(?:an?\\s+)?(?:extra\\s+)?[^\\n]{0,40}?during\\s+the\\s+delivery"
+                    + "|tijdens\\s+de\\s+(?:bezorging|levering)\\s+[^\\n]{0,40}?gekocht");
+
     private StageRules() {}
+
+    /** Whether the body says the purchase was made from the delivery crew at the door. */
+    public static boolean boughtAtTheDoor(String text) {
+        return text != null && AT_THE_DOOR.matcher(opening(text)).find();
+    }
+
+    private static String opening(String text) {
+        return text.substring(0, Math.min(text.length(), BODY_OPENING));
+    }
 
     private static Pattern compile(String alternatives) {
         return Pattern.compile("(?:" + alternatives + ")", Pattern.CASE_INSENSITIVE);
