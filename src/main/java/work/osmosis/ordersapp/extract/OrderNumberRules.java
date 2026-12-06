@@ -26,7 +26,10 @@ public final class OrderNumberRules {
     private static final Pattern ANCHORED = Pattern.compile(
             "(?:order\\s*(?:number|no\\.?|nr\\.?|id|#)|ordernummer|bestelnummer|opdrachtnummer|bestelling(?:snummer)?"
                     + "|confirmation\\s*number|web\\s*order|purchase\\s*(?:number|no)|referentie"
-                    + "|reference\\s*(?:number|no)?|factuurnummer|invoice\\s*(?:number|no)"
+                    + "|reference\\s*(?:number|no)?|factuurnummer|invoice\\s*(?:number|no|(?=\\())"
+                    // Coolblue's till invoice names both: "the invoice (7890123) of your order with
+                    // order number 89012". The payment and the door-sale mails give only the first,
+                    // so without it one purchase showed as two orders.
                     // A shop that was walked into rather than ordered from emails a till receipt,
                     // and its ticket number is the only reference such a purchase ever has. Ten of
                     // these sat on the page as a bare shop name.

@@ -268,6 +268,21 @@ public final class StageRules {
             "ligt\\s+(?:voor\\s+j(?:e|ou)\\s+)?klaar\\s+(?:bij|op|in)|ready\\s+(?:for|to\\s+be)\\s+"
                     + "(?:pick(?:ed)?[- ]?up|collect(?:ed|ion))")));
 
+    /**
+     * A body saying the thing is already in the reader's hands: bought in the shop, bought from the
+     * delivery crew at the door, or billed for a delivery that has taken place. Such a mail often
+     * has an invoice subject ("This is the invoice for your order"), which reads as Ordered, and
+     * nothing ever follows it, so the purchase sat on the page as an order still to come until it
+     * was ticked off by hand. Coolblue's till invoice and its extra sold at the door did that twice
+     * in one afternoon, and five older ones had been ticked off the same way.
+     */
+    private static final Pattern IN_HAND = compile(
+            "thank\\s+you\\s+for\\s+visiting\\s+(?:our|the)\\s+(?:store|shop)"
+                    + "|bedankt\\s+voor\\s+(?:je|jouw|uw)\\s+bezoek\\s+aan\\s+(?:onze|de)\\s+winkel"
+                    + "|(?:purchased|bought)\\s+(?:an?\\s+)?(?:extra\\s+)?[^\\n]{0,40}?during\\s+the\\s+delivery"
+                    + "|tijdens\\s+de\\s+(?:bezorging|levering)\\s+[^\\n]{0,40}?gekocht"
+                    + "|factuur\\s+van\\s+de\\s+levering\\s+die\\s+(?:\\S+\\s+){0,6}?heeft\\s+plaatsgevonden");
+
     private StageRules() {}
 
     private static Pattern compile(String alternatives) {
@@ -283,8 +298,18 @@ public final class StageRules {
      *     explaining the parts of the journey that have not happened yet
      */
     public static Stage read(String subject, String text) {
-        String opening = withoutPromises(
-                text == null ? "" : text.substring(0, Math.min(text.length(), BODY_OPENING)));
+        String raw = text == null ? "" : text.substring(0, Math.min(text.length(), BODY_OPENING));
+        String opening = withoutPromises(raw);
+        Stage stage = stated(subject, opening);
+        // Read before promises are taken out: Bedshop's "Hierbij ontvangt u de BTW-factuur van de
+        // levering die ... heeft plaatsgevonden" opens with "ontvangt u", which drops the sentence.
+        if (stage.ordinal() <= Stage.PROCESSING.ordinal() && IN_HAND.matcher(raw).find()) {
+            return Stage.DELIVERED;
+        }
+        return stage;
+    }
+
+    private static Stage stated(String subject, String opening) {
         Stage decided = firstMatch(SUBJECT_FIRST, subject);
         if (decided != Stage.UNKNOWN) {
             // PostNL titles a parcel dropped at a pickup point "Afgeleverd: je pakket van Coolblue"
