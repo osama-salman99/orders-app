@@ -215,7 +215,13 @@ public final class Senders {
         if (subject == null) {
             return null;
         }
-        Matcher m = PLACE_IN_SUBJECT.matcher(subject);
+        // Runs of spaces become one first: anyone can send a subject, and a long run of spaces
+        // gave the pattern so many ways to split it that one mail held up reading for minutes.
+        String plain = subject.strip().replaceAll("\\s+", " ");
+        if (plain.length() > 120) {
+            return null;    // far longer than "Your order at" and a 40-letter name
+        }
+        Matcher m = PLACE_IN_SUBJECT.matcher(plain);
         return m.find() ? m.group(1).trim() : null;
     }
 
