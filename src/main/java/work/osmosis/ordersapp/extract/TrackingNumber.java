@@ -48,6 +48,8 @@ public record TrackingNumber(String carrier, String number) implements Comparabl
             case "DPD" -> "https://tracking.dpd.de/status/nl_NL/parcel/" + number;
             case "Aramex" -> "https://www.aramex.com/track/results?ShipmentNumber=" + number;
             case "YunExpress" -> "https://www.yuntrack.com/parcelTracking?id=" + number;
+            // PPL, the Czech parcel company in DHL's group: a parcel it carries is not on dhl.com.
+            case "PPL" -> "https://www.ppl.cz/en/track-a-shipment?shipmentId=" + number;
             default -> null;
         };
     }

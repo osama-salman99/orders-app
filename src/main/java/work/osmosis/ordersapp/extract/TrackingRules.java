@@ -1,8 +1,11 @@
 package work.osmosis.ordersapp.extract;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -136,6 +139,65 @@ public final class TrackingRules {
     private static final Pattern STRUCTURED =
             Pattern.compile("\"trackingNumber\"\\s*:\\s*\"([0-9A-Za-z][0-9A-Za-z-]{7,25})\"");
 
+    /** Every link in an email's markup. */
+    private static final Pattern HREF = Pattern.compile("href\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
+
+    /** A site's address inside a link, also when the link first passes through a click counter. */
+    private static final Pattern SITE = Pattern.compile("https?://([^/?#&\\s]+)", Pattern.CASE_INSENSITIVE);
+
+    /** Carriers by a piece of their tracking site's address. */
+    private static final List<Map.Entry<String, String>> CARRIER_SITES = List.of(
+            Map.entry("ppl.cz", "PPL"),
+            Map.entry("postnl", "PostNL"),
+            Map.entry("dhl", "DHL"),
+            Map.entry("ups.com", "UPS"),
+            Map.entry("dpd", "DPD"),
+            Map.entry("gls", "GLS"),
+            Map.entry("fedex.com", "FedEx"),
+            Map.entry("aramex.com", "Aramex"),
+            Map.entry("yuntrack.com", "YunExpress"));
+
+    /**
+     * The carrier whose tracking page the email itself sends this number to, or an empty string when
+     * no link carries it or links to two carriers do.
+     *
+     * <p>The page a shop links to outranks every guess from words. Acme's shipped replacement says
+     * "Shipping Type: DHLC-Parcel" and links the number to PPL, the Czech parcel company that carries
+     * it; dhl.com, where the word sent the reader, answered that no such parcel exists.
+     */
+    static String linkedCarrier(String html, String number) {
+        if (html == null || number.isEmpty()) {
+            return "";
+        }
+        Pattern standalone = Pattern.compile("(?<![0-9A-Z])" + Pattern.quote(number) + "(?![0-9A-Z])");
+        Set<String> carriers = new LinkedHashSet<>();
+        Matcher href = HREF.matcher(html);
+        while (href.find()) {
+            String link = href.group(1).replace("&amp;", "&");
+            try {
+                link = URLDecoder.decode(link, StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException notEncoded) {
+                // A stray "%" in a link that was never encoded; read it as it stands.
+            }
+            if (!standalone.matcher(link.toUpperCase(Locale.ROOT)).find()) {
+                continue;
+            }
+            // The last site named is the one the reader lands on; earlier ones only count the click.
+            String site = "";
+            Matcher m = SITE.matcher(link);
+            while (m.find()) {
+                site = m.group(1).toLowerCase(Locale.ROOT);
+            }
+            for (Map.Entry<String, String> known : CARRIER_SITES) {
+                if (site.contains(known.getKey())) {
+                    carriers.add(known.getValue());
+                    break;
+                }
+            }
+        }
+        return carriers.size() == 1 ? carriers.iterator().next() : "";
+    }
+
     private TrackingRules() {}
 
     /**
@@ -158,7 +220,7 @@ public final class TrackingRules {
             }
         }
         if (text == null || text.isBlank()) {
-            return found;
+            return relinked(found, html);
         }
         String upper = text.toUpperCase(Locale.ROOT);
 
@@ -193,7 +255,20 @@ public final class TrackingRules {
                 }
             }
         }
-        return found;
+        return relinked(found, html);
+    }
+
+    /** Each number under the carrier the email links it to, where it links it to one. */
+    private static Set<TrackingNumber> relinked(Set<TrackingNumber> found, String html) {
+        if (html == null || html.isBlank()) {
+            return found;
+        }
+        Set<TrackingNumber> relinked = new LinkedHashSet<>();
+        for (TrackingNumber tracking : found) {
+            String linked = linkedCarrier(html, tracking.number());
+            relinked.add(linked.isEmpty() ? tracking : new TrackingNumber(linked, tracking.number()));
+        }
+        return relinked;
     }
 
     /**
