@@ -59,6 +59,7 @@ public class OrdersController {
     private final ProductImages images;
     private final ReaderQuestions questions;
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final java.time.ZoneId AMSTERDAM = java.time.ZoneId.of("Europe/Amsterdam");
 
     public OrdersController(
             OrderRepository orders,
@@ -323,7 +324,7 @@ public class OrdersController {
                 order.getTotal(),
                 order.getExpectedFrom(),
                 order.getExpectedTo(),
-                order.getSortDate(),
+                placeOf(order, stage),
                 order.isDeliveryDateAssumed(),
                 // A hand-marked order reads as delivered, because that is what the reader said. Long
                 // silence gets its own neutral state instead of the last thing a shop happened to
@@ -411,6 +412,22 @@ public class OrdersController {
             return "Delivered";
         }
         return quiet ? "Went quiet" : stage.label();
+    }
+
+    /**
+     * The day an order sits on in the timeline. One the reader said had arrived sits on the day it
+     * did, not on a delivery estimate still days ahead: before, a parcel ticked off on the 9th went
+     * on sitting under the 14th, as if it were still to come. The carrier's time is used when it
+     * gave one, as the more exact of the two.
+     */
+    private static LocalDate placeOf(Order order, Stage stage) {
+        LocalDate sort = order.getSortDate();
+        if (order.getMarkedDeliveredAt() == null || stage.finished()) {
+            return sort;
+        }
+        Instant arrived = order.getCarrierDeliveredAt() != null ? order.getCarrierDeliveredAt() : order.getMarkedDeliveredAt();
+        LocalDate day = arrived.atZone(AMSTERDAM).toLocalDate();
+        return sort == null || sort.isAfter(day) ? day : sort;
     }
 
     private boolean hasGoneQuiet(Order order) {

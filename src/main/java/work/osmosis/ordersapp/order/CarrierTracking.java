@@ -186,14 +186,14 @@ public class CarrierTracking {
 
     /**
      * Whether the carrier may still have something to say. An email saying "delivered" does not
-     * settle it — only the carrier's own word, or the reader's — so a parcel left at a pickup point
-     * keeps being looked up until it is collected. The carrier's word settles it only once it has
-     * stood for a while.
+     * settle it — only the carrier's own word — so a parcel left at a pickup point keeps being
+     * looked up until it is collected. The carrier's word settles it only once it has stood for a
+     * while. An order the reader ticked off is still asked about: their tick stands whatever the
+     * carrier says, but the carrier's steps and the time it arrived belong on the order's page.
      */
     private static boolean stillToCome(Order order) {
         return order.getDismissedAt() == null
                 && order.getReplacedByOrderId() == null
-                && order.getMarkedDeliveredAt() == null
                 && (order.getCarrierDeliveredAt() == null
                         || order.getCarrierDeliveredAt().isAfter(Instant.now().minus(SETTLING)))
                 && order.getStage() != Stage.RETURNED
