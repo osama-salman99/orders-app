@@ -1402,6 +1402,13 @@
     if (at >= 0) {
       var changed = JSON.stringify(all[at]) !== JSON.stringify(updated);
       all[at] = updated;
+      // A tick can move an order to another day (the day it arrived): it moves in the list with it,
+      // in the order the server gives (dated first, by day), and the sort keeps ties where they were.
+      all.sort(function (a, b) {
+        if (!!a.dateAssumed !== !!b.dateAssumed) { return a.dateAssumed ? 1 : -1; }
+        var x = a.sortDate || '', y = b.sortDate || '';
+        return x < y ? -1 : x > y ? 1 : 0;
+      });
       listDirty = true;
       if (!fromSnap) { keepSnap(all); }
       // Beside the order on a wide screen the list is in view, so it follows at once.

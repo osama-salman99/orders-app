@@ -206,6 +206,10 @@ public class OrdersController {
                     replacing.getOrDefault(order.getId(), List.of()),
                     tracking.getOrDefault(order.getId(), List.of())));
         }
+        // The page draws the rows in the order given, so a row whose day the reader's tick moved
+        // must move with it: sorted again by the day shown, otherwise in the database's order.
+        rows.sort(Comparator.comparing(OrderRow::dateAssumed)
+                .thenComparing(OrderRow::sortDate, Comparator.nullsFirst(Comparator.naturalOrder())));
         return rows;
     }
 
@@ -325,7 +329,7 @@ public class OrdersController {
                 order.getExpectedFrom(),
                 order.getExpectedTo(),
                 placeOf(order, stage),
-                order.isDeliveryDateAssumed(),
+                order.isDeliveryDateAssumed() && !datedByTheTick(order, stage),
                 // A hand-marked order reads as delivered, because that is what the reader said. Long
                 // silence gets its own neutral state instead of the last thing a shop happened to
                 // say, because "On its way" is a poor description of an order nobody has mentioned
@@ -425,9 +429,30 @@ public class OrdersController {
         if (order.getMarkedDeliveredAt() == null || stage.finished()) {
             return sort;
         }
+        LocalDate day = arrivedOn(order);
+        return sort == null || sort.isAfter(day) || datedByTheTick(order, stage) ? day : sort;
+    }
+
+    private static LocalDate arrivedOn(Order order) {
         Instant arrived = order.getCarrierDeliveredAt() != null ? order.getCarrierDeliveredAt() : order.getMarkedDeliveredAt();
-        LocalDate day = arrived.atZone(AMSTERDAM).toLocalDate();
-        return sort == null || sort.isAfter(day) ? day : sort;
+        return arrived.atZone(AMSTERDAM).toLocalDate();
+    }
+
+    /**
+     * Whether the reader's tick is what dates an order no shop gave a day for. Such an order sits
+     * apart under "No date given", the open ones at the bottom of the list and the finished ones
+     * at the very top, so ticking off an IKEA pickup sent it from under today to the far end of
+     * the list, out of sight. A tick given while the order was still current (within the long
+     * silence of its last email) is the day it arrived, so it now sits on that day instead. A tick
+     * given long after, as when old orders were tidied up in one go, says nothing about when they
+     * came, and those stay where they were.
+     */
+    private static boolean datedByTheTick(Order order, Stage stage) {
+        return order.isDeliveryDateAssumed()
+                && order.getMarkedDeliveredAt() != null
+                && !stage.finished()
+                && (order.getLastEmailAt() == null
+                        || !order.getMarkedDeliveredAt().isAfter(order.getLastEmailAt().plus(LONG_SILENCE)));
     }
 
     private boolean hasGoneQuiet(Order order) {
