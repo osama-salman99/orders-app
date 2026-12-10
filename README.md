@@ -1,9 +1,12 @@
 # orders-app
 
-Order emails, forwarded to `orders@email.example.test`, collected and read.
+Order emails collected and read: one timeline of everything bought, from the confirmation to the
+parcel at the door.
 
-Gmail forwards anything labelled *Orders* to that address. A Cloudflare Email Worker posts the raw
-message to `POST /ingest-email` on this service, which keeps the bytes verbatim and then works out
+The mail comes in two ways. The service reads it straight from Gmail (the *Orders* label, plus a
+careful search outside it, below), and it also takes mail posted to `POST /ingest-email`: a Cloudflare
+Email Worker (in [`worker/`](worker/)) posts every message sent to an address such as
+`orders@mail.example.com`. Either way the bytes are kept verbatim, and then the service works out
 what the message says: which retailer, which order, which parcel, and when it is expected.
 
 The home page is a timeline of orders ranked by when each last moved (an email, a carrier step, or
@@ -27,8 +30,8 @@ something inherited from the sender's filters.
 ## Why the label is not the only way in
 
 A label is a decision about a sender, and it can be the wrong one. A shop first met through a
-warranty claim was filed under customer support, and the email saying its parcel had shipped went
-there too, so the parcel never showed up here. The mailbox is therefore also searched for mail
+warranty claim gets filed under customer support, and the email saying its parcel has shipped goes
+there too, so read by label alone the parcel never shows up here. The mailbox is therefore also searched for mail
 outside the label whose subject talks about an order or a parcel, or which says inside what only
 an order says, such as "order number", "bezorgadres" or "thank you for your order"
 (`orders.gmail.wider-query`). The second half is for the shop nobody has seen before, whose
@@ -36,29 +39,59 @@ confirmation may be headed "Thank you!" and nothing else.
 
 Most of what that finds is not an order, so it is handled with care:
 
-- Mail under a label that has nothing to do with shopping (`orders.gmail.never-labels`: jobs, the
-  bank, government, health, travel) is never opened; neither are replies or mail from a person.
+- Mail under a label that has nothing to do with shopping (the `never_label` table: work, the
+  bank, government, health, travel) is never opened, nor anything nested below such a label; neither
+  are replies or mail from a person. The table starts empty: add your private labels before giving
+  the service a Gmail sign-in.
 - What is taken in is archived under `data/archive/outside/`, which is how it stays known as mail
   the reader never filed as an order.
 - An order made only of such mail, from a sender nothing vouches for, is shown under "Is this an
   order?" with two answers. Yes vouches for the sender's whole site from then on; no removes the
   order and keeps that address's mail out. Both are remembered in the `sender_answer` table.
-- A sender needs no answer when the rules name it as a shop or carrier, or when mail from the same
-  shop already sits under the label. Mail filed under the label later becomes ordinary label mail.
+- A sender needs no answer when the rules name it as a shop or carrier (the big Dutch carriers are
+  built in; shops and other carriers are rows in the `known_sender` table), or when mail from the
+  same shop already sits under the label. Mail filed under the label later becomes ordinary label mail.
+
+## Known senders
+
+The rules read mail from any shop; the `known_sender` table only makes them better. Each row is a
+domain ending (`example.com` also covers `mail.example.com`), a name and a kind:
+
+| kind | What it does |
+|---|---|
+| `shop` | One name for a shop that writes from several domains, and its mail counts as order mail wherever it is filed. |
+| `carrier` | A delivery company besides PostNL, DHL, UPS and DPD: its mail is joined to orders by parcel number. |
+| `never` | A sender whose mail is never an order, however much it reads like one (hosting invoices, game shops). |
+
+```sql
+INSERT INTO known_sender (domain, name, kind) VALUES ('example-shop.com', 'Example Shop', 'shop');
+INSERT INTO never_label (name) VALUES ('Private/Example');
+```
+
+The service reads both tables again within a few minutes.
 
 ## Running it
 
 | | |
 |---|---|
-| Public URL | https://orders.example.test |
-| Port | 8250 (actuator on 8251, both 127.0.0.1 only) |
-| Jars on the VPS | `/opt/orders-app/app-a.jar` and `app-b.jar`, one per copy |
-| Systemd units | `orders-app@a` and `orders-app@b` (copy b on ports 8255/8256); a deploy switches between them |
-| Data | the VPS's PostgreSQL (database `orders_app`); mail archive and pictures in `./data` |
+| Port | 8250 (actuator on 8251, both 127.0.0.1 only); `SERVER_PORT` and `MANAGEMENT_SERVER_PORT` change them |
+| Data | PostgreSQL (database `orders_app`, tables made on start); mail archive and pictures in `./data` |
+| Sign-in | the shared single sign-on (auth-core): `BASE_DOMAIN`, `ADMIN_USERNAME`, `SSO_SIGNING_KEY` |
 
-Environment: `ORDERS_INGEST_TOKEN` (shared secret the worker sends as `X-Ingest-Token`),
-`ORDERS_SELF_ADDRESSES` (the forwarder's own addresses, so a hand-forwarded message can be unwrapped
-back to the retailer that really sent it), and `SSO_SIGNING_KEY` for the shared login wall.
+Settings, all environment variables:
+
+| Setting | What it does |
+|---|---|
+| `ORDERS_APP_DB_PASSWORD` | The database password. |
+| `ORDERS_TIME_ZONE` | The reader's time zone, such as `Europe/Paris`; the server's own zone without it. |
+| `ORDERS_INGEST_TOKEN` | Shared secret the worker sends as `X-Ingest-Token`. Unset, `/ingest-email` takes no mail at all. |
+| `ORDERS_GMAIL_CLIENT_ID`, `ORDERS_GMAIL_CLIENT_SECRET`, `ORDERS_GMAIL_REFRESH_TOKEN` | A Google sign-in with Gmail read access. Unset, the service reads only forwarded mail. |
+| `ORDERS_GMAIL_QUERY` | Which mail is order mail; `label:Orders` by default. |
+| `ORDERS_SELF_ADDRESSES` | The forwarder's own addresses, so a hand-forwarded message can be unwrapped back to the retailer that really sent it. |
+| `ORDERS_DELIVERY_POSTCODE` | The delivery postcode, which PostNL's and PPL's tracking ask for. |
 
 Everything is behind single sign-on except `/ingest-email`, which a worker cannot sign in to and
 which is guarded by the shared secret instead.
+
+A deploy can run two copies side by side (ports set per copy) that share the database, and switch
+the proxy between them; the actuator's health on the management port says when a copy is ready.

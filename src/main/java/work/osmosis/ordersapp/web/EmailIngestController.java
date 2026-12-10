@@ -19,7 +19,7 @@ import work.osmosis.ordersapp.ingest.EmailIngestService;
  * Where mail enters the service.
  *
  * <p>A Cloudflare Email Worker posts the raw message here whenever something arrives at
- * {@code orders@email.example.test}. The endpoint sits outside the single-sign-on wall — a worker
+ * an address such as {@code orders@mail.example.com} (see {@code worker/}). The endpoint sits outside the single-sign-on wall — a worker
  * cannot sign in — so a shared secret in a header stands in for the login. It is therefore the one
  * {@link PublicEndpoint} of the service; the secret check below is what guards it.
  */

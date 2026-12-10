@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  * deliberately timid: a short timeout, a size ceiling, and a refusal to store anything that does not
  * come back declaring itself an image. A failure is remembered as a failure for a while rather than
  * retried on every page load, because the common cause is a retailer that will not serve this
- * machine at all — www.ikea.com blocks the VPS's address outright — and hammering it changes nothing.
+ * machine at all — some block a server's address outright — and hammering it changes nothing.
  */
 @Component
 public class ProductImages {

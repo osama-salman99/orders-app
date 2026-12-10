@@ -27,8 +27,8 @@ import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
  * beside the database as well as in it.
  *
  * <p>Everything else in the database can be rebuilt from the email archive; these cannot, because
- * nobody wrote them in an email. When the database once lost weeks, the emails
- * came back from the archive and these were simply gone. So every change is also written here, and
+ * nobody wrote them in an email. A database restored from an older state gets its emails back from
+ * the archive, but these would simply be gone. So every change is also written here, and
  * whenever the reader catches up with the archive, any mark the file has and the database lacks is
  * put back.
  *

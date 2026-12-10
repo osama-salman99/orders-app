@@ -8,9 +8,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>The scheduler is told to wait for a running job rather than interrupt it (an interrupt while
  * the database is being written closes its file), so nothing else ever tells a job to stop. A job
- * that loops — the Gmail read walks all ~700 messages after every start, which takes minutes — then
- * kept going for the scheduler's full 45 seconds, the deploy gave up on the restart, rolled it back
- * and tried again: almost a minute lost on most Orders deploys. Checked between steps instead, a job
+ * that loops — the Gmail read walks every message under the label after each start, which can take
+ * minutes — would keep going for the scheduler's full 45 seconds, and a deploy would give up on the
+ * restart, roll it back and try again. Checked between steps instead, a job
  * stops within one step and the shutdown takes about a second.
  *
  * <p>A {@link SmartLifecycle} in the default phase, so it is stopped before the web server finishes

@@ -11,7 +11,10 @@
 <!-- The page's own background, before anything else arrives, so iOS never shows a blank light frame while it opens. -->
 <style>html{background:#1a1d21}@media (prefers-color-scheme: light){html{background:#e6e9ed}}</style>
 <!-- Opening from the home screen: the parts settle into place like iOS after unlocking; light mode fades up from dark. -->
-<script src="https://example.test/osmosis-start.js?2"></script>
+<!-- The shared scripts come from the site's main domain: this page's address without its first part
+     (app.example.org loads them from example.org). The page works without them. -->
+<script>window.osmosisRoot = 'https://' + location.hostname.replace(/^[^.]+\./, '');
+document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>');</script>
 <title>Orders</title>
 <meta name="theme-color" content="#e6e9ed" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1d21" media="(prefers-color-scheme: dark)">
@@ -79,10 +82,10 @@
 <!-- The note after marking an order, with its Undo. Sits above the corner the build badge uses. -->
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<!-- The build badge every service on example.test carries, in the corner it carries it in. -->
+<!-- The build badge, in the corner every app of the site carries it in. -->
 <div id="osmosis-ver">@OSMOSIS_VERSION@</div>
-<script src="https://example.test/osmosis-badge.js"></script>
-<script src="https://example.test/osmosis-fit.js" defer></script>
+<script>document.write('<script src="' + osmosisRoot + '/osmosis-badge.js"><\/script>');</script>
+<script>(function () { var s = document.createElement('script'); s.src = osmosisRoot + '/osmosis-fit.js'; s.defer = true; document.head.appendChild(s); })();</script>
 
 <script>
 (function () {
@@ -156,9 +159,9 @@
   }
 
   /**
-   * A euro total the way it is written in the Netherlands, whatever the shop wrote: Coolblue sends
-   * "€ 1234.56" and others "€ 12,34", and side by side they looked like two currencies. Other
-   * currencies stay as written (the Jordanian dinar has three decimals).
+   * A euro total the way it is written in the Netherlands, whatever the shop wrote: one shop sends
+   * "€ 1234.56" and another "€ 12,34", and side by side they looked like two currencies. Other
+   * currencies stay as written (some have three decimals).
    */
   var EURO = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
   function money(total) {
@@ -543,7 +546,7 @@
 
   /*
    * The first draw of an opening from the home screen shows only what is near today: the older finished orders,
-   * far above the screen, cost most of the page's first layout (236 of 356 ms at phone speed, 2026-12-01) and are
+   * far above the screen, cost most of the page's first layout (two thirds of it at phone speed) and are
    * added once the opening has played, above the rows on screen, which stay put. Every order from the oldest one
    * still on its way onwards is always drawn, so the list rests exactly where the full list would.
    */
@@ -1304,7 +1307,7 @@
     });
   }
 
-  /* The fleet's switch between screens (as Health switches tabs): the old screen's picture is held
+  /* The switch between screens: the old screen's picture is held
      until the new one is ready (at most 0.7 s), then slides 24px away and fades out (170 ms) while
      the new one slides in from its side (280 ms). Only pictures move, never the live page; the
      badge sits on its own layer and stays put. Reduced motion: a plain fade. Returns false when
@@ -2002,7 +2005,7 @@
 
   document.getElementById('filter').addEventListener('input', function () { render('bottom'); });
   // The list narrows as you type, so the keyboard's search key has nothing left to do: it puts the keyboard away
-  // and leaves the orders found in view (as in Sessions). Not while a word is still being composed. Esc empties
+  // and leaves the orders found in view. Not while a word is still being composed. Esc empties
   // the field first; pressed again it lets go.
   document.getElementById('filter').addEventListener('keydown', function (e) {
     var input = e.target;

@@ -5,8 +5,8 @@ import java.nio.charset.Charset;
 /**
  * Some senders write their mail in the Windows character set but label it Latin-1. The two agree
  * on every letter except a handful of punctuation marks (dashes, curly quotes, the euro sign),
- * which then arrive as invisible control characters and show as empty boxes: Acme's
- * "Has Shipped – RMA..." lost its dash this way. Those control characters never belong in a
+ * which then arrive as invisible control characters and show as empty boxes: a
+ * "Has Shipped – RMA..." subject loses its dash this way. Those control characters never belong in a
  * real email, so each is read as the Windows character it stood for.
  */
 public final class Windows1252 {

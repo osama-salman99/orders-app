@@ -1,34 +1,49 @@
 package work.osmosis.ordersapp.order;
 
 import java.time.LocalDate;
+import work.osmosis.ordersapp.HomeZone;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import work.osmosis.ordersapp.HomeZone;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
+import work.osmosis.ordersapp.HomeZone;
 import java.util.List;
 import java.util.Objects;
+import work.osmosis.ordersapp.HomeZone;
 import java.util.Set;
 import java.util.stream.Collectors;
+import work.osmosis.ordersapp.HomeZone;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import work.osmosis.ordersapp.HomeZone;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import work.osmosis.ordersapp.HomeZone;
 import work.osmosis.ordersapp.domain.EmailCode;
 import work.osmosis.ordersapp.domain.EmailCodeRepository;
+import work.osmosis.ordersapp.HomeZone;
 import work.osmosis.ordersapp.domain.Order;
 import work.osmosis.ordersapp.domain.OrderClaim;
+import work.osmosis.ordersapp.HomeZone;
 import work.osmosis.ordersapp.domain.OrderClaimRepository;
 import work.osmosis.ordersapp.domain.OrderRepository;
+import work.osmosis.ordersapp.HomeZone;
 import work.osmosis.ordersapp.domain.ReceivedEmail;
 import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
+import work.osmosis.ordersapp.HomeZone;
 import work.osmosis.ordersapp.extract.EmailExtractor;
 import work.osmosis.ordersapp.extract.EmailFacts;
+import work.osmosis.ordersapp.HomeZone;
 import work.osmosis.ordersapp.extract.Senders;
 import work.osmosis.ordersapp.extract.Stage;
+import work.osmosis.ordersapp.HomeZone;
 import work.osmosis.ordersapp.extract.StageRules;
 import work.osmosis.ordersapp.extract.TrackingNumber;
+import work.osmosis.ordersapp.HomeZone;
 import work.osmosis.ordersapp.ingest.EmailArchive;
 import work.osmosis.ordersapp.ingest.MimeReader;
+import work.osmosis.ordersapp.HomeZone;
 
 /**
  * Turns emails into orders, and keeps doing it as more emails arrive about the same purchase.
@@ -53,7 +68,6 @@ import work.osmosis.ordersapp.ingest.MimeReader;
 public class OrderAssembler {
 
     private static final Logger log = LoggerFactory.getLogger(OrderAssembler.class);
-    private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
 
     private final ReceivedEmailRepository emails;
     private final OrderRepository orders;
@@ -290,7 +304,7 @@ public class OrderAssembler {
      *
      * <p>Only labelled numbers are ever used to search. A code is never matched against another
      * code, which is what keeps a constant printed in every one of a shop's emails from joining
-     * them all together — that mistake welded 38 separate takeaway orders into one.
+     * them all together, which would weld every takeaway order of one shop into one.
      */
     private Set<Long> ordersThatMentioned(ReceivedEmail email, EmailFacts facts) {
         if (facts.fromCarrier() || facts.orderNumbers().isEmpty() || facts.shopKey() == null) {
@@ -319,7 +333,7 @@ public class OrderAssembler {
      * The order a shipping service's notice is most likely about, when it shares nothing with any.
      *
      * <p>Sendcloud and MyParcel send a shop's "ready to ship" under their own reference, not the
-     * shop's: Example Gadgets's order 7375-1234567 came back as "Jouw order B23456", with a
+     * shop's: a shop's order 1234-1234567 came back as "Jouw order B23456", with a
      * tracking number no other email had mentioned. Nothing ties the two together except that it is
      * the same shop, days apart, and the shop's order has no parcel yet. So that is the rule: the
      * latest unfinished order of that shop from the last 30 days that is still waiting for a tracking
@@ -410,14 +424,14 @@ public class OrderAssembler {
     /**
      * The order a shop's numberless news about the delivery is about.
      *
-     * <p>Fashion & Co writes "Your order is on its way" and "Your order is ready to be picked up" with
-     * neither the order number nor the parcel in them; Coolblue's "Your order was delivered" is the
-     * same, and so is Gamebox's pre-order note that the game will ship in April. Each was an order of
-     * its own beside the real one, which never heard its parcel had moved. So such an email joins the
+     * <p>Some shops write "Your order is on its way", "Your order is ready to be picked up" or "Your
+     * order was delivered" with neither the order number nor the parcel in them, and a pre-order note
+     * that the thing will ship in April is the same. Each would be an order of its own beside the real
+     * one, which never heard its parcel had moved. So such an email joins the
      * shop's order that was under way when it was sent: begun in the 30 days before, known by a
      * number or a parcel, and not yet delivered, returned or cancelled by then. "Delivered" is only
      * believed of an order that was out for delivery or waiting at a pickup point, so an in-store
-     * receipt (IKEA's "kassabon", read as delivered) never lands on a parcel still travelling. Two
+     * receipt (a "kassabon", read as delivered) never lands on a parcel still travelling. Two
      * orders under way at once leave it on its own.
      */
     private Long theOrderUnderWay(ReceivedEmail email, EmailFacts facts) {
@@ -462,10 +476,10 @@ public class OrderAssembler {
      * The order a shop's shipping notice is about, when it brings the parcel and leaves out the
      * order. The shop may have sent it itself or through a shipping service.
      *
-     * <p>Plantshop confirms an order under its number and then has MyParcel send "Track &amp; Trace" with
-     * the PostNL barcode and no order number at all. The barcode tied that mail to PostNL's messages
-     * about the parcel, and nothing tied either to the purchase: one purchase stood on the page
-     * twice, once as an order that never moved and once as a parcel from nowhere. So such a notice
+     * <p>A shop may confirm an order under its number and then have MyParcel send "Track &amp; Trace"
+     * with the PostNL barcode and no order number at all. The barcode ties that mail to PostNL's
+     * messages about the parcel, and nothing ties either to the purchase: one purchase stands on the
+     * page twice, once as an order that never moved and once as a parcel from nowhere. So such a notice
      * joins the shop's order that was still waiting for a parcel when it was sent: begun in the 30
      * days before, known by a number, with no parcel of its own yet and not finished by then. Exactly
      * one, or it stays where it is.
@@ -476,7 +490,7 @@ public class OrderAssembler {
      * has already spoken for is left alone. This is also why a shipping service's notice is taken
      * here although {@link #openOrderOfTheShop} exists for it: that join is only tried for an email
      * with no company at all, so a notice once filed with the carrier's mail was never looked at
-     * again, and Plantshop's purchase stayed in two halves on every re-read.
+     * again, and such a purchase stayed in two halves on every re-read.
      */
     private Long theOrderWaitingForThisParcel(
             ReceivedEmail email, EmailFacts facts, Set<String> wanted, Set<Long> matched) {
@@ -527,13 +541,13 @@ public class OrderAssembler {
     /**
      * The order whose delivery this extra was bought at.
      *
-     * <p>Coolblue's crew sells small extras at the door. Its three emails about one (a payment
-     * request, the receipt, a till invoice under a new order number) share nothing with the order
-     * being delivered, so the delivery and its extra showed as two Coolblue orders on the
-     * day it came. An email saying it was bought during the delivery joins the shop's one order
+     * <p>A delivery crew may sell small extras at the door. The shop's three emails about one (a
+     * payment request, the receipt, a till invoice under a new order number) share nothing with the
+     * order being delivered, so the delivery and its extra would show as two orders on the day it
+     * came. An email saying it was bought during the delivery joins the shop's one order
      * that was out for delivery or delivered from a day before it to a few hours after; the other
      * two follow through the invoice number they share with it. Two such orders: it stays apart.
-     * Coolblue's own "delivered" email mentions the extra too, which is harmless: it is already there.
+     * The shop's own "delivered" email may mention the extra too, which is harmless: it is already there.
      */
     private Long theDeliveryThisWasBoughtAt(ReceivedEmail email, EmailFacts facts, Set<Long> matched) {
         if (facts.fromCarrier() || facts.shopKey() == null || email.getSentAt() == null
@@ -564,9 +578,9 @@ public class OrderAssembler {
     /**
      * The order an invoice is the paperwork for, when the invoice states only its own number.
      *
-     * <p>Coolblue's "This is your invoice #…" is a copy of the invoice the reader asked for. It
+     * <p>A shop's "This is your invoice #…" may be a copy of the invoice the reader asked for. It
      * gives the invoice's number, which no other email carries, and says nothing about the order.
-     * It became a second Coolblue order beside the real one: no items, no price, no delivery day,
+     * It would be a second order beside the real one: no items, no price, no delivery day,
      * and nothing that could ever finish it. So an invoice that brings no news and no parcel joins
      * the shop's order begun in the 30 days before it, whatever stage that order is in, because an
      * invoice comes as readily after the delivery as before. Exactly one, or it stays on its own:
@@ -894,7 +908,7 @@ public class OrderAssembler {
     }
 
     private LocalDate dayOf(java.time.Instant instant) {
-        return (instant == null ? java.time.Instant.now() : instant).atZone(AMSTERDAM).toLocalDate();
+        return (instant == null ? java.time.Instant.now() : instant).atZone(HomeZone.get()).toLocalDate();
     }
 
     private static String joinOrderNumbers(Set<String> numbers) {

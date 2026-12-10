@@ -47,7 +47,7 @@ public final class MoneyRules {
 
     /**
      * The euros before the cents: grouped in thousands ("1.234", "1,234") or written straight out.
-     * Coolblue writes "€ 1234.56" with no grouping, and reading at most three digits filed a
+     * Some shops write "€ 1234.56" with no grouping, and reading at most three digits would file a
      * € 1,234.56 order at "€ 123".
      */
     private static final String WHOLE = "(?:\\d{1,3}(?:[.,]\\d{3})+|\\d+)";
@@ -59,7 +59,7 @@ public final class MoneyRules {
             Pattern.CASE_INSENSITIVE);
 
     /**
-     * An amount in euros, dollars or Jordanian dinars, with the symbol on either side. Both decimal
+     * An amount in euros, dollars, pounds or Jordanian dinars (JOD), with the symbol on either side. Both decimal
      * conventions appear — Dutch mail writes {@code 42,00} and English mail {@code 42.00}.
      */
     private static final String AMOUNT = "(" + WHOLE + "(?:[.,]\\d{1,2})?)(?!\\d)";
@@ -71,8 +71,8 @@ public final class MoneyRules {
 
     /**
      * The phrase has to begin a word. Without that, "total" matches inside "Subtotal" and the wrong
-     * number is believed with complete confidence: every takeaway order in this mailbox was filed at
-     * its subtotal, a few euros under what was actually paid, because the subtotal line comes first.
+     * number is believed with complete confidence: a takeaway order would be filed at its subtotal,
+     * a few euros under what was actually paid, because the subtotal line comes first.
      * A shop that prints only a subtotal now states no total at all, which is the intended outcome —
      * a blank price says less than a wrong one, but it does not mislead.
      */
@@ -116,7 +116,7 @@ public final class MoneyRules {
 
     /**
      * "Totaal: *13,95*": the plain word, but with the sum printed in bold, which the flattened text
-     * keeps as asterisks. A shop sets only the amount charged apart like that (The Corner Pharmacy), so
+     * keeps as asterisks. A shop sets only the amount charged apart like that (a drugstore, say), so
      * the bold is what makes a bare number safe to read here; "Sub-Totaal" never counts.
      */
     private static final Pattern BOLD_TOTAL = Pattern.compile(
@@ -171,7 +171,7 @@ public final class MoneyRules {
      * Whether a second amount stands directly under the first. A shop that lays its summary out as
      * two columns flattens to a run of labels followed by a run of figures — "Delivery / Total /
      * € 2.50 / € 50.00" — and there the figure under the word "Total" is the delivery charge, not
-     * the total. One order was filed at 99 cents that way. Amounts stacked like that say the
+     * the total. Amounts stacked like that say the
      * pairing is not what it looks like, so nothing is taken at all.
      */
     private static boolean amountFollows(String[] lines, int from) {

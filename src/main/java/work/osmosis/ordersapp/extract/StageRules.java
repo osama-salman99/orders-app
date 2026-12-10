@@ -11,11 +11,11 @@ import java.util.regex.Pattern;
  * komen we bij je langs", "Bedankt voor je bestelling" — so it is weighted far above the body.
  *
  * <p><b>Why there are two strengths of pattern.</b> The body used to be searched with the same word
- * list as the subject, and it was the single largest source of wrong statuses in this mailbox: an
+ * list as the subject, and it was the single largest source of wrong statuses: an
  * order confirmation explains the whole journey in its opening lines, so "Bedankt voor je
  * bestelling" arrived carrying the words *verzonden*, *retour* and *annuleren* in its first
- * paragraph. Ten Coolblue confirmations read as shipped, three Fashion & Co till receipts read as
- * returned, and a Plantshop order number read as cancelled. So a word on its own is now only ever
+ * paragraph, so confirmations read as shipped, till receipts as returned, and an order number
+ * holding the letters of a word as cancelled. So a word on its own is now only ever
  * trusted in a subject line. In a body a stage is only believed when the sentence attaches the verb
  * to the order itself — "je pakket is bezorgd", not the word "bezorgd" somewhere on the page.
  *
@@ -41,9 +41,8 @@ public final class StageRules {
      * gets them wrong.
      *
      * <p>Two kinds. The marketplaces write the stage as a prefix and the product after it —
-     * "Ordered: 'Acme USB-C…'" — which reads as an order confirmation to a person and matched
-     * nothing here, so the body decided instead and six Amazon confirmations came out as out for
-     * delivery. And a delivery company promising a time slot today writes it in the past tense in
+     * "Ordered: 'USB-C cable…'" — which reads as an order confirmation to a person and matched
+     * nothing here, so the body decided instead and confirmations came out as out for delivery. And a delivery company promising a time slot today writes it in the past tense in
      * Dutch, so "wordt vandaag tussen 11:36 en 12:36 bezorgd" read as already delivered.
      */
     private static final List<Signal> SUBJECT_FIRST = List.of(
@@ -230,9 +229,9 @@ public final class StageRules {
                             + "|preparing\\s+your|processing\\s+your\\s+order|klaargemaakt|verzameld"
                             + "|awaiting\\s+(?:for\\s+)?shipment|ready\\s+to\\s+ship"
                             + "|alterations?\\s+are\\s+(?:underway|in\\s+progress)|has\\s+been\\s+packed"
-                            // Acme, between granting a replacement and sending it.
+                            // A maker, between granting a replacement and sending it.
                             + "|replacement\\s+request\\s+has\\s+been\\s+processed"
-                            // "Uw bestelling met nummer … is ingepakt" (The Corner Pharmacy): packed and
+                            // "Uw bestelling met nummer … is ingepakt" (a drugstore): packed and
                             // waiting for the carrier. A subject saying "ingepakt en verzonden" is
                             // still read as shipped, because that list is tried first.
                             + "|ingepakt")),
@@ -273,8 +272,7 @@ public final class StageRules {
      * delivery crew at the door, or billed for a delivery that has taken place. Such a mail often
      * has an invoice subject ("This is the invoice for your order"), which reads as Ordered, and
      * nothing ever follows it, so the purchase sat on the page as an order still to come until it
-     * was ticked off by hand. Coolblue's till invoice and its extra sold at the door did that twice
-     * in one afternoon, and five older ones had been ticked off the same way.
+     * was ticked off by hand: a till invoice and an extra sold at the door both do that.
      */
     private static final Pattern IN_HAND = compile(
             "thank\\s+you\\s+for\\s+visiting\\s+(?:our|the)\\s+(?:store|shop)"
@@ -315,7 +313,7 @@ public final class StageRules {
         String raw = text == null ? "" : text.substring(0, Math.min(text.length(), BODY_OPENING));
         String opening = withoutPromises(raw);
         Stage stage = stated(subject, opening);
-        // Read before promises are taken out: Bedshop's "Hierbij ontvangt u de BTW-factuur van de
+        // Read before promises are taken out: a shop's "Hierbij ontvangt u de BTW-factuur van de
         // levering die ... heeft plaatsgevonden" opens with "ontvangt u", which drops the sentence.
         if (stage.ordinal() <= Stage.PROCESSING.ordinal() && IN_HAND.matcher(raw).find()) {
             return Stage.DELIVERED;
@@ -342,8 +340,8 @@ public final class StageRules {
         }
         Stage hinted = firstMatch(LOOSE, subject);
         if (hinted == Stage.SHIPPED && NOT_YET_SHIPPED.matcher(opening).find()) {
-            // Gamebox's "Shipping update for Pocket Quest" was a pre-order note saying the game is
-            // "expected to ship the first week of April": the order is waiting, not on its way.
+            // A "Shipping update" that is a pre-order note saying the thing is "expected to ship
+            // the first week of April": the order is waiting, not on its way.
             return Stage.PROCESSING;
         }
         if (hinted != Stage.UNKNOWN) {

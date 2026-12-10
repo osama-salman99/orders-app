@@ -10,9 +10,9 @@ import java.util.regex.Pattern;
 /**
  * Works out who sent an email, from its address alone.
  *
- * <p>Shops send from a scatter of subdomains — IKEA alone uses {@code ikea.com},
- * {@code order.email.ikea.com}, {@code cm.order.email.ikea.com} and {@code ikea-abroad.example} — and two shops
- * occasionally share one bulk-mail provider's domain. Collapsing all of that to a single stable name
+ * <p>Shops send from a scatter of subdomains — one shop may use {@code shop.example},
+ * {@code order.email.shop.example} and a second country domain — and two shops occasionally share one
+ * bulk-mail provider's domain. Collapsing all of that to a single stable name
  * per shop matters more than it looks: the shop's name is half of an order's identity, because order
  * numbers are only unique within a shop. One shop's {@code 1234567890} and another shop's
  * {@code 1234567890} must never be taken for the same order.
@@ -27,112 +27,57 @@ public final class Senders {
     public record Sender(String key, String name, boolean carrier) {}
 
     /**
-     * Domain endings mapped to the shop they belong to. Matched as suffixes, so one entry covers
-     * every subdomain a shop sends from. Longest match wins, which is how a shop that sends through
-     * a shared provider can still be told apart.
+     * Domain endings mapped to the shop they belong to, from the database ({@code known_sender}, kind
+     * {@code shop}). Matched as suffixes, so one entry covers every subdomain a shop sends from.
+     * Longest match wins, which is how a shop that sends through a shared provider can still be told
+     * apart. Empty until {@link #use} is called: an unknown shop is still read, named after its domain.
      */
-    private static final Map<String, String> SHOPS = Map.ofEntries(
-            Map.entry("coolblue.nl", "Coolblue"),
-            Map.entry("coolblue.eu", "Coolblue"),
-            Map.entry("bol.com", "bol"),
-            Map.entry("ikea.com", "IKEA"),
-            Map.entry("acme-electronics.example", "Acme"),
-            Map.entry("ikea-abroad.example", "IKEA Abroad"),
-            Map.entry("amazon.nl", "Amazon"),
-            Map.entry("amazon.de", "Amazon"),
-            Map.entry("amazon.com", "Amazon"),
-            Map.entry("shop-fashion.example", "Fashion & Co"),
-            Map.entry("shop-fashion-intl.example", "Fashion & Co"),
-            Map.entry("meals.example", "Mealbox"),
-            Map.entry("temu.com", "Temu"),
-            Map.entry("gadgetworld.example", "Gadgetworld"),
-            Map.entry("keys.example", "Keyshop"),
-            Map.entry("skins.example", "Skinshop"),
-            Map.entry("decathlon.com", "Decathlon"),
-            Map.entry("decathlon.nl", "Decathlon"),
-            Map.entry("beauty.example", "Beautyshop"),
-            Map.entry("market.example", "Marketplace"),
-            Map.entry("market-uk.example", "Marketplace"),
-            Map.entry("trimshop.example", "Trimshop"),
-            Map.entry("bedshop.example", "Bedshop"),
-            Map.entry("suits.example", "Suitshop"),
-            Map.entry("gamebox.example", "Gamebox"),
-            Map.entry("artshop.example", "Artshop"),
-            Map.entry("pcshop.example", "PC Shop"),
-            Map.entry("books.example", "Bookshop"),
-            Map.entry("plantshop.example", "Plantshop"),
-            Map.entry("lamps.example", "Lampshop"),
-            Map.entry("games.example", "Gameshop"),
-            Map.entry("cornershop.example", "Corner Shop"),
-            Map.entry("smarthome.example", "Smart Home"),
-            Map.entry("diy.example", "DIY Store"),
-            Map.entry("run.example", "Runshop"),
-            Map.entry("outlet.example", "Outlet Lounge"),
-            Map.entry("bricks.example", "Brickshop"),
-            Map.entry("freshmarket.example", "Fresh Market"),
-            Map.entry("quickmart.example", "Quickmart"),
-            Map.entry("mall.example", "Mall Shop"),
-            // C&A mails from shop-c-and-a.com, which read as a shop called "Shop-c-and-a".
-            Map.entry("c-and-a.com", "C&A"),
-            Map.entry("shop-c-and-a.com", "C&A"),
-            Map.entry("phones.example", "Phone Shop"),
-            Map.entry("hats.example", "Hatshop"),
-            Map.entry("jewels.example", "Jewel Shop"));
+    private static volatile Map<String, String> shops = Map.of();
 
-    /** Domain endings belonging to a delivery company rather than a shop. */
-    private static final Map<String, String> CARRIERS = Map.ofEntries(
+    /** The delivery companies every mailbox here meets, known without being told. */
+    private static final Map<String, String> BUILT_IN_CARRIERS = Map.ofEntries(
             Map.entry("postnl.nl", "PostNL"),
             Map.entry("dhl.com", "DHL"),
             Map.entry("dhlecommerce.nl", "DHL"),
             Map.entry("dhlparcel.nl", "DHL"),
             Map.entry("ups.com", "UPS"),
             Map.entry("dpd.nl", "DPD"),
-            Map.entry("dpd.com", "DPD"),
-            Map.entry("aramex.com", "Aramex"),
-            Map.entry("parcelpost.example", "Parcel Post"),
-            Map.entry("lockers.example", "Parcel Lockers"),
-            Map.entry("forwarder.example", "Parcel Forwarder"));
+            Map.entry("dpd.com", "DPD"));
+
+    /** Domain endings belonging to a delivery company rather than a shop: the built-in ones and the database's. */
+    private static volatile Map<String, String> carriers = BUILT_IN_CARRIERS;
 
     /**
-     * Senders whose mail is never about a parcel, however much it looks like it. Hosting invoices
-     * and game platforms are the bulk of it — they have order numbers, totals and even "your order
-     * has shipped" wording, and nothing ever arrives at the door.
+     * Senders whose mail is never about a parcel, however much it looks like it: review services,
+     * which quote the shop's order number when asking for a rating. The database adds more (kind
+     * {@code never}): hosting invoices and game platforms are the usual ones, with order numbers,
+     * totals and even "your order has shipped" wording, and nothing ever arrives at the door.
      *
-     * <p>{@code shopifyemail.com} used to be on this list and should never have been. It is not a
-     * company: it is the address every Shopify-built shop sends its own order mail from, so listing
-     * it threw away real orders in their entirety — a shop's "Order #1002 confirmed" and the
-     * shipping notice that followed both vanished, and the order never existed. Those shops are
-     * told apart by the store number in the address instead; see {@link #identify}.
+     * <p>{@code shopifyemail.com} must never be on this list. It is not a company: it is the address
+     * every Shopify-built shop sends its own order mail from, so listing it would throw away real
+     * orders in their entirety. Those shops are told apart by the store number in the address
+     * instead; see {@link #identify}.
      */
-    private static final Set<String> NEVER_ORDERS = Set.of(
-            "hosting.example",
-            "hosting-ca.example",
-            "hosting-ie.example",
-            "hosting-com.example",
-            "cloud.example",
-            "steampowered.com",
-            "games-online.example",
+    private static final Set<String> BUILT_IN_NEVER_ORDERS = Set.of(
             "trustpilotmail.com",
-            // Review services that quote the shop's order number when asking for a rating.
             "webwinkelkeur.nl",
-            "kiyoh.com",
-            "payments.example",
-            "cardpay.example",
-            "tills.example",
-            "invoices.example",
-            "brands.example",
-            "rewards.example",
-            // A game account's download, and a handyman's invoice for an afternoon's work. Both
-            // carry a reference and a price and neither is a thing that gets delivered.
-            "gameaccount.example",
-            "handyman.example",
-            "sportsretail.example",
-            "paylater.example",
-            // Seen once mail outside the Orders label was looked at too: a meal brought to the door is
-            // eaten before any email could say it arrived, and a build report about a repository
-            // with "order" in its name is not an order at all.
-            "rides.example",
-            "github.com");
+            "kiyoh.com");
+
+    private static volatile Set<String> neverOrders = BUILT_IN_NEVER_ORDERS;
+
+    /**
+     * Takes the database's lists: shops, extra delivery companies and senders that never send an
+     * order, each keyed by domain ending. The built-in carriers and never-order senders stay.
+     */
+    public static void use(Map<String, String> knownShops, Map<String, String> knownCarriers, Set<String> knownNever) {
+        Map<String, String> allCarriers = new java.util.HashMap<>(BUILT_IN_CARRIERS);
+        allCarriers.putAll(knownCarriers);
+        Set<String> allNever = new java.util.HashSet<>(BUILT_IN_NEVER_ORDERS);
+        allNever.addAll(knownNever);
+        shops = Map.copyOf(knownShops);
+        carriers = Map.copyOf(allCarriers);
+        neverOrders = Set.copyOf(allNever);
+    }
 
     /**
      * Consumer mail providers. A shop never sends an order confirmation from one, so an email still
@@ -179,8 +124,8 @@ public final class Senders {
 
     /**
      * Shipping services that send a shop's track-and-trace mail from their own domain, with the shop
-     * written only in the From name: {@code "Plantshop.example" <no-reply@myparcel.nl>}. Named by the domain,
-     * every such order read as bought from "Myparcel".
+     * written only in the From name: {@code "Shop.example" <no-reply@myparcel.nl>}. Named by the domain,
+     * every such order would read as bought from "Myparcel".
      */
     private static final Set<String> SENDS_FOR_SHOPS = Set.of("myparcel.nl", "sendcloud.sc", "sendcloud.com");
 
@@ -238,10 +183,10 @@ public final class Senders {
     }
 
     /**
-     * A known shop that mails through Shopify or a shipping service under a name of its own making.
-     * Corner Shop's confirmation comes from its own address and its parcel mail from Sendcloud as
-     * "CornerShopStore"; Gamebox writes as "Gamebox Store" on Shopify. Each purchase was shown twice,
-     * once under each name. The name is compared with every known shop's name and web address, with
+     * A known shop that mails through Shopify or a shipping service under a name of its own making:
+     * its confirmation comes from its own address and its parcel mail from Sendcloud as "ExampleStore",
+     * or it writes as "Example Store" on Shopify. Without this each purchase is shown twice, once under
+     * each name. The name is compared with every known shop's name and web address, with
      * filler words like "store" and "shop" left out, letters and digits only.
      */
     static Sender knownShopCalled(String shown) {
@@ -249,7 +194,7 @@ public final class Senders {
         if (asWritten.isEmpty()) {
             return null;
         }
-        for (Map.Entry<String, String> shop : SHOPS.entrySet()) {
+        for (Map.Entry<String, String> shop : shops.entrySet()) {
             String domain = shop.getKey();
             String label = domain.contains(".") ? domain.substring(0, domain.indexOf('.')) : domain;
             Set<String> known = new java.util.HashSet<>(namesFor(shop.getValue()));
@@ -276,7 +221,7 @@ public final class Senders {
         return names;
     }
 
-    /** A From name that is itself a web address, like "Plantshop.example". */
+    /** A From name that is itself a web address, like "Shop.example". */
     private static final Pattern DOMAIN_NAME =
             Pattern.compile("^[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}$", Pattern.CASE_INSENSITIVE);
 
@@ -328,11 +273,11 @@ public final class Senders {
                 return new Sender(registeredDomain(domain) + "-" + slug, shown, false);
             }
         }
-        String carrier = longestSuffixMatch(domain, CARRIERS);
+        String carrier = longestSuffixMatch(domain, carriers);
         if (carrier != null) {
             return new Sender(carrier.toLowerCase(Locale.ROOT).replace(" ", "-"), carrier, true);
         }
-        String shop = longestSuffixMatch(domain, SHOPS);
+        String shop = longestSuffixMatch(domain, shops);
         if (shop != null) {
             return shopCalled(shop);
         }
@@ -345,7 +290,7 @@ public final class Senders {
 
     /**
      * The shop's own spelling of its web address, when the From line writes it in words: mail from
-     * thecornerpharmacy.example signed "The Corner Pharmacy" read as a shop called "Thecornerpharmacy". Only a
+     * thecornershop.example signed "The Corner Shop" would read as a shop called "Thecornershop". Only a
      * name that is exactly the address split into words counts, so a person's name or a slogan in
      * the From line never becomes the shop; one in capitals only is left alone, since it reads worse
      * than the address does.
@@ -403,7 +348,7 @@ public final class Senders {
         if (cleaned.isEmpty()) {
             return "";
         }
-        for (String known : SHOPS.values()) {
+        for (String known : shops.values()) {
             if (known.equalsIgnoreCase(cleaned)) {
                 return known;
             }
@@ -418,7 +363,7 @@ public final class Senders {
     public static boolean isKnown(String address) {
         String domain = domainOf(address);
         return !domain.isEmpty()
-                && (longestSuffixMatch(domain, SHOPS) != null || longestSuffixMatch(domain, CARRIERS) != null);
+                && (longestSuffixMatch(domain, shops) != null || longestSuffixMatch(domain, carriers) != null);
     }
 
     /** The site an address writes from, as a person would name it: {@code mail.shop.nl} is {@code shop.nl}. */
@@ -430,7 +375,7 @@ public final class Senders {
     /** True when this sender's mail should never be treated as an order, whatever it says. */
     public static boolean neverOrders(String address) {
         String domain = domainOf(address);
-        return !domain.isEmpty() && longestSuffixMatch(domain, keysAsMap(NEVER_ORDERS)) != null;
+        return !domain.isEmpty() && longestSuffixMatch(domain, keysAsMap(neverOrders)) != null;
     }
 
     /** The bare domain of an address, lower-cased, or an empty string if there isn't one. */

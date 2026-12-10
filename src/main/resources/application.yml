@@ -29,7 +29,7 @@ spring:
 
 server:
   port: 8250
-  # Behind Caddy on 127.0.0.1, same as every other service in the fleet.
+  # Behind a reverse proxy (Caddy) on 127.0.0.1.
   address: 127.0.0.1
   # Caddy terminates TLS and forwards X-Forwarded-*; honour them so the login redirect uses the
   # external https scheme and host instead of http://127.0.0.1.
@@ -42,8 +42,8 @@ server:
 
 management:
   server:
-    # Actuator on its own 127.0.0.1-only port, never proxied by Caddy. Deploy (the deployer) polls
-    # http://localhost:8251/actuator/health to decide rollback; on the main port the SSO chain's
+    # Actuator on its own 127.0.0.1-only port, never proxied. A deployer can poll
+    # http://localhost:8251/actuator/health to decide on a rollback; on the main port the SSO chain's
     # 302-to-login reads as healthy, which is how a broken deploy sticks.
     port: 8251
     address: 127.0.0.1
@@ -65,7 +65,7 @@ osmosis:
     csrf-ignore-patterns: /ingest-email
 
 orders:
-  # Shared secret the Cloudflare worker sends as X-Ingest-Token. No default on purpose: with the
+  # Shared secret the Cloudflare worker (worker/) sends as X-Ingest-Token. No default on purpose: with the
   # secret missing the endpoint refuses mail outright rather than accepting it from anyone.
   ingest-token: ${ORDERS_INGEST_TOKEN:}
   # Verbatim copies of every message, relative to the working directory. This is the durable record
@@ -82,17 +82,19 @@ orders:
   # Addresses belonging to the person forwarding. When mail arrives *from* one of these, the real
   # retailer is named in a forward banner inside the body rather than in the From header.
   self-addresses: ${ORDERS_SELF_ADDRESSES:}
-  # Reading the order mail straight from Gmail, with Mail's Google sign-in. All three blank
+  # The reader's time zone (ORDERS_TIME_ZONE, a name such as Europe/Paris) is read as an environment
+  # variable by HomeZone; without it the server's own zone is used.
+  # Reading the order mail straight from Gmail, with a Google sign-in. All three blank
   # (the default) leaves it off and the app relies on forwarded mail alone.
   gmail:
     client-id: ${ORDERS_GMAIL_CLIENT_ID:}
     client-secret: ${ORDERS_GMAIL_CLIENT_SECRET:}
     refresh-token: ${ORDERS_GMAIL_REFRESH_TOKEN:}
-    # Which mail counts as order mail: the label Mail files it under.
+    # Which mail counts as order mail: the label it is filed under.
     query: ${ORDERS_GMAIL_QUERY:label:Orders}
-    # Order mail that was filed somewhere else is looked for as well: Mail files by sender, and a
-    # sender first met through a support case keeps that label when its parcel ships (Acme's
-    # replacement never showed up here). Anything whose subject uses one of these words is weighed,
+    # Order mail that was filed somewhere else is looked for as well: a filter files by sender, and a
+    # sender first met through a support case keeps that label when its parcel ships. Anything whose
+    # subject uses one of these words is weighed,
     # and so is anything that says inside what only an order says ("order number", "bezorgadres",
     # "thank you for your order"): a shop nobody has seen before may well head its confirmation
     # "Thank you!" and nothing more. An order made only of such mail is shown with a question.
@@ -110,15 +112,10 @@ orders:
       OR "has shipped" OR "is verzonden"
       OR "thank you for your order" OR "thanks for your order" OR "bedankt voor je bestelling"
       OR "bedankt voor uw bestelling" OR "thank you for your purchase" OR "bedankt voor je aankoop")
-    # A missed order can sit under almost any label (one was filed under Events), so what is named
-    # is where never to look: mail under one of these labels, or under anything nested below it, is
-    # never opened, whatever its subject says. Travel is here because a ticket or a booking is
-    # "ordered" and "confirmed" in the same words as a parcel and never arrives at the door.
-    never-labels: >-
-      Work,Money,Papers,
-      Private/Example,Private/Other
+    # The labels never to open are kept in the database (table never_label), and so are the known
+    # shops (table known_sender); both start empty.
     # How far back the first look after a start goes, in days, and how long a new message is left
-    # alone first, so that Mail has had its turn to file it under the Orders label.
+    # alone first, so that a filter has had its turn to file it under the Orders label.
     wider-days: 30
     wider-after: PT2H
 

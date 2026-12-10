@@ -11,12 +11,12 @@ import java.util.regex.Pattern;
  *
  * <p>This is the spine of an order's identity: unlike a tracking number it exists from the
  * confirmation email onwards, and it survives every later message about the same purchase. It is
- * only unique within one shop, though — this mailbox holds several shops whose numbers are just a
- * short run of digits, and one Shopify-built shop numbers its orders {@code #1001} — so it is never
+ * only unique within one shop, though — many shops number orders with a short run of digits, and a
+ * Shopify-built shop numbers its orders {@code #1001} onwards — so it is never
  * used on its own, always paired with the sender.
  *
- * <p>There is no useful shape to match: the corpus has {@code H3338O8AQ2}, {@code 1234567890},
- * {@code KNSUS2345678901}, {@code US8X9LNSDU5R-H}, {@code THU34567890}, {@code ULIBSH-91909} and
+ * <p>There is no useful shape to match: the corpus has {@code A1B2C3D4E5}, {@code 1234567890},
+ * {@code KNSUS2345678901}, {@code AB1CD2EF3GH4-X}, {@code THU34567890}, {@code ULIBSH-45678} and
  * {@code 138-5678901-6789012}. So nothing is matched by shape alone — a candidate is only taken when
  * a word like "order number" or "bestelnummer" introduces it, or when it is written with a hash in a
  * subject line, which shops only do for order numbers.
@@ -31,20 +31,18 @@ public final class OrderNumberRules {
                     // order number 89012". The payment and the door-sale mails give only the first,
                     // so without it one purchase showed as two orders.
                     // A shop that was walked into rather than ordered from emails a till receipt,
-                    // and its ticket number is the only reference such a purchase ever has. Ten of
-                    // these sat on the page as a bare shop name.
+                    // and its ticket number is the only reference such a purchase ever has.
                     + "|kasticket\\s*(?:nr\\.?|nummer)?"
                     // A replacement sent out under warranty is never given an order number: the
                     // maker writes about it under its case number and the authorisation it issued
-                    // (the RMA), and those two are all its three emails have in common. Acme
+                    // (the RMA), and those two are all its three emails have in common. One maker
                     // writes the second both as "(RMA) number is" and as "number (RMA) is".
                     + "|case\\s*(?:number|no\\.?|nr\\.?|#)|\\brma\\b\\)?\\s*(?:number|no\\.?|nr\\.?|#)?)"
                     // A shop that wants the number noticed puts it on a line of its own: "Your order
                     // number is:" and then the number underneath. The blank space between label and
                     // value was already allowed for; the connecting word was not, and one word is
-                    // all that stood between the largest group of orders in this mailbox — the
-                    // takeaway ones — and stating no reference at all, each meal an order that
-                    // nothing could ever be joined to. The word is required to stand alone, so that
+                    // all that stood between a takeaway order and stating no reference at all,
+                    // each meal an order that nothing could ever be joined to. The word is required to stand alone, so that
                     // a reference beginning "IS" keeps its first two letters.
                     + "[ \\t]*(?:\\bis\\b|\\bluidt\\b)?[^\\p{Alnum}\\n]{0,12}#?\\s*"
                     // The value has to have a digit in it, checked before it is taken rather than
@@ -57,11 +55,10 @@ public final class OrderNumberRules {
             Pattern.CASE_INSENSITIVE);
 
     /**
-     * A reference that names its shop, written straight after the word "order": Gamebox's "Your
-     * Order ULIBSH-91909" and "A shipment for order ULIBSH-91909 is on the way". Letters, a dash and
+     * A reference that names its shop, written straight after the word "order": a shop's "Your
+     * Order ULIBSH-45678" and "A shipment for order ULIBSH-45678 is on the way". Letters, a dash and
      * digits is a shape no price, date or article number takes, so it is safe to read without a
-     * label. Gamebox's confirmation and its three shipping emails stated no number between them, and
-     * one purchase was shown as three orders.
+     * label. A confirmation and its shipping emails may state no other number between them.
      */
     private static final Pattern PREFIXED_AFTER_ORDER =
             Pattern.compile("\\b(?i:order|bestelling)\\s+(?:#\\s?)?([A-Z]{2,12}(?:-\\d{3,20})+)(?![-\\w])");
@@ -70,15 +67,15 @@ public final class OrderNumberRules {
      * The reference written straight after the word "order" in a subject line, with nothing to
      * introduce it: "Your order  90123 is confirmed". Only ever read in a subject, where a run of
      * digits sitting next to that word is the order and not, as it would be in a body, a price, a
-     * quantity or an article number. Two of this shop's purchases were split in half without it.
+     * quantity or an article number.
      */
     private static final Pattern BARE_IN_SUBJECT =
             Pattern.compile("\\b(?:order|bestelling)\\s{1,3}#?\\s?(\\d{4,12})\\b", Pattern.CASE_INSENSITIVE);
 
     /**
      * The reference a subject line ends on, after a dash: "Order Confirmation - DV12345678". Three
-     * messages about one IKEA Abroad purchase — the confirmation, the invoice and the delivery
-     * notice — each sat on the page as an order of its own, all three quoting this in plain sight.
+     * messages about one purchase — the confirmation, the invoice and the delivery notice — would
+     * each sit on the page as an order of its own, all three quoting this in plain sight.
      * A parcel number written the same way is already excluded, because tracking is read first.
      */
     private static final Pattern TRAILING_IN_SUBJECT =

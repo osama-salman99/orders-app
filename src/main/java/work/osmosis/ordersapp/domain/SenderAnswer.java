@@ -13,7 +13,7 @@ import java.time.Instant;
  * What the reader said about a sender whose mail was found outside the Orders label: its mail is
  * about orders, or it is not.
  *
- * <p>A yes is kept for the whole site ({@code site:acme-electronics.example}), because a shop writes from several
+ * <p>A yes is kept for the whole site ({@code site:example.com}), because a shop writes from several
  * addresses. A no is kept for the one address ({@code from:receipts@example.com}), because a site
  * that sends receipts for meals from one address may send a real parcel's mail from another.
  */

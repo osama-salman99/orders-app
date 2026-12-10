@@ -137,9 +137,9 @@ public class Order {
      * the emails would pull them apart again. What is true instead is narrower and worth saying
      * exactly: <em>this</em> one is over, and <em>that</em> one is why.
      *
-     * <p>The shop cannot be relied on to say which order a replacement is for. bol's own replacement
-     * confirmation names only the new number, so nothing in the mail joins the two; it is the reader
-     * who knows, because they are the one who telephoned. So this is theirs to set, kept beside the
+     * <p>The shop cannot be relied on to say which order a replacement is for. A shop's replacement
+     * confirmation may name only the new number, so nothing in the mail joins the two; it is the
+     * reader who knows, because they are the one who asked for it. So this is theirs to set, kept beside the
      * two delivery marks and left alone by rebuilding for the same reason.
      *
      * <p>Nullable, and a {@code Long} rather than anything that cannot be empty, so that the column

@@ -5,10 +5,11 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * orders.example.test — a delivery timeline built out of forwarded order email.
+ * Orders: a delivery timeline built out of order email.
  *
- * <p>Gmail forwards anything that looks like an order to {@code orders@email.example.test}. A
- * Cloudflare Email Worker posts the raw message to {@code /ingest-email}; from there the mail is
+ * <p>The mail comes straight from Gmail, or forwarded to an address such as {@code orders@mail.example.com},
+ * where a Cloudflare Email Worker (in {@code worker/}) posts the raw message to {@code /ingest-email}. From
+ * there the mail is
  * archived verbatim, parsed, and — when it really is an order — turned into a row on the timeline.
  *
  * <p>Two things shape the design. First, <b>the raw message is kept forever</b>: extraction is a
@@ -25,6 +26,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class OrdersAppApplication {
     public static void main(String[] args) {
+        // A time zone name Java does not know stops the service here, before anything is read in it.
+        HomeZone.get();
         SpringApplication.run(OrdersAppApplication.class, args);
     }
 }

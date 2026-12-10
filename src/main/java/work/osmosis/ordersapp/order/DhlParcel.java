@@ -1,18 +1,25 @@
 package work.osmosis.ordersapp.order;
 
 import java.time.Duration;
+import work.osmosis.ordersapp.HomeZone;
 import java.time.Instant;
 import java.time.LocalDate;
+import work.osmosis.ordersapp.HomeZone;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import work.osmosis.ordersapp.HomeZone;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import work.osmosis.ordersapp.HomeZone;
 import java.util.ArrayList;
 import java.util.List;
+import work.osmosis.ordersapp.HomeZone;
 import java.util.Locale;
 import java.util.Map;
+import work.osmosis.ordersapp.HomeZone;
 import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
+import work.osmosis.ordersapp.HomeZone;
 import work.osmosis.ordersapp.extract.Stage;
 
 /**
@@ -49,7 +56,6 @@ public final class DhlParcel {
         return ELSEWHERE.equals(note) && stage == Stage.READY_FOR_PICKUP ? WHERE_YOU_COLLECT : note;
     }
 
-    private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
     /** A slot longer than this is DHL saying "some time that day" (08:00 to 18:00), not a time to wait in for. */
@@ -182,11 +188,11 @@ public final class DhlParcel {
     }
 
     private static LocalDate dayOf(OffsetDateTime time) {
-        return time.atZoneSameInstant(AMSTERDAM).toLocalDate();
+        return time.atZoneSameInstant(HomeZone.get()).toLocalDate();
     }
 
     private static String clock(OffsetDateTime time) {
-        return time.atZoneSameInstant(AMSTERDAM).format(CLOCK);
+        return time.atZoneSameInstant(HomeZone.get()).format(CLOCK);
     }
 
     private static OffsetDateTime time(JsonNode node) {

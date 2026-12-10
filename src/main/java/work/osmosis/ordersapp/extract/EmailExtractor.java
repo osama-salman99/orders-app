@@ -1,8 +1,10 @@
 package work.osmosis.ordersapp.extract;
 
 import java.time.LocalDate;
+import work.osmosis.ordersapp.HomeZone;
 import java.time.ZoneId;
 import java.util.Set;
+import work.osmosis.ordersapp.HomeZone;
 import org.springframework.stereotype.Component;
 
 /**
@@ -27,7 +29,6 @@ public class EmailExtractor {
      */
     public static final int VERSION = 47;
 
-    private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
 
     /**
      * @param subject the email's subject line
@@ -63,7 +64,7 @@ public class EmailExtractor {
                     Set.of(), Set.of(), Set.of(), null, null, null, null, Stage.UNKNOWN);
         }
 
-        LocalDate sentOn = (sentAt == null ? java.time.Instant.now() : sentAt).atZone(AMSTERDAM).toLocalDate();
+        LocalDate sentOn = (sentAt == null ? java.time.Instant.now() : sentAt).atZone(HomeZone.get()).toLocalDate();
         Stage stage = StageRules.read(subjectLine, body);
         if (Senders.servesAtTheTable(senderAddress) && (stage == Stage.UNKNOWN || stage == Stage.ORDERED)) {
             // Ordered at a café table and brought over: by the time the receipt is read it is done.

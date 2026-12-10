@@ -54,7 +54,7 @@ public final class OrderClassifier {
                             + "|rate\\s+your|deel\\s+je\\s+mening|wat\\s+v(?:ind|ond)\\s+j|help\\s+other\\s+customers"
                             // Webwinkelkeur: "Je feedback over bestelling ABC #1234-1234567 van ...".
                             + "|(?:je|jouw|your)\\s+feedback|feedback\\s+(?:over|on|about)"
-                            // Mealbox asks for a rating with nothing but a pair of thumbs in the subject.
+                            // A takeaway platform asks for a rating with nothing but a pair of thumbs in the subject.
                             + "|\\uD83D\\uDC4D|\\uD83D\\uDC4E")),
             new Rejection("an advertisement", compile(
                     "nieuwsbrief|newsletter|black\\s+friday|sale\\b|uitverkoop|korting(?:scode)?|aanbieding"
@@ -63,8 +63,8 @@ public final class OrderClassifier {
                             + "|back\\s+in\\s+stock|verlanglijst|wishlist|winkelwagen|your\\s+cart|spaaractie"
                             + "|voucher|cadeaubon|tegoedbon|expires\\s+soon|verloopt\\s+binnenkort"
                             + "|laatste\\s+kans|last\\s+chance|% \\s?korting|\\d+%\\s+off"
-                            // Parcelbox's "New way of receiving parcels at home" sat on the page as a
-                            // delivered order, read off "as soon as your parcel is delivered".
+                            // A "New way of receiving parcels at home" advert reads as a delivered
+                            // order off "as soon as your parcel is delivered".
                             + "|new\\s+way\\s+(?:of|to)|nieuwe\\s+manier\\s+(?:van|om)")),
             new Rejection("a service or subscription notice", compile(
                     "abonnement\\s+(?:verlengd|verloopt|opgezegd)|subscription\\s+(?:renew|expir|cancel)"

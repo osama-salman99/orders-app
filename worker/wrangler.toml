@@ -1,0 +1,10 @@
+# Settings for deploying with Wrangler, Cloudflare's command-line tool (npx wrangler deploy).
+name = "orders-email"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Where every email is sent: this service's /ingest-email. Change it to your own address before deploying.
+INGEST_URL = "https://orders.example.com/ingest-email"
+
+# INGEST_TOKEN is a secret, so it is not kept here. Set it with: npx wrangler secret put INGEST_TOKEN

@@ -1,14 +1,19 @@
 package work.osmosis.ordersapp.order;
 
 import java.time.Instant;
+import work.osmosis.ordersapp.HomeZone;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import work.osmosis.ordersapp.HomeZone;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import work.osmosis.ordersapp.HomeZone;
 import java.util.List;
 import java.time.format.DateTimeFormatter;
+import work.osmosis.ordersapp.HomeZone;
 import java.time.format.DateTimeParseException;
 import tools.jackson.databind.JsonNode;
+import work.osmosis.ordersapp.HomeZone;
 
 /**
  * Reads what PostNL's own tracking says about one parcel.
@@ -19,7 +24,6 @@ import tools.jackson.databind.JsonNode;
  */
 public final class PostnlParcel {
 
-    private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
     private PostnlParcel() {}
@@ -35,15 +39,15 @@ public final class PostnlParcel {
         }
         OffsetDateTime start = time(parcel.path("eta").path("start"));
         OffsetDateTime end = time(parcel.path("eta").path("end"));
-        LocalDate from = start == null ? null : start.atZoneSameInstant(AMSTERDAM).toLocalDate();
-        LocalDate to = end == null ? from : end.atZoneSameInstant(AMSTERDAM).toLocalDate();
+        LocalDate from = start == null ? null : start.atZoneSameInstant(HomeZone.get()).toLocalDate();
+        LocalDate to = end == null ? from : end.atZoneSameInstant(HomeZone.get()).toLocalDate();
         // "WholeDay" runs from midnight to 23:59:59 and is not a time slot; only a "Specific" one is.
         String window = start != null && end != null && "Specific".equals(text(parcel.path("eta").path("type")))
-                ? start.atZoneSameInstant(AMSTERDAM).format(CLOCK) + "–" + end.atZoneSameInstant(AMSTERDAM).format(CLOCK)
+                ? start.atZoneSameInstant(HomeZone.get()).format(CLOCK) + "–" + end.atZoneSameInstant(HomeZone.get()).format(CLOCK)
                 : null;
         // Dropped at a pickup point and not yet collected is not delivered, even in the moment PostNL
-        // briefly says it is: it can answer "delivered" for a parcel that has only
-        // reached the PostNL point, and minutes later "to be collected at PostNL outlet".
+        // briefly says it is: it can answer "delivered" for a parcel that has only reached the PostNL
+        // point, and minutes later "to be collected at PostNL outlet".
         boolean waitingAtPickup = parcel.path("isAtRetailLocation").asBoolean(false)
                 && !parcel.path("isPickedUpAtRetailLocation").asBoolean(false);
         Instant deliveredAt = null;

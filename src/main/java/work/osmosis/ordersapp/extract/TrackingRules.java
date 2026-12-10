@@ -25,8 +25,8 @@ import java.util.regex.Pattern;
  *       start {@code 3S}, DHL eCommerce's start {@code JVGL}, and international post uses two
  *       letters, nine digits and a country code. These can be picked out of running text safely.
  *   <li><b>Ambiguous</b> — plain runs of digits, which every shop also uses for order numbers,
- *       invoice numbers and phone numbers. In this mailbox a bare ten-digit pattern matches IKEA
- *       order numbers and a bare fourteen-digit one matches a Jordanian phone number. These are only
+ *       invoice numbers and phone numbers. A bare ten-digit pattern matches many shops' order
+ *       numbers and a bare fourteen-digit one matches an international phone number. These are only
  *       accepted when a word like "tracking" or "barcode" sits just before them.
  * </ul>
  */
@@ -36,12 +36,12 @@ public final class TrackingRules {
 
     private static final List<SelfIdentifying> STRONG = List.of(
             new SelfIdentifying("UPS", Pattern.compile("\\b1Z[0-9A-Z]{16}\\b")),
-            // Four letters and eight digits is a real PostNL code seen in this mailbox, so the
+            // Four letters and eight digits is a real PostNL code shape, so the
             // digit run has to start lower than the twelve-or-so most of them use.
             new SelfIdentifying("PostNL", Pattern.compile("\\b3S[A-Z]{0,5}\\d{7,14}\\b")),
             new SelfIdentifying("DHL", Pattern.compile("\\bJVGL\\d{14,22}\\b")),
-            // YunExpress, which carries parcels for shops shipping from China (Artshop, Keyshop,
-            // Hatshop). Its numbers start with letters, so the "tracking number:" rule below,
+            // YunExpress, which carries parcels for shops shipping from China. Its numbers start
+            // with letters, so the "tracking number:" rule below,
             // which wants a digit first, never saw them, and each shipping email became an order
             // of its own with no parcel.
             new SelfIdentifying("YunExpress", Pattern.compile("\\bYT\\d{16}\\b")),
@@ -57,7 +57,7 @@ public final class TrackingRules {
             // "bevestiging van de verzending - <order number>" made its order number a second parcel.
             "\\b(?:track(?:ing|\\s*&\\s*trace|\\s*and\\s*trace)?|trackingnummer|barcode|zendingnummer"
                     // A carrier writing to say something is wrong with a parcel introduces it as
-                    // "Zending 2345678901" and nothing else, which left the message with no way of
+                    // "Zending 1234567890" and nothing else, which left the message with no way of
                     // ever joining the order it was about.
                     + "|zending|verzendnummer|pakketnummer|shipment\\s*(?:number|no|id)|waybill|awb"
                     + "|parcel\\s*(?:number|no)|consignment)"
@@ -79,7 +79,7 @@ public final class TrackingRules {
     /**
      * "You may track your package here:" and then the bare number on the next line, where a link
      * would usually be. The words between "track" and the number, and the line break, are more than
-     * the sentence rule above allows for, so Acme's shipped replacement had no parcel at all.
+     * the sentence rule above allows for, so a maker's shipped replacement had no parcel at all.
      */
     private static final Pattern TRACK_HERE = Pattern.compile(
             "\\btrack\\s+(?:your|the|this)\\s+(?:package|parcel|shipment|order|replacement)\\s+here\\s*:?\\s{0,8}"
@@ -161,7 +161,7 @@ public final class TrackingRules {
      * The carrier whose tracking page the email itself sends this number to, or an empty string when
      * no link carries it or links to two carriers do.
      *
-     * <p>The page a shop links to outranks every guess from words. Acme's shipped replacement says
+     * <p>The page a shop links to outranks every guess from words. A maker's shipped replacement says
      * "Shipping Type: DHLC-Parcel" and links the number to PPL, the Czech parcel company that carries
      * it; dhl.com, where the word sent the reader, answered that no such parcel exists.
      */

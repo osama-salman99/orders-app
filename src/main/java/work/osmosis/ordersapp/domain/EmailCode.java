@@ -13,8 +13,8 @@ import jakarta.persistence.Table;
  *
  * <p>These deliberately live apart from {@link OrderClaim}. A claim is globally unique: one claim,
  * one order, enforced by the database, which is exactly what makes a claim a claim. A code has none
- * of that authority. The same string turns up in every email a shop sends — one takeaway shop
- * prints its company reference in the footer of all of them — so any number of emails may carry it,
+ * of that authority. The same string turns up in every email a shop sends — a takeaway shop may
+ * print its company reference in the footer of all of them — so any number of emails may carry it,
  * and none of them is thereby the same order.
  *
  * <p>The only question these ever answer is the narrow one: <em>has an email quietly mentioned the

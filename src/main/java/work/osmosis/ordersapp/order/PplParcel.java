@@ -1,20 +1,26 @@
 package work.osmosis.ordersapp.order;
 
 import java.time.Instant;
+import work.osmosis.ordersapp.HomeZone;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import work.osmosis.ordersapp.HomeZone;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import work.osmosis.ordersapp.HomeZone;
 import java.util.ArrayList;
 import java.util.List;
+import work.osmosis.ordersapp.HomeZone;
 import java.util.Map;
 import java.util.Set;
+import work.osmosis.ordersapp.HomeZone;
 import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
+import work.osmosis.ordersapp.HomeZone;
 
 /**
  * Reads what PPL, the Czech parcel company in DHL's group, says about one parcel. Shops in the Czech
- * Republic (Acme's warranty desk, for one) send with PPL, and PPL hands the parcel to DHL here for the
+ * Republic (a maker's warranty desk, say) send with PPL, and PPL hands the parcel to DHL here for the
  * last stretch, but its own tracking follows it to the door.
  *
  * <p>PPL's tracking is asked the way its own tracking page asks it: by parcel number, with a postcode.
@@ -24,7 +30,6 @@ import tools.jackson.databind.JsonNode;
  */
 public final class PplParcel {
 
-    private static final ZoneId AMSTERDAM = ZoneId.of("Europe/Amsterdam");
 
     /** PPL's phases for a parcel on its way back to the shop, or cancelled: nothing to wait for. */
     private static final Set<String> NOT_COMING = Set.of("Returning", "BackToSender", "Deleted");
@@ -117,7 +122,7 @@ public final class PplParcel {
         LocalDate day = null;
         OffsetDateTime expected = parse(text(parcel.path("expectedDeliveryDate")));
         if (expected != null) {
-            day = expected.atZoneSameInstant(AMSTERDAM).toLocalDate();
+            day = expected.atZoneSameInstant(HomeZone.get()).toLocalDate();
         }
         return new CarrierParcel(day, day, null, note, null, false).withSteps(steps);
     }

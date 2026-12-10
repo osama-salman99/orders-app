@@ -8,15 +8,15 @@ import java.util.regex.Pattern;
 /**
  * Which mail outside the Orders label is worth taking in.
  *
- * <p>The app used to read one Gmail label and nothing else, and a label is a decision someone made
- * about a sender. Acme's first email was about a warranty claim, so the whole of acme-electronics.example was
- * filed under customer support, and the email saying the replacement had shipped went there too:
- * the parcel never appeared here. So the mailbox is also searched for mail whose subject talks
- * about an order or a parcel, and this decides which of those finds are read at all.
+ * <p>A Gmail label is a decision someone made about a sender. A maker first written to about a
+ * warranty claim gets its whole domain filed under customer support, and the email saying the
+ * replacement has shipped goes there too: read by label alone, that parcel never appears here. So
+ * the mailbox is also searched for mail whose subject talks about an order or a parcel, and this
+ * decides which of those finds are read at all.
  *
- * <p>A missed order can sit under almost any label (a hardboard shop's confirmation was filed under
- * Events), so the labels to stay out of are named rather than the ones to look in: mail about jobs,
- * the bank, the town hall or a doctor is never opened. Replies in a conversation are not order mail
+ * <p>A missed order can sit under almost any label, so the labels to stay out of are named rather
+ * than the ones to look in (the {@code never_label} table): mail about work, the bank, the town hall
+ * or a doctor is never opened. Replies in a conversation are not order mail
  * either, and neither is anything from a person's own mailbox.
  */
 public final class WiderNet {

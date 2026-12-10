@@ -59,7 +59,6 @@ public class OrdersController {
     private final ProductImages images;
     private final ReaderQuestions questions;
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final java.time.ZoneId AMSTERDAM = java.time.ZoneId.of("Europe/Amsterdam");
 
     public OrdersController(
             OrderRepository orders,
@@ -422,9 +421,9 @@ public class OrdersController {
     /**
      * When an order last moved: its newest email, the carrier's newest step, or the reader saying it
      * arrived or never came. The list is ranked by this, so what just happened is at the bottom by
-     * today, whatever day the parcel was expected ( it was ranked by
-     * expected delivery, which kept orders no shop gave a day for apart at the far ends of the list,
-     * and an IKEA pickup ticked off today jumped out of sight). A tick given long after the last
+     * today, whatever day the parcel was expected (ranked by expected delivery instead, orders no shop
+     * gave a day for sat apart at the far ends of the list, and a pickup ticked off today jumped out of
+     * sight). A tick given long after the last
      * email, as when old orders were tidied up in one go, says nothing about the order and is left
      * out, so those keep their place.
      */
@@ -444,7 +443,7 @@ public class OrdersController {
     /** The day the list shows an order under: the day it last moved, in the reader's time zone. */
     private static LocalDate dayOf(Order order) {
         Instant last = lastUpdateOf(order);
-        return last == null ? order.getSortDate() : last.atZone(AMSTERDAM).toLocalDate();
+        return last == null ? order.getSortDate() : last.atZone(work.osmosis.ordersapp.HomeZone.get()).toLocalDate();
     }
 
     private static Instant later(Instant a, Instant b) {

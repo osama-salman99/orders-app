@@ -1,0 +1,4 @@
+# Wrangler's local files, and local secrets for "wrangler dev". Never commit them.
+.wrangler/
+.dev.vars
+node_modules/

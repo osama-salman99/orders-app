@@ -1,5 +1,8 @@
 package work.osmosis.ordersapp.ingest;
 
+import work.osmosis.ordersapp.domain.NeverLabel;
+import work.osmosis.ordersapp.domain.NeverLabelRepository;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -63,7 +66,9 @@ public class GmailReader {
 
     private final SenderAnswers answers;
     private final String widerQuery;
-    private final List<String> neverLabels;
+    private final NeverLabelRepository neverLabels;
+    private List<String> neverLabelNames = List.of();
+    private Instant neverLabelsReadAt = Instant.EPOCH;
     private final int widerDays;
     private final Duration widerAfter;
     /** Gmail ids found outside the label and dealt with since this start. */
@@ -71,10 +76,6 @@ public class GmailReader {
     private boolean walkedOutside;
     private java.util.Map<String, String> labelNames;
     private Instant labelNamesReadAt = Instant.EPOCH;
-
-    private static List<String> listOf(String commaSeparated) {
-        return java.util.Arrays.stream(commaSeparated.split(",")).map(String::strip).filter(s -> !s.isEmpty()).toList();
-    }
 
     private boolean walkedWholeLabel;
     private boolean signInRefused;
@@ -87,18 +88,18 @@ public class GmailReader {
             @Value("${orders.gmail.refresh-token:}") String refreshToken,
             @Value("${orders.gmail.query:label:Orders}") String query,
             @Value("${orders.gmail.wider-query:}") String widerQuery,
-            @Value("${orders.gmail.never-labels:}") String neverLabels,
             @Value("${orders.gmail.wider-days:30}") int widerDays,
             @Value("${orders.gmail.wider-after:PT2H}") Duration widerAfter,
             EmailIngestService ingest,
             ObjectMapper json,
             ShutdownSignal shutdown,
             Leader leader,
-            SenderAnswers answers) {
+            SenderAnswers answers,
+            NeverLabelRepository neverLabels) {
         this.leader = leader;
         this.answers = answers;
         this.widerQuery = widerQuery.strip();
-        this.neverLabels = listOf(neverLabels);
+        this.neverLabels = neverLabels;
         this.widerDays = widerDays;
         this.widerAfter = widerAfter;
         this.clientId = clientId.strip();
@@ -242,7 +243,7 @@ public class GmailReader {
                 subject = value;
             }
         }
-        if (!WiderNet.mayRead(labels, neverLabels) || !WiderNet.worthReading(from, subject)
+        if (!WiderNet.mayRead(labels, neverLabels()) || !WiderNet.worthReading(from, subject)
                 || answers.refuses(WiderNet.addressOf(from)) || ingest.holds(messageId)) {
             return false;
         }
@@ -250,6 +251,15 @@ public class GmailReader {
         byte[] raw = Base64.getUrlDecoder().decode(message.path("raw").asText());
         Instant arrived = Instant.ofEpochMilli(message.path("internalDate").asLong(System.currentTimeMillis()));
         return ingest.ingestOutsideIfNew(raw, arrived);
+    }
+
+    /** The labels never to open (the {@code never_label} table), read again once a minute. */
+    private List<String> neverLabels() {
+        if (Instant.now().isAfter(neverLabelsReadAt.plusSeconds(60))) {
+            neverLabelNames = neverLabels.findAll().stream().map(NeverLabel::getName).toList();
+            neverLabelsReadAt = Instant.now();
+        }
+        return neverLabelNames;
     }
 
     /** The reader's own labels by id, asked for again once an hour: a new label is rare. */

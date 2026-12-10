@@ -13,11 +13,11 @@ import work.osmosis.ordersapp.ingest.EmailIngestService;
 /**
  * Reads back in any archived email the database does not know about.
  *
- * <p>The database is only a reading of the archive, and once it lost weeks of it:
- * the store opened on a state from early September, with no error anywhere, and every email that had
- * arrived since was simply gone from it while its file sat untouched in the archive. Nothing put them
- * back, because the only way in was the front door. Now every start compares the two and takes in
- * what is missing, so a database that goes back in time repairs itself from the files.
+ * <p>The database is only a reading of the archive, and a database restored from an older state
+ * loses every email that arrived since, with no error anywhere, while each file sits untouched in the
+ * archive. Nothing would put them back if the only way in were the front door. So every start
+ * compares the two and takes in what is missing, and a database that goes back in time repairs itself
+ * from the files.
  */
 @Component
 public class ArchiveCatchUp {

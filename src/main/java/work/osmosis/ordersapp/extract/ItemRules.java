@@ -45,7 +45,7 @@ public final class ItemRules {
                     // Decathlon, C&A, and Coolblue's pick-up confirmation, which names the order
                     // number in the heading itself.
                     + "|details van (?:de|je|jouw) bestelling|artikel\\s*overzicht"
-                    // The Corner Pharmacy: "Inhoud van uw bestelling", then "Ordernr: ..." above the items.
+                    // A drugstore: "Inhoud van uw bestelling", then "Ordernr: ..." above the items.
                     + "|inhoud van (?:uw|je|jouw) bestelling"
                     + "|(?:your order|je bestelling|jouw bestelling) (?:with|met) (?:order ?number|ordernummer|bestelnummer)"
                     + "\\s*[#:]?\\s*[A-Z0-9-]{4,}"
@@ -55,7 +55,7 @@ public final class ItemRules {
 
     /**
      * Where the list stops. The money and the address always follow it, and so does the summary of
-     * the order's own paperwork — Trimshop prints "Order Number" and the shipping address directly
+     * the order's own paperwork — one shop prints "Order Number" and the shipping address directly
      * under a heading called "Order Summary", which is otherwise a perfectly good place to start.
      */
     private static final Pattern BLOCK_END = Pattern.compile(
@@ -236,7 +236,7 @@ public final class ItemRules {
     /**
      * What a warranty replacement is, which its emails state on a labelled line rather than in a
      * list with prices: "Replacement Product Description:" and the maker's own name for the part,
-     * on the same line or the next. Acme writes that name as a run of codes with bare commas,
+     * on the same line or the next. A maker writes that name as a run of codes with bare commas,
      * "COVER,ABC,12,10 PRO"; the commas are given their spaces so that it wraps like a name.
      */
     private static final Pattern REPLACEMENT_NAMED = Pattern.compile(
@@ -350,7 +350,7 @@ public final class ItemRules {
             "inclusief", "excl", "exclusief",
             // The German shops in this mailbox head the same table in their own words.
             "preis", "anzahl", "menge", "gesamt", "summe", "mwst", "stück", "stuks",
-            // Bedshop's "Productomschrijving Aantal" and C&A's "ARTIKEL MAAT KLEUR PRIJS".
+            // A bedding shop's "Productomschrijving Aantal" and C&A's "ARTIKEL MAAT KLEUR PRIJS".
             "productomschrijving", "artikelomschrijving", "maat", "kleur", "size", "colour", "color");
 
     /**
@@ -393,7 +393,7 @@ public final class ItemRules {
      * picture leaves its description in brackets and the name follows on the next line, identical —
      * "[FJELLA]", "FJELLA", then what it is, "lamp shade", then the price. A logo or a button never
      * repeats itself like that, and a price within the next few lines is required as well, so only
-     * things that were bought are read. Every IKEA order was untitled before.
+     * things that were bought are read.
      */
     private static List<String> itemsUnderTheirPictures(String text) {
         List<String> items = new ArrayList<>();
@@ -435,9 +435,8 @@ public final class ItemRules {
     /**
      * The item list of a shop that prints no heading above it, read upwards from the total.
      *
-     * <p>The takeaway platform is why this exists, and it is the largest single group of orders in
-     * this mailbox: thirty-eight meals, every one of them a row saying nothing but the platform's
-     * name, because the food is listed under no heading at all — just the dish, then its price, then
+     * <p>A takeaway platform is why this exists: without it every meal is a row saying nothing but
+     * the platform's name, because the food is listed under no heading at all — just the dish, then its price, then
      * the next dish. Reading the list downwards would need a way to know where it starts, which is
      * the thing that is missing. Reading it upwards does not: the totals line is where an item list
      * always ends, and above it a price on its own line is always the price of the line above that.
@@ -531,9 +530,8 @@ public final class ItemRules {
         cleaned = cleaned.replaceAll("^\\s*[-*•·—]\\s*", "");
         cleaned = cleaned.replaceAll("\\s+", " ").trim();
         // A name the shop has already shortened, written as three full stops. Left as it is, the
-        // line ends in a full stop and the check below throws it away as a sentence — which is how
-        // every bol order in this mailbox came out untitled, their product names sitting in plain
-        // sight one line under the heading. Kept as a single ellipsis, because the truncation is
+        // line ends in a full stop and the check below throws it away as a sentence — which left
+        // orders untitled, their product names sitting in plain sight one line under the heading. Kept as a single ellipsis, because the truncation is
         // honest and worth showing: it is exactly what the shop's own email shows.
         cleaned = cleaned.replaceAll("\\s*\\.{2,}\\s*$", "…");
         // A name wrapped onto the next line leaves a bracket hanging open — "… Board Game (Blue".
