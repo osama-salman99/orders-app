@@ -6,8 +6,9 @@ Gmail forwards anything labelled *Orders* to that address. A Cloudflare Email Wo
 message to `POST /ingest-email` on this service, which keeps the bytes verbatim and then works out
 what the message says: which retailer, which order, which parcel, and when it is expected.
 
-The home page is a timeline of orders ordered by expected delivery, with the nearest arrival at the
-bottom — scroll up for what has already come.
+The home page is a timeline of orders ranked by when each last moved (an email, a carrier step, or
+the owner ticking it off), with the newest at the bottom by today; each order still coming says when
+it arrives. Scroll up for older ones.
 
 ## Why the raw message is kept forever
 

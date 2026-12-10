@@ -321,8 +321,7 @@ public class MimeReader {
 
     /**
      * Banner dates are written for people, not machines: Gmail localises them and inserts "at"
-     * between date and time. Several shapes are tried and a failure is not fatal — the send date is
-     * secondary here, because the timeline is ordered by expected delivery.
+     * between date and time. Several shapes are tried and a failure is not fatal.
      */
     private static Instant parseBannerDate(String value) {
         String cleaned =

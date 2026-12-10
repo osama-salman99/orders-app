@@ -103,6 +103,7 @@ public class OrdersController {
             LocalDate expectedFrom,
             LocalDate expectedTo,
             LocalDate sortDate,
+            Instant updatedAt,
             boolean dateAssumed,
             String stage,
             String stageLabel,
@@ -206,10 +207,9 @@ public class OrdersController {
                     replacing.getOrDefault(order.getId(), List.of()),
                     tracking.getOrDefault(order.getId(), List.of())));
         }
-        // The page draws the rows in the order given, so a row whose day the reader's tick moved
-        // must move with it: sorted again by the day shown, otherwise in the database's order.
-        rows.sort(Comparator.comparing(OrderRow::dateAssumed)
-                .thenComparing(OrderRow::sortDate, Comparator.nullsFirst(Comparator.naturalOrder())));
+        // The page draws the rows in the order given: by when each order last moved, latest last.
+        rows.sort(Comparator.comparing(OrderRow::updatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(OrderRow::id));
         return rows;
     }
 
@@ -328,8 +328,9 @@ public class OrdersController {
                 order.getTotal(),
                 order.getExpectedFrom(),
                 order.getExpectedTo(),
-                placeOf(order, stage),
-                order.isDeliveryDateAssumed() && !datedByTheTick(order, stage),
+                dayOf(order),
+                lastUpdateOf(order),
+                order.isDeliveryDateAssumed(),
                 // A hand-marked order reads as delivered, because that is what the reader said. Long
                 // silence gets its own neutral state instead of the last thing a shop happened to
                 // say, because "On its way" is a poor description of an order nobody has mentioned
@@ -419,40 +420,50 @@ public class OrdersController {
     }
 
     /**
-     * The day an order sits on in the timeline. One the reader said had arrived sits on the day it
-     * did, not on a delivery estimate still days ahead: before, a parcel ticked off on the 9th went
-     * on sitting under the 14th, as if it were still to come. The carrier's time is used when it
-     * gave one, as the more exact of the two.
+     * When an order last moved: its newest email, the carrier's newest step, or the reader saying it
+     * arrived or never came. The list is ranked by this, so what just happened is at the bottom by
+     * today, whatever day the parcel was expected ( it was ranked by
+     * expected delivery, which kept orders no shop gave a day for apart at the far ends of the list,
+     * and an IKEA pickup ticked off today jumped out of sight). A tick given long after the last
+     * email, as when old orders were tidied up in one go, says nothing about the order and is left
+     * out, so those keep their place.
      */
-    private static LocalDate placeOf(Order order, Stage stage) {
-        LocalDate sort = order.getSortDate();
-        if (order.getMarkedDeliveredAt() == null || stage.finished()) {
-            return sort;
+    static Instant lastUpdateOf(Order order) {
+        Instant last = order.getLastEmailAt();
+        last = later(last, order.getCarrierDeliveredAt());
+        last = later(last, newestStepOf(order.getCarrierSteps()));
+        for (Instant mark : new Instant[] {order.getMarkedDeliveredAt(), order.getMarkedNotDeliveredAt()}) {
+            if (mark != null && (order.getLastEmailAt() == null
+                    || !mark.isAfter(order.getLastEmailAt().plus(LONG_SILENCE)))) {
+                last = later(last, mark);
+            }
         }
-        LocalDate day = arrivedOn(order);
-        return sort == null || sort.isAfter(day) || datedByTheTick(order, stage) ? day : sort;
+        return last;
     }
 
-    private static LocalDate arrivedOn(Order order) {
-        Instant arrived = order.getCarrierDeliveredAt() != null ? order.getCarrierDeliveredAt() : order.getMarkedDeliveredAt();
-        return arrived.atZone(AMSTERDAM).toLocalDate();
+    /** The day the list shows an order under: the day it last moved, in the reader's time zone. */
+    private static LocalDate dayOf(Order order) {
+        Instant last = lastUpdateOf(order);
+        return last == null ? order.getSortDate() : last.atZone(AMSTERDAM).toLocalDate();
     }
 
-    /**
-     * Whether the reader's tick is what dates an order no shop gave a day for. Such an order sits
-     * apart under "No date given", the open ones at the bottom of the list and the finished ones
-     * at the very top, so ticking off an IKEA pickup sent it from under today to the far end of
-     * the list, out of sight. A tick given while the order was still current (within the long
-     * silence of its last email) is the day it arrived, so it now sits on that day instead. A tick
-     * given long after, as when old orders were tidied up in one go, says nothing about when they
-     * came, and those stay where they were.
-     */
-    private static boolean datedByTheTick(Order order, Stage stage) {
-        return order.isDeliveryDateAssumed()
-                && order.getMarkedDeliveredAt() != null
-                && !stage.finished()
-                && (order.getLastEmailAt() == null
-                        || !order.getMarkedDeliveredAt().isAfter(order.getLastEmailAt().plus(LONG_SILENCE)));
+    private static Instant later(Instant a, Instant b) {
+        return a == null || (b != null && b.isAfter(a)) ? b : a;
+    }
+
+    private static Instant newestStepOf(String stored) {
+        if (stored == null || stored.isBlank()) {
+            return null;
+        }
+        Instant newest = null;
+        try {
+            for (JsonNode step : JSON.readTree(stored)) {
+                newest = later(newest, Instant.parse(step.path("at").asText()));
+            }
+        } catch (RuntimeException e) {
+            return newest;   // a step that cannot be read moves nothing
+        }
+        return newest;
     }
 
     private boolean hasGoneQuiet(Order order) {
