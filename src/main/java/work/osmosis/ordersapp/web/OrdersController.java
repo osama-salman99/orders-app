@@ -1,6 +1,8 @@
 package work.osmosis.ordersapp.web;
 
 import eu.osmosis.auth.core.RequiresPrivilege;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -56,6 +58,7 @@ public class OrdersController {
     private final ReaderMarks marks;
     private final ProductImages images;
     private final ReaderQuestions questions;
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     public OrdersController(
             OrderRepository orders,
@@ -154,6 +157,10 @@ public class OrdersController {
      * One of the emails an order was assembled from, with what it changed about the order: the state
      * it moved the order to, the delivery date it set, and the parcel numbers it first mentioned.
      * Each is null or empty when the email left that part as it was.
+     *
+     * <p>The carrier's own steps come as rows of this kind too ({@code fromCarrier}), placed among
+     * the emails by when they happened: the subject is what happened, the sender is the carrier, and
+     * only the step that delivered the order has a state, so its dot shows it.
      */
     public record EmailRow(
             Long id,
@@ -166,7 +173,8 @@ public class OrdersController {
             String becameLabel,
             String expectedFrom,
             String expectedTo,
-            List<String> newParcels) {}
+            List<String> newParcels,
+            boolean fromCarrier) {}
 
     public record OrderDetail(OrderRow order, List<EmailRow> emails) {}
 
@@ -245,9 +253,40 @@ public class OrdersController {
                     became == null ? null : became.label(),
                     setFrom == null ? null : setFrom.toString(),
                     setTo == null ? null : setTo.toString(),
-                    newParcels));
+                    newParcels,
+                    false));
         }
-        return ResponseEntity.ok(new OrderDetail(rowOf(found.get()), story));
+        OrderRow row = rowOf(found.get());
+        Set<String> carriers = new HashSet<>();
+        row.parcels().forEach(parcel -> carriers.add(parcel.carrier()));
+        story.addAll(carrierStepsOf(found.get(), carriers));
+        // Stable, so emails without a time keep their place; Instants order by time as strings do not.
+        story.sort(Comparator.comparing(
+                (EmailRow r) -> r.sentAt() == null ? Instant.MIN : Instant.parse(r.sentAt())));
+        return ResponseEntity.ok(new OrderDetail(row, story));
+    }
+
+    /** The carrier's steps from its last lookup, as rows of the order's story; see {@link EmailRow}. */
+    private List<EmailRow> carrierStepsOf(Order order, Set<String> carriers) {
+        String stored = order.getCarrierSteps();
+        if (stored == null || stored.isBlank()) {
+            return List.of();
+        }
+        String carrier = carriers.size() == 1 ? carriers.iterator().next() : "The carrier";
+        Instant delivered = order.getCarrierDeliveredAt();
+        List<EmailRow> rows = new ArrayList<>();
+        try {
+            for (JsonNode step : JSON.readTree(stored)) {
+                Instant at = Instant.parse(step.path("at").asText());
+                boolean delivers = at.equals(delivered);
+                rows.add(new EmailRow(null, step.path("what").asText(), carrier, at.toString(), null, null,
+                        delivers ? Stage.DELIVERED.name() : null, delivers ? Stage.DELIVERED.label() : null,
+                        null, null, List.of(), true));
+            }
+        } catch (RuntimeException e) {
+            return List.of();   // a row the page cannot read is no reason to lose the emails
+        }
+        return rows;
     }
 
     /**

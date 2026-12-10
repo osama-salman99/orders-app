@@ -7,6 +7,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
@@ -116,11 +118,15 @@ public final class DhlParcel {
         boolean collected = false;
         Instant handedOver = null;
         String latest = "";
+        List<CarrierParcel.Step> steps = new ArrayList<>();
         for (JsonNode event : parcel.path("events")) {
             String status = text(event.path("status"));
             OffsetDateTime at = time(event.path("localTimestamp"));
             if (at == null) {
                 at = time(event.path("timestamp"));
+            }
+            if (at != null && !status.isBlank()) {
+                steps.add(new CarrierParcel.Step(at.toInstant(), inWords(status)));
             }
             String[] slot = text(event.path("plannedDeliveryTimeframe")).split("/");
             OffsetDateTime start = slot.length == 2 ? parse(slot[0]) : null;
@@ -155,14 +161,15 @@ public final class DhlParcel {
             OffsetDateTime stated = time(parcel.path("deliveredAt"));
             Instant when = stated == null ? handedOver : stated.toInstant();
             if (collected || addressedHere) {
-                return new CarrierParcel(null, null, null, note, when, false);
+                return new CarrierParcel(null, null, null, note, when, false).withSteps(steps);
             }
-            return new CarrierParcel(null, null, null, ELSEWHERE, null, false, when);
+            return new CarrierParcel(null, null, null, ELSEWHERE, null, false, when)
+                    .withSteps(CarrierParcel.handedOverElsewhere(steps, handedOver));
         }
         if (atDhlPoint) {
-            return new CarrierParcel(null, null, null, note, null, true);
+            return new CarrierParcel(null, null, null, note, null, true).withSteps(steps);
         }
-        return new CarrierParcel(from, to, window, note, null, false);
+        return new CarrierParcel(from, to, window, note, null, false).withSteps(steps);
     }
 
     private static String inWords(String status) {

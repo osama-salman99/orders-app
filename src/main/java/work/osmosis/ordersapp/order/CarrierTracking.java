@@ -174,6 +174,7 @@ public class CarrierTracking {
             }
             order.setCarrierTracking(
                     all.from(), all.to(), all.window(), all.note(), all.deliveredAt(), all.atPickupPoint(), Instant.now());
+            order.setCarrierSteps(stepsJson(all.steps()));
             orders.save(order);
             assembler.rebuild(order.getId());
             updated++;
@@ -337,6 +338,13 @@ public class CarrierTracking {
         Matcher address = PPL_ADDRESS.matcher(file);
         Matcher key = PPL_KEY.matcher(file);
         return address.find() && key.find() ? new String[] {address.group(1).replaceAll("/+$", ""), key.group(1)} : null;
+    }
+
+    /** The carrier's steps as the order keeps them; see {@code Order.carrierSteps}. */
+    private String stepsJson(List<CarrierParcel.Step> steps) {
+        return json.writeValueAsString(steps.stream()
+                .map(step -> Map.of("at", step.at().toString(), "what", step.what()))
+                .toList());
     }
 
     private JsonNode jsonOrNull(String body) {

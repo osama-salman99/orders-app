@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -86,9 +88,14 @@ public final class PplParcel {
         Instant delivered = null;
         String latestCode = "";
         String latestText = "";
+        List<CarrierParcel.Step> steps = new ArrayList<>();
         for (JsonNode event : parcel.path("events")) {
             String code = text(event.path("code"));
             OffsetDateTime at = parse(text(event.path("eventDate")));
+            String words = IN_WORDS.getOrDefault(code, text(event.path("eventText")));
+            if (at != null && !words.isBlank()) {
+                steps.add(new CarrierParcel.Step(at.toInstant(), words));
+            }
             if ("Delivered".equals(code) && at != null) {
                 delivered = at.toInstant();
             }
@@ -100,18 +107,19 @@ public final class PplParcel {
         String note = IN_WORDS.getOrDefault(latestCode, latestText.isBlank() ? null : latestText.strip());
         if (delivered != null) {
             return addressedHere
-                    ? new CarrierParcel(null, null, null, note, delivered, false)
-                    : new CarrierParcel(null, null, null, DhlParcel.ELSEWHERE, null, false, delivered);
+                    ? new CarrierParcel(null, null, null, note, delivered, false).withSteps(steps)
+                    : new CarrierParcel(null, null, null, DhlParcel.ELSEWHERE, null, false, delivered)
+                            .withSteps(CarrierParcel.handedOverElsewhere(steps, delivered));
         }
         if ("PickupPoint".equals(phase)) {
-            return new CarrierParcel(null, null, null, "Waiting at the pickup point", null, true);
+            return new CarrierParcel(null, null, null, "Waiting at the pickup point", null, true).withSteps(steps);
         }
         LocalDate day = null;
         OffsetDateTime expected = parse(text(parcel.path("expectedDeliveryDate")));
         if (expected != null) {
             day = expected.atZoneSameInstant(AMSTERDAM).toLocalDate();
         }
-        return new CarrierParcel(day, day, null, note, null, false);
+        return new CarrierParcel(day, day, null, note, null, false).withSteps(steps);
     }
 
     private static OffsetDateTime parse(String value) {

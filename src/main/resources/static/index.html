@@ -1199,16 +1199,24 @@
       host.appendChild(parcels);
     }
 
-    var story = card(order.emailCount === 1 ? 'The email' : 'The emails, newest first');
+    // The carrier's own steps sit among the emails; the heading names both once there are any.
+    var carrierSaid = emails && emails.some(function (email) { return email.fromCarrier; });
+    var story = card(carrierSaid ? 'What happened, newest first'
+        : order.emailCount === 1 ? 'The email' : 'The emails, newest first');
     var list = text('ol', 'mails');
     if (emails) {
       // The server sends them oldest first; the latest news is what an order is opened for.
       emails.slice().reverse().forEach(function (email) {
-        var row = text('li', 'mail' + (email.became ? ' ' + (moodOfStage(email.became) || 'is-placed') : ''));
+        var row = text('li', 'mail' + (email.fromCarrier ? ' is-carrier' : '')
+            + (email.became ? ' ' + (moodOfStage(email.became) || 'is-placed') : ''));
         row.appendChild(text('div', 'subj', email.subject || '(no subject)'));
         row.appendChild(text('div', 'when', (email.sender || 'Unknown sender') + ', '
             + (email.sentAt ? whenText(email.sentAt) : 'date unknown')));
-        row.appendChild(changesOf(email));
+        // A carrier's step is itself the news, so it needs no line saying what changed; the one that
+        // delivered the order already says so, and its dot takes the colour.
+        if (!email.fromCarrier) {
+          row.appendChild(changesOf(email));
+        }
         list.appendChild(row);
       });
     } else {

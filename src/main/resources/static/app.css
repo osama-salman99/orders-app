@@ -1361,6 +1361,31 @@ button {
 .mail.is-stopped::before { background: var(--stopped); border-color: var(--stopped); }
 .mail.is-missing::before { background: var(--trouble); border-color: var(--trouble); }
 
+/* A step the carrier reported: a smaller stop and a lighter line than an email, as it says less. */
+.mail.is-carrier {
+    padding-bottom: 14px;
+}
+
+.mail.is-carrier::before {
+    left: 6px;
+    top: 8px;
+    width: 6px;
+    height: 6px;
+}
+
+.mail.is-carrier::after {
+    top: 19px;
+}
+
+.mail.is-carrier .subj {
+    font-weight: 400;
+}
+
+.mail.is-carrier.is-done .subj {
+    color: var(--done);
+    font-weight: 600;
+}
+
 .mail:last-child::after {
     display: none;
 }

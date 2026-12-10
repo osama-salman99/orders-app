@@ -172,6 +172,14 @@ public class Order {
 
     private Instant carrierCheckedAt;
 
+    /**
+     * Every step the carrier reported at its last lookup, oldest first, as a JSON list of
+     * {@code {"at": "<instant>", "what": "<plain words>"}}. The order's page shows them among its
+     * emails: the carrier's word is part of the order's story, and often the last part of it.
+     */
+    @Column(columnDefinition = "text")
+    private String carrierSteps;
+
     /** The subject of the email that best describes the order — usually the confirmation. */
     @Column(length = 500)
     private String title;
@@ -410,5 +418,13 @@ public class Order {
         this.carrierDeliveredAt = deliveredAt;
         this.carrierAtPickupPoint = atPickupPoint;
         this.carrierCheckedAt = checkedAt;
+    }
+
+    public String getCarrierSteps() {
+        return carrierSteps;
+    }
+
+    public void setCarrierSteps(String carrierSteps) {
+        this.carrierSteps = carrierSteps;
     }
 }

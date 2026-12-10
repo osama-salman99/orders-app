@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import tools.jackson.databind.JsonNode;
@@ -53,7 +55,16 @@ public final class PostnlParcel {
             deliveredAt = when == null ? Instant.now() : when.toInstant();
         }
         String note = text(parcel.path("statusPhase").path("message"));
-        return new CarrierParcel(from, to, window, note.isBlank() ? null : note, deliveredAt, waitingAtPickup);
+        List<CarrierParcel.Step> steps = new ArrayList<>();
+        for (JsonNode seen : parcel.path("observations")) {
+            OffsetDateTime at = time(seen.path("observationDate"));
+            String what = text(seen.path("description"));
+            if (at != null && !what.isBlank()) {
+                steps.add(new CarrierParcel.Step(at.toInstant(), what));
+            }
+        }
+        return new CarrierParcel(from, to, window, note.isBlank() ? null : note, deliveredAt, waitingAtPickup)
+                .withSteps(steps);
     }
 
     private static OffsetDateTime time(JsonNode node) {

@@ -647,6 +647,7 @@ public class OrderAssembler {
                 target.setCarrierTracking(source.getCarrierFrom(), source.getCarrierTo(), source.getCarrierWindow(),
                         source.getCarrierNote(), source.getCarrierDeliveredAt(), source.isCarrierAtPickupPoint(),
                         source.getCarrierCheckedAt());
+                target.setCarrierSteps(source.getCarrierSteps());
             }
             // Same reasoning, third statement of the same kind: the reader said this order was made
             // good by another one, and no email will ever say it again.
