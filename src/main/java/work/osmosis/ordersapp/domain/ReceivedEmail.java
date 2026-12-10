@@ -195,11 +195,11 @@ public class ReceivedEmail {
     }
 
     public String getSubject() {
-        return subject;
+        return Windows1252.repaired(subject);
     }
 
     public String getSenderName() {
-        return senderName;
+        return Windows1252.repaired(senderName);
     }
 
     public String getSenderAddress() {
@@ -219,7 +219,7 @@ public class ReceivedEmail {
     }
 
     public String getBodyText() {
-        return bodyText;
+        return Windows1252.repaired(bodyText);
     }
 
     public Status getStatus() {
