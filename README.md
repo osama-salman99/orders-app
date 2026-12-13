@@ -13,6 +13,20 @@ The home page is a timeline of orders ranked by when each last moved (an email, 
 the owner ticking it off), with the newest at the bottom by today; each order still coming says when
 it arrives. Scroll up for older ones.
 
+## What it does
+
+- Reads order mail from Gmail every minute, and takes forwarded mail from an email worker.
+- Works out the shop, the order, the items and their pictures, the parcels and when each is expected.
+- Follows parcels with the carriers' tracking every 30 minutes.
+- Shows one timeline of orders; asks "Is this an order?" about mail from unknown senders found outside the label.
+
+## How it works
+
+A Spring Boot service (Java 25) with a plain web page. Every message is kept verbatim on disk, and what was
+read from it is stored in PostgreSQL, so improved reading rules can be replayed over all past mail. Gmail is
+read through its API with your own Google sign-in; the optional Cloudflare Email Worker in `worker/` (Node.js)
+posts forwarded mail in. Every login is checked with the sign-in service (osmosis-auth).
+
 ## Why the raw message is kept forever
 
 Retailer mail has no standard shape and the rules that read it will be wrong about some of it. Every
@@ -72,6 +86,16 @@ The service reads both tables again within a few minutes.
 
 ## Running it
 
+You need Java 25 and PostgreSQL. Clone with `git clone --recurse-submodules` (auth-core and version-core), then:
+
+```bash
+./gradlew clean build --parallel
+java -jar build/libs/orders-app-1.0.0.jar
+```
+
+with the settings below in the environment. Signing in needs osmosis-auth running too; its README shows how to
+run the sign-in and the apps on one machine. The email worker is optional and has its own README in `worker/`.
+
 | | |
 |---|---|
 | Port | 8250 (actuator on 8251, both 127.0.0.1 only); `SERVER_PORT` and `MANAGEMENT_SERVER_PORT` change them |
@@ -89,9 +113,19 @@ Settings, all environment variables:
 | `ORDERS_GMAIL_QUERY` | Which mail is order mail; `label:Orders` by default. |
 | `ORDERS_SELF_ADDRESSES` | The forwarder's own addresses, so a hand-forwarded message can be unwrapped back to the retailer that really sent it. |
 | `ORDERS_DELIVERY_POSTCODE` | The delivery postcode, which PostNL's and PPL's tracking ask for. |
+| `ORDERS_ARCHIVE_DIR` | Where the verbatim mail is kept; `./data/archive` by default. Keep it: the rules are replayed over it. |
+| `ORDERS_IMAGE_DIR` | Local copies of product pictures; `./data/images` by default. Safe to delete. |
+| `OSMOSIS_AUTH_URL` | Optional: where the sign-in page is, when not at `https://auth.<domain>/`. |
+
+The database is expected at `localhost:5432/orders_app` with the user `orders_app`; `SPRING_DATASOURCE_URL`
+and `SPRING_DATASOURCE_USERNAME` point it elsewhere.
 
 Everything is behind single sign-on except `/ingest-email`, which a worker cannot sign in to and
 which is guarded by the shared secret instead.
 
 A deploy can run two copies side by side (ports set per copy) that share the database, and switch
 the proxy between them; the actuator's health on the management port says when a copy is ready.
+
+## Licence
+
+MIT, see LICENSE.
