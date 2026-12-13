@@ -12,7 +12,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** With the shared secret missing, the door refuses all mail outright rather than taking it from anyone. */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=ingest-test-key", "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-ingest-off-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=",
         "orders.archive-dir=build/test-data/ingest-off/archive", "orders.image-dir=build/test-data/ingest-off/images",

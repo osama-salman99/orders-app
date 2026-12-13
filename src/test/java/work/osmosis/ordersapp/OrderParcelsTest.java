@@ -27,7 +27,7 @@ import work.osmosis.ordersapp.extract.Stage;
  * oldest email first, a number named with its carrier beating the same number named bare, and no
  * parcel borrowed from another order's emails.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + OrderParcelsTest.KEY, "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-parcels-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=parcels-test-ingest",
         "orders.archive-dir=build/test-data/parcels/archive", "orders.image-dir=build/test-data/parcels/images",
@@ -36,7 +36,7 @@ import work.osmosis.ordersapp.extract.Stage;
 class OrderParcelsTest {
 
     static final String KEY = "parcels-test-key";
-    static final FakeAuthServer AUTH = FakeAuthServer.start();
+    static final FakeAuthServer AUTH = FakeAuthServer.start(KEY);
 
     @DynamicPropertySource
     static void lookup(DynamicPropertyRegistry registry) {

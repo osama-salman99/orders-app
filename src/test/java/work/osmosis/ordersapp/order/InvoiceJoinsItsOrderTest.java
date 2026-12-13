@@ -16,7 +16,7 @@ import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
  * An invoice that states only its own invoice number is paperwork for a purchase already on the
  * page, not a second purchase. It belongs to the shop's one recent order.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=invoice-test-key", "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-invoice-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=invoice-test-ingest",
         "orders.archive-dir=build/test-data/invoice/archive", "orders.image-dir=build/test-data/invoice/images",

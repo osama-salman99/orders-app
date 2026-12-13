@@ -16,7 +16,7 @@ import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
  * A shop that confirms one return in two emails, one without the parcel and one with only its
  * label, shows one return, not two.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=return-halves-test-key", "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-return-halves-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=return-halves-test-ingest",
         "orders.archive-dir=build/test-data/return-halves/archive", "orders.image-dir=build/test-data/return-halves/images",

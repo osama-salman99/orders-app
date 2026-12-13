@@ -24,7 +24,7 @@ import work.osmosis.ordersapp.domain.OrderRepository;
  * so coming back from a tracking link shows the timeline where it was left. Its stylesheet is kept by the
  * phone only when asked for with the release in its address; without it, and the API, keep no-store.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + PageCacheTest.KEY, "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-cache-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=cache-test-ingest",
         "orders.archive-dir=build/test-data/cache/archive", "orders.image-dir=build/test-data/cache/images",
@@ -33,7 +33,7 @@ import work.osmosis.ordersapp.domain.OrderRepository;
 class PageCacheTest {
 
     static final String KEY = "cache-test-key";
-    static final FakeAuthServer AUTH = FakeAuthServer.start();
+    static final FakeAuthServer AUTH = FakeAuthServer.start(KEY);
 
     @DynamicPropertySource
     static void lookup(DynamicPropertyRegistry registry) {

@@ -28,7 +28,7 @@ import work.osmosis.ordersapp.order.SenderAnswers;
  * found is weighed before its body is fetched, kept apart in the archive, and becomes ordinary
  * labelled mail the moment it is filed under the label after all. Gmail is played by a map here.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=outside-test-key", "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-outside-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=outside-test-ingest",
         "orders.archive-dir=build/test-data/outside/archive", "orders.image-dir=build/test-data/outside/images",

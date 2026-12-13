@@ -76,7 +76,7 @@ The service reads both tables again within a few minutes.
 |---|---|
 | Port | 8250 (actuator on 8251, both 127.0.0.1 only); `SERVER_PORT` and `MANAGEMENT_SERVER_PORT` change them |
 | Data | PostgreSQL (database `orders_app`, tables made on start); mail archive and pictures in `./data` |
-| Sign-in | the shared single sign-on (auth-core): `BASE_DOMAIN`, `ADMIN_USERNAME`, `SSO_SIGNING_KEY` |
+| Sign-in | the shared single sign-on (auth-core): `BASE_DOMAIN`; the sign-in service vouches for every login, so the app holds no sign-in key |
 
 Settings, all environment variables:
 

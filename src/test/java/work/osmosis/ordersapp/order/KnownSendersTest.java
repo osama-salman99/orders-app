@@ -14,7 +14,7 @@ import work.osmosis.ordersapp.extract.ExampleSenders;
 import work.osmosis.ordersapp.extract.Senders;
 
 /** The known senders are rows in the database, and the rules follow them. */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=known-test-key", "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-known-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=known-test-ingest",
         "orders.archive-dir=build/test-data/known/archive", "orders.image-dir=build/test-data/known/images",

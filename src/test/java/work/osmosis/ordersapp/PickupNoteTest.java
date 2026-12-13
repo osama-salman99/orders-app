@@ -25,7 +25,7 @@ import work.osmosis.ordersapp.extract.Stage;
  * that the order is ready to be collected: then that address was the place to collect it from, and
  * the page says so instead of warning about a parcel that is where it should be.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + PickupNoteTest.KEY, "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-pickup-note-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=pickup-note-test-ingest",
         "orders.archive-dir=build/test-data/pickup-note/archive",
@@ -35,7 +35,7 @@ import work.osmosis.ordersapp.extract.Stage;
 class PickupNoteTest {
 
     static final String KEY = "pickup-note-test-key";
-    static final FakeAuthServer AUTH = FakeAuthServer.start();
+    static final FakeAuthServer AUTH = FakeAuthServer.start(KEY);
     private static final String ELSEWHERE = "Delivered, not at your address";
 
     @DynamicPropertySource

@@ -17,7 +17,7 @@ import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
  * to that shop's order still waiting for a parcel, and takes the carrier's messages about the parcel
  * with it. One purchase, one row.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=notice-test-key", "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-notice-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=notice-test-ingest",
         "orders.archive-dir=build/test-data/notice/archive", "orders.image-dir=build/test-data/notice/images",

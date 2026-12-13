@@ -16,7 +16,7 @@ import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
  * A shop's numberless "Your order is on its way" belongs to the order of that shop still under way,
  * not next to it as a blank order of its own — unless that order is over, or there are two.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=under-way-test-key", "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-under-way-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=under-way-test-ingest",
         "orders.archive-dir=build/test-data/under-way/archive", "orders.image-dir=build/test-data/under-way/images",

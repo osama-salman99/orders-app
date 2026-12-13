@@ -30,14 +30,20 @@ import work.osmosis.ordersapp.order.OrderAssembler;
  * reader's own yes. The reader's no removes it and keeps that sender's mail out. Each test has a
  * shop of its own, because an answer is remembered per sender.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + OwnerWithoutOsmosisAuthTest.KEY, "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-question-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=question-test-ingest",
         "orders.archive-dir=build/test-data/question/archive", "orders.image-dir=build/test-data/question/images",
-        "orders.marks-file=build/test-data/question/reader-marks.json",
-        "osmosis.auth.lookup-url=http://127.0.0.1:1/api/me"})
+        "orders.marks-file=build/test-data/question/reader-marks.json"})
 @AutoConfigureMockMvc
 class QuestionOrdersTest {
+
+    static final FakeAuthServer AUTH = FakeAuthServer.start(AsTheOwner.KEY);
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void lookup(org.springframework.test.context.DynamicPropertyRegistry registry) {
+        registry.add("osmosis.auth.lookup-url", AUTH::url);
+    }
 
     @Autowired private MockMvc mvc;
     @Autowired private OrderAssembler assembler;
@@ -46,7 +52,7 @@ class QuestionOrdersTest {
     @Autowired private work.osmosis.ordersapp.domain.KnownSenderRepository knownSenders;
     @Autowired private work.osmosis.ordersapp.order.KnownSenders known;
 
-    private final Cookie owner = new Cookie(SsoCookie.NAME, OwnerWithoutOsmosisAuthTest.OWNER_VECTOR);
+    private final Cookie owner = new Cookie(SsoCookie.NAME, AsTheOwner.OWNER_VECTOR);
     private int filed;
 
     /** Files an email as the mailbox reader would: under the label, or in the archive's folder for mail found outside it. */

@@ -21,7 +21,7 @@ import work.osmosis.ordersapp.extract.Stage;
  * and so found outside the Orders label: one order on its way, named, dated and with its parcel, and
  * shown without a question because the rules know the shop. The numbers are made up.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=warranty-test-key", "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-warranty-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=warranty-test-ingest",
         "orders.archive-dir=build/test-data/warranty/archive", "orders.image-dir=build/test-data/warranty/images",

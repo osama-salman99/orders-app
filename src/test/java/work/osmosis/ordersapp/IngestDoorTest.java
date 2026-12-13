@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * cookie and no CSRF token, and the shared secret alone decides. The files a phone fetches before it is
  * signed in (the manifest and its icons) stay open too.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=ingest-test-key", "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-ingest-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=" + IngestDoorTest.TOKEN,
         "orders.archive-dir=build/test-data/ingest/archive", "orders.image-dir=build/test-data/ingest/images",
@@ -51,7 +51,7 @@ class IngestDoorTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().doesNotExist("Location"))
                 .andExpect(content().string("bad token"));
-        // A signed-in guest gets the same answer: the door's own check, not the "no access" page.
+        // Someone with a login cookie gets the same answer: the door's own check, not the login or "no access" page.
         Cookie guest = new Cookie(SsoCookie.NAME, TestCookies.v2("ingest-test-key", "guest", TestCookies.inAnHour()));
         mvc.perform(post("/ingest-email").cookie(guest).header("X-Ingest-Token", "guess").content(MAIL))
                 .andExpect(status().isUnauthorized())

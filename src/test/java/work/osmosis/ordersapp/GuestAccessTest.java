@@ -32,7 +32,7 @@ import work.osmosis.ordersapp.domain.OrderRepository;
  * {@code orders:view} reads everything and changes nothing; {@code orders:edit} is what marks an order.
  * Each test uses its own name, because the app remembers osmosis-auth's answer for 15 seconds.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + GuestAccessTest.KEY, "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-guest-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=guest-test-ingest",
         "orders.archive-dir=build/test-data/guest/archive", "orders.image-dir=build/test-data/guest/images",
@@ -41,7 +41,7 @@ import work.osmosis.ordersapp.domain.OrderRepository;
 class GuestAccessTest {
 
     static final String KEY = "guest-test-key";
-    static final FakeAuthServer AUTH = FakeAuthServer.start();
+    static final FakeAuthServer AUTH = FakeAuthServer.start(KEY);
 
     @DynamicPropertySource
     static void lookup(DynamicPropertyRegistry registry) {

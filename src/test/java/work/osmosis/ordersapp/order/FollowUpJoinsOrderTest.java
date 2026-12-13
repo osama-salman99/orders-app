@@ -15,7 +15,7 @@ import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
  * A shop's numberless "thank you for your order" sent just after the confirmation belongs to that
  * order, not next to it as a blank order of its own — unless two orders of the shop are that close.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=follow-up-test-key", "management.server.port=0",
+@SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-follow-up-test", "spring.datasource.username=sa",
         "spring.datasource.password=", "orders.ingest-token=follow-up-test-ingest",
         "orders.archive-dir=build/test-data/follow-up/archive", "orders.image-dir=build/test-data/follow-up/images",

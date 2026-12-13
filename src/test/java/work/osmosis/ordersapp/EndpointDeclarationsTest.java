@@ -11,8 +11,6 @@ import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
@@ -24,16 +22,9 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * mappings as well, so the list of what needs which privilege is pinned here and a change to it shows up
  * as a failing test, not as a quiet change in who can read the orders.
  *
- * <p>Same properties as {@link OwnerWithoutOsmosisAuthTest}, so both run on one application context.
+ * <p>Same settings as {@link OwnerTest}, so both run on one application context.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + OwnerWithoutOsmosisAuthTest.KEY, "management.server.port=0",
-        "spring.datasource.url=jdbc:h2:mem:orders-owner-test", "spring.datasource.username=sa",
-        "spring.datasource.password=", "orders.ingest-token=owner-test-ingest",
-        "orders.archive-dir=build/test-data/owner/archive", "orders.image-dir=build/test-data/owner/images",
-        "orders.marks-file=build/test-data/owner/reader-marks.json",
-        "osmosis.auth.lookup-url=http://127.0.0.1:1/api/me"})
-@AutoConfigureMockMvc
-class EndpointDeclarationsTest {
+class EndpointDeclarationsTest extends AsTheOwner {
 
     /** The library's own two endpoints: /version (public) and /osmosis/me (orders:*), decided by auth-core. */
     private static final List<String> LIBRARY_CONTROLLERS = List.of(
