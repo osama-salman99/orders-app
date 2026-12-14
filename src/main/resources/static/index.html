@@ -41,13 +41,13 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     <header class="bar" id="topbar">
       <div class="barline">
         <h1 class="brand">Orders</h1>
-        <button id="todaybtn" class="btn quiet" type="button">Today</button>
+        <button id="todaybtn" class="btn quiet" type="button"><svg class="icon railicon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 13v4M10 15h4"/></svg>Today</button>
       </div>
       <!-- Holds the search field's place until it is shown, so the list does not jump down when it arrives. -->
       <div class="ghost" aria-hidden="true"><div class="barline controls"><i class="g" style="--h:44px;border-radius:10px;opacity:.5"></i></div></div>
       <div id="bar" class="barline controls" hidden>
         <div class="search">
-          <svg class="icon searchmark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.2 16.2 4.8 4.8"/></svg>
+          <svg class="icon railicon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.2 16.2 4.8 4.8"/></svg>
           <input id="filter" type="search" placeholder="Search orders" autocomplete="off" enterkeyhint="search"
                  spellcheck="false" aria-label="Search the orders">
           <span id="filtercount" class="filtercount"></span>
@@ -511,6 +511,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     var target = Math.max(0, markAt - PAST_SHOWN);
     var overdue = document.querySelector('#timeline .entry.is-late, #timeline .entry.is-missing');
     if (overdue && at(overdue) < markAt) { target = Math.min(target, Math.max(0, at(overdue) - 16)); }
+    // A phone on its side has room for a few rows only: today itself stays whole on the screen, whatever is late above it.
+    if (page.clientHeight < 400) { target = Math.max(target, markAt + mark.offsetHeight + 8 - page.clientHeight); }
     return Math.min(target, Math.max(0, page.scrollHeight - page.clientHeight));
   }
 
@@ -1092,28 +1094,30 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     var picture = thumbOf(order, 'shot');
     if (picture) { item.appendChild(picture); }
     item.appendChild(text('h2', 'title', order.title || 'No item names in the emails'));
-    summary.appendChild(item);
+    // Two halves, what it is and what can be done with it: side by side on a phone held sideways, one after the other elsewhere.
+    var facts = text('div', 'sheetfacts'), acts = text('div', 'sheetacts');
+    facts.appendChild(item);
     // What the reader opens an order for: when it comes and how far along it is. The figures that
     // identify it sit underneath as icon and value, not as a grid of labelled boxes.
-    summary.appendChild(whenBlock(order));
+    facts.appendChild(whenBlock(order));
     var track = trackOf(order);
-    if (track) { summary.appendChild(track); }
+    if (track) { facts.appendChild(track); }
     if (order.carrierCheckedAt) {
       var said = text('p', 'carriersaid');
       said.appendChild(icon('truck', 'What the carrier says'));
       said.appendChild(text('span', null, carrierText(order)));
-      summary.appendChild(said);
+      facts.appendChild(said);
     }
     var figs = text('div', 'figs');
     if (order.total) { figs.appendChild(text('span', 'fig total', money(order.total))); }
     if (order.orderNumber) { figs.appendChild(copyOnTap(figure('number', 'Order number', order.orderNumber), order.orderNumber, 'Order number')); }
     figs.appendChild(figure('mail', 'Emails about this order', String(order.emailCount)));
-    summary.appendChild(figs);
+    acts.appendChild(figs);
     if (order.replacedBy) {
-      summary.appendChild(sentenceAbout('Replaced by ', order.replacedBy, '.'));
+      acts.appendChild(sentenceAbout('Replaced by ', order.replacedBy, '.'));
     }
     order.replaces.forEach(function (earlier) {
-      summary.appendChild(sentenceAbout('Replaces ', earlier, ', which never arrived.'));
+      acts.appendChild(sentenceAbout('Replaces ', earlier, ', which never arrived.'));
     });
     // The one common answer, that an order still on its way has arrived, sits out in the open: it is
     // the reason an open order is looked at, and a mark made by mistake is taken back from the toast.
@@ -1123,7 +1127,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     // An order the page is still asking about has one thing to settle first, so the question takes
     // the place of the main button; the answer brings the ordinary buttons back or removes the order.
     var ask = order.question ? questionRow(order) : null;
-    if (ask) { summary.appendChild(ask); }
+    if (ask) { acts.appendChild(ask); }
     var main = ask ? null : mainMark(order), follow = ask ? null : trackLink(order);
     if (main || follow) {
       var mainRow = main || text('div', 'mark-row is-main');
@@ -1132,7 +1136,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         // Two halves only beside "Mark as delivered"; alone (an order said never to have come) it spans the card.
         if (main) { mainRow.classList.add('has-track'); }
       }
-      summary.appendChild(mainRow);
+      acts.appendChild(mainRow);
     }
     var answers = text('div', 'mark-row is-rare');
     if (!main) { answers.appendChild(markControl(order)); }
@@ -1149,7 +1153,9 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     var more = text('details', 'more');
     more.appendChild(text('summary', null, 'Update this order manually'));
     more.appendChild(answers);
-    summary.appendChild(more);
+    acts.appendChild(more);
+    summary.appendChild(facts);
+    summary.appendChild(acts);
     host.appendChild(summary);
 
     if (order.parcels.length) {
@@ -1246,9 +1252,9 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
   var emailCache = {};        // the mail belonging to each order, once fetched
   var autoOpen = false;       // the open order was picked by the page (wide screens), not by the reader
 
-  /* A tablet or computer (720px and wider) and a phone on its side show the timeline and the open order
-     side by side (app.css). The list then stays on screen while an order is open, though it is hidden on a phone. */
-  var WIDE = window.matchMedia('(min-width: 720px), (orientation: landscape) and (min-width: 560px) and (max-height: 480px)');
+  /* A tablet or computer (720px and wider) shows the timeline and the open order side by side (app.css). The list
+     then stays on screen while an order is open, though it is hidden on a phone, upright or on its side. */
+  var WIDE = window.matchMedia('(min-width: 720px) and (min-height: 480.02px), (min-width: 1000.02px)');
   function listOnScreen() { return !listView.hidden || WIDE.matches; }
   function markOpen() {
     document.querySelectorAll('#timeline .entry.is-open').forEach(function (r) { r.classList.remove('is-open'); });
