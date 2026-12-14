@@ -420,6 +420,8 @@ button {
 }
 
 .entryside {
+    /* Holds the words kept for screen readers; loose in the page they made the window itself as tall as the list. */
+    position: relative;
     display: grid;
     grid-template-columns: 9.5rem;
     align-items: center;
@@ -922,6 +924,8 @@ button {
     background: #fff;
     border: 1px solid var(--rule);
     display: grid;
+    /* A row of its own height, or a tall picture is cut off at the bottom instead of made to fit. */
+    grid-template: 100% / 100%;
     place-items: center;
     overflow: hidden;
     opacity: 0;
