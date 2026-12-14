@@ -1099,7 +1099,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     facts.appendChild(item);
     // What the reader opens an order for: when it comes and how far along it is. The figures that
     // identify it sit underneath as icon and value, not as a grid of labelled boxes.
-    facts.appendChild(whenBlock(order));
+    if (order.expectedFrom || !order.finished) { facts.appendChild(whenBlock(order)); }
     var track = trackOf(order);
     if (track) { facts.appendChild(track); }
     if (order.carrierCheckedAt) {
