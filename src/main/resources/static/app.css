@@ -1601,7 +1601,7 @@ button {
 }
 
 /* The timeline in a narrow column: the phone's, and the list column beside an open order on a wider screen. */
-@media (max-width: 560px), (min-width: 720px) {
+@media (max-width: 560px), (min-width: 720px), (orientation: landscape) and (min-width: 560px) and (max-height: 480px) {
 
     .day {
         grid-template-columns: 44px minmax(0, 1fr);
@@ -1772,14 +1772,15 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
 /* ---------------------------------------------------------------------------
  * Tablet and computer (720px wide and up): the timeline on the left, the order it has open on the right,
  * each scrolling on its own. From 1120px the order splits in two as well: the order itself, then its emails.
- * Under 720px nothing here applies and the page is the phone's.
+ * Under 720px nothing here applies and the page is the phone's. A phone on its side takes the two columns too
+ * (its own section, last in this file).
  * ------------------------------------------------------------------------- */
 
 .pickone {
     display: none;
 }
 
-@media (min-width: 720px) {
+@media (min-width: 720px), (orientation: landscape) and (min-width: 560px) and (max-height: 480px) {
     .wrap {
         max-width: 1100px;
         padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
@@ -1885,6 +1886,25 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
         grid-column: 2;
         grid-row: 1 / span 4;
     }
+
+    /* One row over each column: the name, the search and Today side by side. */
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+    .bar > .barline:first-child { display: contents; }
+    .brand { margin: 0 6px 0 0; }
+    .bar .controls { flex: 1 1 0; min-width: 0; margin: 0; }
+    .bar #todaybtn { order: 1; }
+    .bar .notice { order: 2; flex: 1 0 100%; max-width: none; }
+    .pagehead { display: flex; align-items: center; gap: 16px; min-height: 69px; }
+    .pagehead h1 { min-width: 0; font-size: 36px; }
+    .pagehead .status { margin: 0; flex: none; }
+
+    /* The order's picture over its name, as large as the column, so a short order does not leave half a screen empty. */
+    .sheet { padding: 24px; }
+    .sheet .item { flex-direction: column; }
+    .shot { width: 100%; height: clamp(140px, 27vh, 280px); }
+    .sheet h2.title { font-size: 22px; }
+    .whenwords strong { font-size: 28px; }
+    .track li { font-size: 14px; }
 }
 
 html { --z: 1; }
@@ -1898,4 +1918,98 @@ html { --z: 1; }
    screen. Sizes taken from the window are divided by the zoom (--z) to fit the screen exactly. */
 @media (min-width: 1800px) and (min-height: 1000px) {
     body, .wrap { height: calc(100dvh / var(--z)); }
+}
+
+/* ---------------------------------------------------------------------------
+ * A phone on its side. The list, which is what is tapped, stands by the right thumb and the open order is read on
+ * the left. Today, Search and what can be done with the open order are a column of buttons in the lower right corner.
+ * ------------------------------------------------------------------------- */
+.searchmark { display: none;
+}
+
+@media (orientation: landscape) and (min-width: 560px) and (max-width: 1000px) and (max-height: 480px) {
+    :root {
+        --edge-r: max(env(safe-area-inset-right), 10px);
+        --edge-b: max(env(safe-area-inset-bottom), 10px);
+        --rail: 60px;
+        --past-rail: calc(var(--edge-r) + var(--rail) + 12px);
+    }
+
+    .wrap {
+        max-width: none;
+        padding: 0 var(--past-rail) 0 calc(max(env(safe-area-inset-left), 12px) + 4px);
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 20px;
+    }
+    #listview { grid-column: 2; }
+    #detailview, .pickone { grid-column: 1; }
+
+    /* One low row over each column. */
+    .bar, .pagehead { min-height: 48px; padding: 0; display: flex; align-items: center; }
+    .bar { flex-wrap: wrap; }
+    .brand { font-size: 24px; }
+    .bar .barline { margin: 0; }
+    .bar > .barline:first-child { height: 48px; }
+    .bar .notice { flex: 1 0 100%; margin: 4px 0 8px; }
+    .pagehead { gap: 12px; }
+    .pagehead h1 { min-width: 0; font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pagehead .status { flex: none; margin: 0; font-size: 14px; }
+
+    #listpage { padding-bottom: calc(var(--edge-b) + 8px); }
+    #detailpage { padding: 10px 0 44px; -webkit-mask-image: none; mask-image: none; }
+
+    /* The buttons, each with its own place, the one used most lowest. */
+    #todaybtn, .search, .bar .ghost i.g, .mark-row.is-main > .mark {
+        position: fixed;
+        right: var(--edge-r);
+        width: var(--rail);
+        border: 1px solid var(--rule-strong);
+        border-radius: 18px;
+        background: var(--slip);
+    }
+    #todaybtn { bottom: var(--edge-b); height: 60px; padding: 0; font-size: 14px; font-weight: 700; }
+    .search, .bar .ghost i.g { bottom: calc(var(--edge-b) + 68px); height: 52px; }
+    .searchmark { display: block; position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; pointer-events: none; }
+    .search input { height: 100%; border: 0; border-radius: inherit; background: transparent; opacity: 0; cursor: pointer; }
+
+    /* Tapped, the search opens as a field over the list's name, and stays there while it holds words. */
+    .search:focus-within, .search:has(input:not(:placeholder-shown)) {
+        position: absolute;
+        inset: 2px 0 auto;
+        width: auto;
+        height: 44px;
+        border: 0;
+        border-radius: 10px;
+    }
+    .search:focus-within input, .search:has(input:not(:placeholder-shown)) input {
+        border: 1px solid var(--rule-strong);
+        background: var(--slip);
+        opacity: 1;
+        cursor: text;
+    }
+    .search:focus-within .searchmark, .search:has(input:not(:placeholder-shown)) .searchmark { display: none; }
+
+    /* What the open order is opened for: following it, saying that it came, or answering whether it is an order. */
+    .mark-row.is-main { display: contents; }
+    .mark-row.is-main.is-main.is-main > .mark { bottom: calc(var(--edge-b) + 128px); height: 56px; padding: 0 2px; font-size: 12px; line-height: 1.2; text-align: center; white-space: normal; }
+    .mark-row.is-main.has-track:not(.is-asking) > button.mark { bottom: calc(var(--edge-b) + 192px); }
+    .mark-row.is-main.is-asking > button.mark:first-of-type { bottom: calc(var(--edge-b) + 192px); }
+    .mark-row.is-main .mark-ask { display: block; margin-top: 12px; }
+    /* A sliding column would carry those buttons with it, so here the order only fades in. */
+    #detailview.slide-from-right, #detailview.slide-from-left { animation-name: picture-in; }
+
+    .sheet { padding: 14px; margin-bottom: 20px; }
+    .sheet h2.title { font-size: 17px; }
+    .shot { width: clamp(44px, 10vw - 22px, 72px); height: clamp(44px, 10vw - 22px, 72px); }
+    .whenbig { margin-top: 12px; padding-top: 12px; }
+    .whenwords strong { font-size: 22px; }
+    .track { margin-top: 14px; }
+    .section > h2 { font-size: 20px; }
+
+    .toast { left: auto; right: var(--past-rail); bottom: var(--edge-b); transform: none; max-width: min(420px, 60vw); animation-name: picture-in; }
+}
+
+/* With the keyboard up there is no room for a column of four: the order's own two step aside. */
+@media (orientation: landscape) and (min-width: 560px) and (max-width: 1000px) and (max-height: 270px) {
+    .mark-row.is-main > .mark { display: none; }
 }
