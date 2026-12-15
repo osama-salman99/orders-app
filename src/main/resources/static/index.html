@@ -378,7 +378,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     if (order.orderNumber && needle && order.orderNumber.toLowerCase().indexOf(needle) >= 0) {
       meta.appendChild(text('span', null, order.orderNumber));
     }
-    // The rail says when the order last moved; when it is coming is said here, while it still is.
+    // Under today the rail gives the day it is due; a shop's window of several days is spelled out here.
     var arrives = arrivesText(order);
     if (arrives) { meta.appendChild(text('span', 'arrives', arrives)); }
     if (order.parcels.length > 1) { meta.appendChild(text('span', null, order.parcels.length + ' parcels')); }
@@ -419,18 +419,12 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     return row;
   }
 
-  /** "Arrives tomorrow", "Arrives 12–14 Dec": for an order still coming on a day a shop named. */
+  /** "Arrives 12–14 Dec": for an order still coming within a window of days a shop named. A single day is the rail's. */
   function arrivesText(order) {
     if (isDone(order) || order.dateAssumed || order.markedNotDelivered || !order.expectedFrom) { return null; }
     var to = order.expectedTo && order.expectedTo > order.expectedFrom ? order.expectedTo : null;
-    if ((to || order.expectedFrom) < todayIso) { return null; }   // the state already says it is late
-    var a = parseDay(order.expectedFrom), b = to ? parseDay(to) : null;
-    if (!b) {
-      var days = daysFromToday(order.expectedFrom);
-      if (days <= 1) { return days === 0 ? 'Arrives today' : 'Arrives tomorrow'; }
-      if (days < 7) { return 'Arrives ' + DAY[a.getDay()].slice(0, 3); }
-      return 'Arrives ' + a.getDate() + ' ' + MON[a.getMonth()];
-    }
+    if (!to || to < todayIso) { return null; }   // one day is on the rail; a passed window, the state says late
+    var a = parseDay(order.expectedFrom), b = parseDay(to);
     return 'Arrives ' + a.getDate() + (a.getMonth() === b.getMonth() ? '' : ' ' + MON[a.getMonth()])
         + '\u2013' + b.getDate() + ' ' + MON[b.getMonth()];
   }
@@ -460,6 +454,23 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     mark.appendChild(text('span', 'dwk' + (near ? ' is-near' : ''), near || DAY[d.getDay()].slice(0, 3)));
     for (var i = 0; i < mark.children.length; i++) { mark.children[i].setAttribute('aria-hidden', 'true'); }
     return mark;
+  }
+
+  /**
+   * The day an order still to come sits under, below today: the day a shop named for it (today, while its
+   * window is open; the day it was due, once late), or none when no shop has named one.
+   */
+  function arrivalDay(order) {
+    if (order.dateAssumed || !order.expectedFrom) { return null; }
+    if (order.expectedFrom >= todayIso) { return order.expectedFrom; }
+    return dueDay(order) >= todayIso ? todayIso : dueDay(order);
+  }
+
+  /** Still to come, soonest first: overdue days lead, as they are the earliest, and those with no day come last. */
+  function byArrival(a, b) {
+    var da = arrivalDay(a), db = arrivalDay(b);
+    if (da !== db) { return !da ? 1 : !db ? -1 : da < db ? -1 : 1; }
+    return a.id - b.id;
   }
 
   /**
@@ -496,10 +507,9 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
    * Where the timeline rests: today near the top of the screen, just under the bar, with a strip of
    * the faded finished orders above it so the past is visibly there to scroll back into.
    *
-   * <p>Two things move it. An order still open from before today (late, or one the reader says never
-   * came) is the first thing worth seeing, so the page rests high enough to show it. And when
-   * everything from today on fits on the screen, the page rests at its end: the room above goes to
-   * the orders that came most recently instead of to blank space under the last one.
+   * <p>When everything from today on fits on the screen, the page rests at its end: the room above goes
+   * to the orders that came most recently instead of to blank space under the last one. Late orders
+   * need no help to be seen: they are still to come, so they lead the list under today.
    */
   var PAST_SHOWN = 120;
   function listPage() { return document.getElementById('listpage'); }
@@ -509,8 +519,6 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     function at(el) { return el.getBoundingClientRect().top - pageTop + page.scrollTop; }
     var markAt = at(mark);
     var target = Math.max(0, markAt - PAST_SHOWN);
-    var overdue = document.querySelector('#timeline .entry.is-late, #timeline .entry.is-missing');
-    if (overdue && at(overdue) < markAt) { target = Math.min(target, Math.max(0, at(overdue) - 16)); }
     // A phone on its side has room for a few rows only: today itself stays whole on the screen, whatever is late above it.
     if (page.clientHeight < 400) { target = Math.max(target, markAt + mark.offsetHeight + 8 - page.clientHeight); }
     return Math.min(target, Math.max(0, page.scrollHeight - page.clientHeight));
@@ -550,16 +558,14 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
   /*
    * The first draw of an opening from the home screen shows only what is near today: the older finished orders,
    * far above the screen, cost most of the page's first layout (two thirds of it at phone speed) and are
-   * added once the opening has played, above the rows on screen, which stay put. Every order from the oldest one
-   * still on its way onwards is always drawn, so the list rests exactly where the full list would.
+   * added once the opening has played, above the rows on screen, which stay put. Orders still on their way sit
+   * under today and are always drawn, so the list rests exactly where the full list would.
    */
   var FIRST_PAST = 20;
   var heldBack = false;
   function heldRows(orders) {
-    var past = orders.filter(function (o) { return !o.question && o.sortDate < todayIso; });
-    var from = Math.max(0, past.length - FIRST_PAST);
-    for (var i = 0; i < from; i++) { if (!isDone(past[i])) { from = i; break; } }
-    return new Set(past.slice(0, from));
+    var past = orders.filter(function (o) { return !o.question && isDone(o) && o.sortDate < todayIso; });
+    return new Set(past.slice(0, Math.max(0, past.length - FIRST_PAST)));
   }
   function drawRest() {
     if (!heldBack) { return; }
@@ -611,7 +617,6 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
     var lastDay = null;
     var slips = null;
-    var nowMarkPlaced = false;
 
     // A day is its date on the rail and a column of that day's slips beside it.
     function startDay(mark, className) {
@@ -627,29 +632,45 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     // for yet. Until the reader has said yes or no it is no part of the timeline or of its count:
     // it waits right under today, where the page opens, so that it is seen without looking for it.
     var asked = orders.filter(function (o) { return o.question; });
-    function placeNow() {
-      nowMarkPlaced = true;
-      host.appendChild(nowMark(orders.filter(function (o) { return !isDone(o) && !o.question; })));
-      if (asked.length) {
-        var heading = text('div', 'daymark is-undated', 'Is this an order?');
-        heading.setAttribute('role', 'heading');
-        heading.setAttribute('aria-level', '2');
-        startDay(heading, 'is-undated is-asking');
-        asked.forEach(function (order) { slips.appendChild(entryOf(order)); });
-      }
-      lastDay = null;
-    }
+    var coming = orders.filter(function (o) { return !o.question && !isDone(o); });
 
-    // Ranked by when each order last moved, so the newest news sits at the bottom, by today.
+    // Above today: what is over, ranked by when each last moved, so the newest news sits by today.
     orders.forEach(function (order) {
-      if (order.question) { return; }
+      if (order.question || !isDone(order)) { return; }
       if (order.sortDate !== lastDay) {
         lastDay = order.sortDate;
         startDay(dayMark(order.sortDate), order.sortDate < todayIso ? 'is-past' : '');
       }
       slips.appendChild(entryOf(order));
     });
-    placeNow();
+
+    host.appendChild(nowMark(coming));
+
+    // Under today: everything that has not arrived yet, under the day it is due.
+    lastDay = undefined;
+    coming.slice().sort(byArrival).forEach(function (order) {
+      var day = arrivalDay(order);
+      if (day !== lastDay) {
+        lastDay = day;
+        if (day) {
+          startDay(dayMark(day), day < todayIso ? 'is-past' : '');
+        } else {
+          var none = text('div', 'daymark is-undated', 'No date yet');
+          none.setAttribute('role', 'heading');
+          none.setAttribute('aria-level', '2');
+          startDay(none, 'is-undated');
+        }
+      }
+      slips.appendChild(entryOf(order));
+    });
+
+    if (asked.length) {
+      var heading = text('div', 'daymark is-undated', 'Is this an order?');
+      heading.setAttribute('role', 'heading');
+      heading.setAttribute('aria-level', '2');
+      startDay(heading, 'is-undated is-asking');
+      asked.forEach(function (order) { slips.appendChild(entryOf(order)); });
+    }
 
     // The page always starts at today, with what has just happened above it and what is still to
     // come below, however many completed or undated orders sit on either side.

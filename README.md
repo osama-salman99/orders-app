@@ -9,9 +9,10 @@ Email Worker (in [`worker/`](worker/)) posts every message sent to an address su
 `orders@mail.example.com`. Either way the bytes are kept verbatim, and then the service works out
 what the message says: which retailer, which order, which parcel, and when it is expected.
 
-The home page is a timeline of orders ranked by when each last moved (an email, a carrier step, or
-the owner ticking it off), with the newest at the bottom by today; each order still coming says when
-it arrives. Scroll up for older ones.
+The home page is a timeline split by a Today line. Above it, orders that are over, ranked by when each
+last moved (an email, a carrier step, or the owner ticking it off), with the newest just above today.
+Below it, every order that has not arrived yet, under the day it is due: late ones first, then the
+soonest, and those with no date at the end. Scroll up for older ones.
 
 ## What it does
 
