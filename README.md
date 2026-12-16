@@ -18,6 +18,8 @@ soonest, and those with no date at the end. Scroll up for older ones.
 
 - Reads order mail from Gmail every minute, and takes forwarded mail from an email worker.
 - Works out the shop, the order, the items and their pictures, the parcels and when each is expected.
+- Keeps a carrier's mail with the shop's order when the carrier quotes the same long reference as the shop
+  (Budbee's order number is bol's parcel number), whichever email arrives first.
 - Follows parcels with the carriers' tracking every 30 minutes.
 - Shows one timeline of orders; asks "Is this an order?" about mail from unknown senders found outside the label.
 
@@ -75,7 +77,7 @@ domain ending (`example.com` also covers `mail.example.com`), a name and a kind:
 | kind | What it does |
 |---|---|
 | `shop` | One name for a shop that writes from several domains, and its mail counts as order mail wherever it is filed. |
-| `carrier` | A delivery company besides PostNL, DHL, UPS and DPD: its mail is joined to orders by parcel number. |
+| `carrier` | A delivery company besides PostNL, DHL, UPS, DPD and Budbee: its mail is joined to orders by parcel number. |
 | `never` | A sender whose mail is never an order, however much it reads like one (hosting invoices, game shops). |
 
 ```sql

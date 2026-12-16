@@ -42,7 +42,9 @@ public final class Senders {
             Map.entry("dhlparcel.nl", "DHL"),
             Map.entry("ups.com", "UPS"),
             Map.entry("dpd.nl", "DPD"),
-            Map.entry("dpd.com", "DPD"));
+            Map.entry("dpd.com", "DPD"),
+            // Budbee delivers for bol and others to its own lockers, and writes from a subdomain.
+            Map.entry("budbee.com", "Budbee"));
 
     /** Domain endings belonging to a delivery company rather than a shop: the built-in ones and the database's. */
     private static volatile Map<String, String> carriers = BUILT_IN_CARRIERS;
@@ -89,6 +91,12 @@ public final class Senders {
             "yahoo.com", "icloud.com", "me.com", "protonmail.com", "proton.me");
 
     private Senders() {}
+
+    /** True when this sender key, as {@link #identify} gives it, is a delivery company's. */
+    public static boolean isCarrierKey(String key) {
+        return key != null && carriers.values().stream()
+                .anyMatch(name -> name.toLowerCase(Locale.ROOT).replace(" ", "-").equals(key));
+    }
 
     /** True when the address belongs to a person's own mailbox rather than to a shop or carrier. */
     public static boolean isPersonalMailbox(String address) {

@@ -195,6 +195,7 @@ public class OrderAssembler {
         List<OrderClaim> existing = claims.findByClaimIn(lookFor);
         Set<Long> matched = existing.stream().map(OrderClaim::getOrderId).collect(Collectors.toCollection(LinkedHashSet::new));
         matched.addAll(ordersThatMentioned(email, facts));
+        matched.addAll(ordersSharingTheCarriersReference(facts));
         Long home = null;
         if (onlyItsOwn(email, matched)) {
             home = openOrderOfTheShop(email);
@@ -259,7 +260,8 @@ public class OrderAssembler {
         // digits. What it can and should match is the carrier's own other messages about the same
         // parcel, and that is worth having — DPD announces a consignment, promises a time slot for
         // it the next morning and quotes the same reference both times, and without this those sat
-        // on the page as two separate half-known parcels.
+        // on the page as two separate half-known parcels. Where a carrier reuses the shop's own
+        // long number, ordersSharingTheCarriersReference finds the shop's order without this claim.
         for (String number : facts.orderNumbers()) {
             result.add("order:" + facts.shopKey() + ":" + number);
         }
@@ -290,6 +292,52 @@ public class OrderAssembler {
         }
         for (String code : facts.unlabelledCodes()) {
             result.add("order:" + facts.shopKey() + ":" + code);
+        }
+        return result;
+    }
+
+    /**
+     * The orders a delivery company's reference is the same as, though it is filed under the
+     * carrier's name.
+     *
+     * <p>A carrier's reference is kept apart from shops' numbers in {@link #claimsOf}, because the
+     * carrier never says whose parcel it is. But some carriers simply reuse a number the shop already
+     * gave: Budbee's "Order nummer" is the parcel number bol quoted in its own pick-up email, and a
+     * carrier may as well quote the shop's order number. When the very same long reference turns up
+     * on both sides it is one parcel, and the two belong together whichever email came first.
+     *
+     * <p>Only references of eight characters or more with a digit in them are matched across: a short
+     * number is too easily the same by chance. A shop's number is matched only against a carrier's,
+     * never against another shop's.
+     */
+    private Set<Long> ordersSharingTheCarriersReference(EmailFacts facts) {
+        Set<Long> result = new LinkedHashSet<>();
+        if (facts.shopKey() == null) {
+            return result;
+        }
+        Set<String> numbers = new LinkedHashSet<>(facts.orderNumbers());
+        if (!facts.fromCarrier()) {
+            facts.tracking().forEach(tracking -> numbers.add(tracking.number()));
+        }
+        for (String number : numbers) {
+            if (number.length() < 8 || number.chars().noneMatch(Character::isDigit)) {
+                continue;
+            }
+            for (OrderClaim claim : claims.findByClaimEndingWith(":" + number)) {
+                String text = claim.getClaim();
+                if (!text.equals("track:" + number) && !text.startsWith("order:")) {
+                    continue;
+                }
+                String key = text.startsWith("order:")
+                        ? text.substring("order:".length(), text.length() - number.length() - 1)
+                        : null;
+                boolean carriersSide = key != null && Senders.isCarrierKey(key);
+                // A carrier's reference may meet a parcel number or any order number; a shop's
+                // numbers may only meet a carrier's reference.
+                if (facts.fromCarrier() ? (key == null || !key.equals(facts.shopKey())) : carriersSide) {
+                    result.add(claim.getOrderId());
+                }
+            }
         }
         return result;
     }

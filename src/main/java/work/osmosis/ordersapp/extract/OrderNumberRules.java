@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 public final class OrderNumberRules {
 
     private static final Pattern ANCHORED = Pattern.compile(
-            "(?:order\\s*(?:number|no\\.?|nr\\.?|id|#)|ordernummer|bestelnummer|opdrachtnummer|bestelling(?:snummer)?"
+            "(?:order\\s*(?:number|nummer|no\\.?|nr\\.?|id|#)|ordernummer|bestelnummer|opdrachtnummer|bestelling(?:snummer)?"
                     + "|confirmation\\s*number|web\\s*order|purchase\\s*(?:number|no)|referentie"
                     + "|reference\\s*(?:number|no)?|factuurnummer|invoice\\s*(?:number|no|(?=\\())"
                     // Coolblue's till invoice names both: "the invoice (7890123) of your order with
