@@ -22,6 +22,23 @@ class ProductImagesAddressCheckTest {
     }
 
     @Test
+    void anIpv4AddressWrappedInAnIpv6OneIsJudgedByWhatItWraps() throws Exception {
+        // This server, the home tunnel, a home network and the cloud's metadata, each written inside an IPv6 address
+        // (translation 64:ff9b::, 6to4 2002::), then the dead Teredo tunnel and the documentation range.
+        for (String a : new String[] {"64:ff9b::7f00:1", "64:ff9b::a4d:1", "64:ff9b::a9fe:a9fe", "64:ff9b:1::808:808",
+                "2002:7f00:1::1", "2002:c0a8:1::1", "2002:a9fe:a9fe::", "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+                "2001:db8::1"}) {
+            assertThat(ProductImages.isPublic(InetAddress.getByName(a))).as(a).isFalse();
+        }
+        assertThatThrownBy(() -> ProductImages.check("http://[64:ff9b::7f00:1]/")).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> ProductImages.check("http://[2002:7f00:1::1]/")).isInstanceOf(IOException.class);
+        // The same wrappers around a public address stay usable, and so does ordinary IPv6.
+        assertThat(ProductImages.isPublic(InetAddress.getByName("64:ff9b::808:808"))).isTrue();
+        assertThat(ProductImages.isPublic(InetAddress.getByName("2002:808:808::1"))).isTrue();
+        assertThat(ProductImages.isPublic(InetAddress.getByName("2a00:1450::2004"))).isTrue();
+    }
+
+    @Test
     void numbersWrittenWithLeadingZerosAreNotTakenForPublicAddresses() {
         // Java reads 0177.0.0.1 with a decimal 177, curl as the octal 127.0.0.1: this server itself.
         for (String link : new String[] {"http://0177.0.0.1/", "http://012.77.0.1/", "http://0x7f.0.0.1/",

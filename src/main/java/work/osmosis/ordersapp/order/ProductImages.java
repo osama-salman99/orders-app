@@ -343,14 +343,35 @@ public class ProductImages {
             // Both the ::ffff:a.b.c.d form and the older ::a.b.c.d form are an IPv4 address underneath.
             boolean compatible = mapped && b[10] == 0 && b[11] == 0;
             if (compatible || (mapped && (b[10] & 0xff) == 0xff && (b[11] & 0xff) == 0xff)) {
-                try {
-                    return isPublic(InetAddress.getByAddress(new byte[] {b[12], b[13], b[14], b[15]}));
-                } catch (UnknownHostException e) {
-                    return false;
+                return isPublicIpv4(b[12], b[13], b[14], b[15]);
+            }
+            // Other ways an IPv6 address carries an IPv4 one, each judged by the address inside: the translation
+            // prefix 64:ff9b::/96 (its sibling 64:ff9b:1::/48 is for private networks only) and 6to4 (2002::/16).
+            if (b[0] == 0 && b[1] == 0x64 && (b[2] & 0xff) == 0xff && (b[3] & 0xff) == 0x9b) {
+                boolean wellKnown = true;
+                for (int i = 4; i < 12; i++) {
+                    wellKnown &= b[i] == 0;
                 }
+                return wellKnown && isPublicIpv4(b[12], b[13], b[14], b[15]);
+            }
+            if (b[0] == 0x20 && b[1] == 0x02) {
+                return isPublicIpv4(b[2], b[3], b[4], b[5]);
+            }
+            // Teredo (2001:0::/32) hides an address behind a tunnel nobody runs any more, and 2001:db8::/32
+            // exists only for examples in documentation: no shop serves pictures from either.
+            if (b[0] == 0x20 && b[1] == 0x01 && ((b[2] == 0 && b[3] == 0) || (b[2] == 0x0d && (b[3] & 0xff) == 0xb8))) {
+                return false;
             }
         }
         return true;
+    }
+
+    private static boolean isPublicIpv4(byte a, byte b, byte c, byte d) {
+        try {
+            return isPublic(InetAddress.getByAddress(new byte[] {a, b, c, d}));
+        } catch (UnknownHostException e) {
+            return false;
+        }
     }
 
     private static final Set<String> SHRINKABLE = Set.of("jpg", "png", "webp", "gif");
