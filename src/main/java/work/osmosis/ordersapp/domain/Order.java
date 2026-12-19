@@ -11,6 +11,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
+import org.hibernate.annotations.DynamicUpdate;
 import work.osmosis.ordersapp.extract.Stage;
 
 /**
@@ -25,6 +26,9 @@ import work.osmosis.ordersapp.extract.Stage;
  * because a great many shops never send the email that would say so. Rebuilding must therefore
  * leave it alone.
  */
+// Only what changed is written: every new email works all orders out again, and the reader may be
+// ticking one off at that very moment.
+@DynamicUpdate
 @Entity
 @Table(name = "customer_order", indexes = {@Index(name = "idx_order_sort", columnList = "sortDate")})
 public class Order {

@@ -62,6 +62,12 @@ public class ExtractionRunner implements SmartLifecycle {
     /** The archive is compared with the database once, on the first pass after a start. */
     private boolean caughtUp;
 
+    /**
+     * Whether the orders may not match the mail yet. True at start, because a new release may group
+     * the same mail differently and the orders should follow at once, not with the next email.
+     */
+    private boolean ordersBehind = true;
+
     /** Set at start and after every re-read: put back any of the reader's marks the database lacks. */
     private boolean marksToRestore = true;
 
@@ -107,6 +113,9 @@ public class ExtractionRunner implements SmartLifecycle {
             caughtUp = true;
             catchUp.run();
         }
+        if (ordersBehind) {
+            matchOrdersToMail();
+        }
         List<ReceivedEmail> behind = emails.findByExtractorVersionLessThanOrderByIdAsc(
                 EmailExtractor.VERSION, PageRequest.of(0, BATCH));
         if (behind.isEmpty()) {
@@ -133,15 +142,28 @@ public class ExtractionRunner implements SmartLifecycle {
         for (ReceivedEmail email : behind) {
             if (stopping) {
                 log.info("Stopping the re-read part way through; it picks up where it left off");
-                return;
+                break;
             }
             try {
-                assembler.process(email.getId());
+                assembler.read(email.getId());
             } catch (Exception e) {
                 // One unreadable email must not stall the queue behind it: mark it and move on.
                 log.warn("Could not read email #{}", email.getId(), e);
                 markUnreadable(email.getId(), e);
             }
+        }
+        // Once for the whole batch: the orders are worked out from all the mail, not email by email.
+        matchOrdersToMail();
+    }
+
+    /** A failure here is tried again on the next pass, so no email read stays without its order. */
+    private void matchOrdersToMail() {
+        ordersBehind = true;
+        try {
+            assembler.regroup();
+            ordersBehind = false;
+        } catch (Exception e) {
+            log.error("Could not work the orders out from the mail; trying again on the next pass", e);
         }
     }
 

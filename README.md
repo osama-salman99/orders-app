@@ -38,6 +38,9 @@ of the rules last read it. Improving the rules is therefore not a fresh start: t
 replayed over everything already collected. Nothing downstream is precious, and none of it has to be
 right first time.
 
+Which emails make up one order is worked out from all the mail each time, in the order it was sent, and
+never from how the orders stood before. The same mail always gives the same orders.
+
 ## Why Gmail's labelling is not trusted
 
 Some mail that reaches this service will not be an order — a filter that catches order confirmations
