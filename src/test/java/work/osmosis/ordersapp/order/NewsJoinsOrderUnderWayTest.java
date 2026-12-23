@@ -14,7 +14,7 @@ import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
 
 /**
  * A shop's numberless "Your order is on its way" belongs to the order of that shop still under way,
- * not next to it as a blank order of its own — unless that order is over, or there are two.
+ * not next to it as a blank order of its own — unless that order has been over for a while.
  */
 @SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-under-way-test", "spring.datasource.username=sa",
@@ -59,16 +59,25 @@ class NewsJoinsOrderUnderWayTest {
         Long order = confirmation("noreply@shoes.example", "5520", t);
         file("noreply@shoes.example", "Order #5520 has been delivered",
                 "Your order #5520 has been delivered.\n", t.plus(Duration.ofDays(3)));
-        assertNotEquals(order, onItsWay("noreply@shoes.example", t.plus(Duration.ofDays(5))));
+        assertNotEquals(order, onItsWay("noreply@shoes.example", t.plus(Duration.ofDays(15))));
     }
 
     @Test
-    void withTwoOrdersUnderWayItStaysOnItsOwn() {
+    void theRestOfAnOrderThatComesInPartsJoinsIt() {
+        Instant t = Instant.parse("2026-07-02T10:00:00Z");
+        Long order = confirmation("noreply@boots.example", "5530", t);
+        file("noreply@boots.example", "Order #5530 has been delivered",
+                "Your order #5530 has been delivered.\n", t.plus(Duration.ofDays(3)));
+        assertEquals(order, onItsWay("noreply@boots.example", t.plus(Duration.ofDays(5))));
+    }
+
+    @Test
+    void withTwoOrdersUnderWayEachGetsItsOwnNews() {
         Instant t = Instant.parse("2026-07-05T10:00:00Z");
         Long first = confirmation("noreply@hats.example", "6630", t);
         Long second = confirmation("noreply@hats.example", "6631", t.plus(Duration.ofDays(1)));
-        Long alone = onItsWay("noreply@hats.example", t.plus(Duration.ofDays(3)));
-        assertNotEquals(first, alone);
-        assertNotEquals(second, alone);
+        assertNotEquals(first, second);
+        assertEquals(second, onItsWay("noreply@hats.example", t.plus(Duration.ofDays(3))));
+        assertEquals(first, onItsWay("noreply@hats.example", t.plus(Duration.ofDays(4))));
     }
 }

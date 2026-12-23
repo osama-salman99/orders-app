@@ -13,7 +13,7 @@ import work.osmosis.ordersapp.domain.ReceivedEmailRepository;
 
 /**
  * A shop's numberless "thank you for your order" sent just after the confirmation belongs to that
- * order, not next to it as a blank order of its own — unless two orders of the shop are that close.
+ * order, not next to it as a blank order of its own. Of two orders that close, it is the latest one's.
  */
 @SpringBootTest(properties = {"management.server.port=0",
         "spring.datasource.url=jdbc:h2:mem:orders-follow-up-test", "spring.datasource.username=sa",
@@ -55,13 +55,11 @@ class FollowUpJoinsOrderTest {
     }
 
     @Test
-    void withTwoOrdersThatCloseItStaysOnItsOwn() {
+    void withTwoOrdersThatCloseItJoinsTheLatest() {
         Instant t = Instant.parse("2026-10-20T11:42:00Z");
         Long first = confirmation("store@boards.example", "8801", t);
         Long second = confirmation("store@boards.example", "8802", t.plusSeconds(600));
         assertNotEquals(first, second);
-        Long alone = thankYou("store@boards.example", t.plusSeconds(1200));
-        assertNotEquals(first, alone);
-        assertNotEquals(second, alone);
+        assertEquals(second, thankYou("store@boards.example", t.plusSeconds(1200)));
     }
 }

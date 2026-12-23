@@ -73,13 +73,13 @@ class InvoiceJoinsItsOrderTest {
     }
 
     @Test
-    void withTwoRecentOrdersItStaysOnItsOwn() {
+    void withTwoRecentOrdersItJoinsTheLatest() {
         Instant t = Instant.parse("2026-08-20T10:00:00Z");
         Long first = confirmation("noreply@kettles.example", "8830", t);
         Long second = confirmation("noreply@kettles.example", "8831", t.plus(Duration.ofDays(1)));
         Long invoice = invoice("noreply@kettles.example", "3456789", t.plus(Duration.ofDays(2)));
-        assertNotEquals(orderOf(first), orderOf(invoice));
-        assertNotEquals(orderOf(second), orderOf(invoice));
+        assertNotEquals(orderOf(first), orderOf(second));
+        assertEquals(orderOf(second), orderOf(invoice));
     }
 
     @Test

@@ -41,6 +41,11 @@ right first time.
 Which emails make up one order is worked out from all the mail each time, in the order it was sent, and
 never from how the orders stood before. The same mail always gives the same orders.
 
+A shop's follow-up often names neither the order nor the parcel ("an update on your parcel"). It is given to
+the shop's recent order it fits best instead of starting an order of its own beside it, which nothing could
+ever finish. It stands alone only when a wrong guess could hide an order still coming: a "delivered" or
+"cancelled" that could be about several.
+
 ## Why Gmail's labelling is not trusted
 
 Some mail that reaches this service will not be an order — a filter that catches order confirmations

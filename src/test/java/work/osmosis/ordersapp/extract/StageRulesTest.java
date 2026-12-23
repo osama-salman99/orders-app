@@ -21,6 +21,12 @@ class StageRulesTest {
     }
 
     @Test
+    void aParcelThatArrivedAtTheCarrierIsOnItsWay() {
+        assertEquals(Stage.SHIPPED, StageRules.read(
+                "Update over je gadgets.example pakket: het is veilig aangekomen bij PostNL", ""));
+    }
+
+    @Test
     void aPackedOrderIsBeingPrepared() {
         assertEquals(Stage.PROCESSING, StageRules.read("Uw bestelling met nummer 12345678 is ingepakt",
                 "We hebben uw bestelling ingepakt en klaargezet voor verzending.\nOntvangen & Betaald Ingepakt Verzonden\n"));

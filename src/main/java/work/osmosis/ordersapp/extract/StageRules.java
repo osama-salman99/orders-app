@@ -36,6 +36,10 @@ public final class StageRules {
             "(?:bestelling|bestellingen|order|orders|pakket(?:je)?|pakketten|zending|package|parcel"
                     + "|shipment|artikelen|items?|aankoop|purchase|retour(?:zending)?|return|alterations?)";
 
+    /** How the subject of a till receipt puts it. */
+    private static final String TILL_RECEIPT =
+            "kassabon|winkelbon|store[- ]?receipt|receipt\\s+for\\s+your\\s+visit";
+
     /**
      * Subjects that settle the reading before anything else is asked, because a general word list
      * gets them wrong.
@@ -59,7 +63,7 @@ public final class StageRules {
             // A till receipt from a shop floor. The thing was carried out of the door, so it has
             // arrived — an in-store purchase that sits on the page as "Ordered" for ever and then
             // reports itself as having gone quiet is telling the reader nothing true.
-            new Signal(Stage.DELIVERED, compile("kassabon|winkelbon|store[- ]?receipt|receipt\\s+for\\s+your\\s+visit")));
+            new Signal(Stage.DELIVERED, compile(TILL_RECEIPT)));
 
     /**
      * Signals strong enough to be believed anywhere, including in the middle of a body: each one
@@ -217,6 +221,8 @@ public final class StageRules {
                             // shop's that the parcel exists. Both are the same news said differently:
                             // "Nieuw pakket van Coolblue", "Je pakket is nu bij PostNL".
                             + "|nieuw\\s+pakket\\s+van|is\\s+nu\\s+bij\\s+(?:postnl|dhl|dpd|ups|gls)"
+                            // "Your parcel has arrived safely at PostNL": with the carrier, not the reader.
+                            + "|aangekomen\\s+bij\\s+(?:postnl|dhl|dpd|ups|gls)"
                             // "It's coming", in the several ways this mailbox receives it.
                             + "|kom(?:t|en)\\s+eraan|binnenkort\\s+een\\s+pakket|" + THING + "\\s+is\\s+coming"
                             + "|will\\s+be\\s+with\\s+you|delivery\\s+time\\s+of\\s+your\\s+package"
@@ -286,7 +292,19 @@ public final class StageRules {
             "(?:purchased|bought)\\s+(?:an?\\s+)?(?:extra\\s+)?[^\\n]{0,40}?during\\s+the\\s+delivery"
                     + "|tijdens\\s+de\\s+(?:bezorging|levering)\\s+[^\\n]{0,40}?gekocht");
 
+    /** Bought on the shop floor and carried out of the door. */
+    private static final Pattern VISITED_THE_STORE = compile(
+            "thank\\s+you\\s+for\\s+visiting\\s+(?:our|the)\\s+(?:store|shop)"
+                    + "|bedankt\\s+voor\\s+(?:je|jouw|uw)\\s+bezoek\\s+aan\\s+(?:onze|de)\\s+winkel");
+    private static final Pattern A_TILL_RECEIPT = compile(TILL_RECEIPT);
+
     private StageRules() {}
+
+    /** Whether this is the receipt of something bought in the shop itself, so a purchase of its own. */
+    public static boolean isATillReceipt(String subject, String text) {
+        return subject != null && A_TILL_RECEIPT.matcher(subject).find()
+                || text != null && VISITED_THE_STORE.matcher(opening(text)).find();
+    }
 
     /** Whether the body says the purchase was made from the delivery crew at the door. */
     public static boolean boughtAtTheDoor(String text) {

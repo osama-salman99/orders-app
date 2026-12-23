@@ -106,13 +106,15 @@ class ShippingNoticeJoinsItsOrderTest {
     }
 
     @Test
-    void withTwoOrdersWaitingItStaysOnItsOwn() {
+    void withTwoOrdersWaitingEachGetsAParcel() {
         Instant t = Instant.parse("2026-06-20T10:00:00Z");
         Long first = confirmation("noreply@rugs.example", "7730", t);
         Long second = confirmation("noreply@rugs.example", "7731", t.plus(Duration.ofDays(1)));
         Long notice = trackAndTrace("noreply@rugs.example", "3SRUGS100000003", t.plus(Duration.ofDays(2)));
-        assertNotEquals(orderOf(first), orderOf(notice));
-        assertNotEquals(orderOf(second), orderOf(notice));
+        Long other = trackAndTrace("noreply@rugs.example", "3SRUGS100000008", t.plus(Duration.ofDays(3)));
+        assertNotEquals(orderOf(first), orderOf(second));
+        assertEquals(orderOf(second), orderOf(notice));
+        assertEquals(orderOf(first), orderOf(other));
     }
 
     @Test

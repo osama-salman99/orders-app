@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -39,6 +40,12 @@ import work.osmosis.ordersapp.extract.TrackingNumber;
  * Because that is a transitive relation, an email can come along that joins two orders previously
  * thought separate: a carrier's notice quoting two tracking numbers does exactly it.
  *
+ * <p>Plenty of mail states nothing at all: "Your parcel has reached the carrier", with no number and
+ * no parcel. Such a follow-up is about a purchase the shop has already written about, so it is given
+ * to the shop's order it fits best and does not begin a new one. Beginning one is the worse mistake:
+ * nothing can ever finish an order made of a passing remark, so it waits on the page for ever beside
+ * the real one. Only a purchase, a till receipt, or news with no recent order to go to starts an order.
+ *
  * <p>What the reader marked and what a carrier's tracking page answered play no part here. They say
  * how an order is doing, never which emails it is made of.
  */
@@ -53,6 +60,18 @@ final class OrderGrouping {
     /** A subject that says the email is an invoice. */
     private static final Pattern AN_INVOICE =
             Pattern.compile("\\b(?:invoice|factuur)\\b", Pattern.CASE_INSENSITIVE);
+
+    /** How long after an order began a follow-up that names nothing may still be about it. */
+    private static final Duration RECENT = Duration.ofDays(30);
+
+    /** The same for an order still not finished: a pre-order can be months on its way. */
+    private static final Duration LONG_UNDER_WAY = Duration.ofDays(90);
+
+    /** A second email about a delivery comes within this. */
+    private static final Duration JUST_DELIVERED = Duration.ofDays(1);
+
+    /** The rest of an order that comes in parts follows its first part within this. */
+    private static final Duration NEXT_PART = Duration.ofDays(7);
 
     /** One order: its emails as sent, and everything they claim between them. */
     static final class Group {
@@ -79,6 +98,15 @@ final class OrderGrouping {
             return claims.stream().anyMatch(claim -> claim.startsWith("track:"));
         }
 
+        /**
+         * Known to be something that was bought: it has the shop's number, or an email that placed it.
+         * Many a small shop's confirmation has no number in it.
+         */
+        private boolean isAPurchase() {
+            return hasNumber() || emails.stream()
+                    .anyMatch(email -> email.getStage() == Stage.ORDERED && !isAnInvoice(email));
+        }
+
         private Stage stage() {
             return stageFrom(emails);
         }
@@ -90,6 +118,13 @@ final class OrderGrouping {
         /** Begun no longer than this before the moment given. */
         private boolean beganWithin(Duration before, Instant sent) {
             return began() != null && !began().isBefore(sent.minus(before)) && !began().isAfter(sent);
+        }
+
+        /** Whether an email from no longer than this before the moment given said it was delivered. */
+        private boolean deliveredWithin(Duration before, Instant sent) {
+            return stage() == Stage.DELIVERED && emails.stream()
+                    .anyMatch(email -> email.getStage() == Stage.DELIVERED && sentAt(email) != null
+                            && !sentAt(email).isBefore(sent.minus(before)));
         }
     }
 
@@ -147,7 +182,8 @@ final class OrderGrouping {
         matched.addAll(sharingTheCarriersReference(email));
         Group home = null;
         if (matched.isEmpty()) {
-            boolean saysNothing = wanted.stream().allMatch(claim -> claim.startsWith("solo:"));
+            boolean saysNothing = wanted.stream().allMatch(claim -> claim.startsWith("solo:"))
+                    && !StageRules.isATillReceipt(email.getSubject(), email.getBodyText());
             home = openOrderOfTheShop(email);
             if (home == null && saysNothing) {
                 home = theOrderJustPlaced(email);
@@ -159,7 +195,10 @@ final class OrderGrouping {
                 home = theReturnJustRegistered(email, wanted);
             }
             if (home == null) {
-                home = theOrderThisInvoiceIsFor(email, wanted);
+                home = theOrderThisInvoiceIsFor(email, wanted, saysNothing);
+            }
+            if (home == null && !saysNothing) {
+                home = theOrderConfirmedWithoutANumber(email);
             }
         }
         if (home == null) {
@@ -361,13 +400,16 @@ final class OrderGrouping {
      * <p>Many shops send a second note minutes after the confirmation — "Thank you for your order!",
      * "Your package is shipping tomorrow" — that names neither the order nor a parcel. On its own it
      * became an order of its own, a blank twin of the real one next to it. So it joins the shop's
-     * order with a number that began in the three hours before it, but only when there is exactly
-     * one: two orders placed at the same shop that close together leave it on its own, because
-     * nothing says which of the two it is about.
+     * order with a number that began in the three hours before it, the latest if there are several:
+     * a second purchase minutes after the first gets its own note, right after its own confirmation.
+     * News that a parcel has left or arrived is no such note; {@link #theOrderUnderWay} places that.
      */
     private Group theOrderJustPlaced(ReceivedEmail email) {
-        return theOneOrderOfTheShop(email, order -> order.hasNumber()
-                && order.beganWithin(Duration.ofHours(3), sentAt(email)));
+        if (email.getStage() != null && email.getStage().rank() > Stage.PROCESSING.rank()) {
+            return null;
+        }
+        return latest(ordersOfTheShop(email, order -> order.hasNumber()
+                && order.beganWithin(Duration.ofHours(3), sentAt(email))));
     }
 
     /**
@@ -391,30 +433,94 @@ final class OrderGrouping {
     }
 
     /**
-     * The order a shop's numberless news about the delivery is about.
+     * The order a shop's follow-up is about, when it names neither the order nor a parcel.
      *
-     * <p>Some shops write "Your order is on its way", "Your order is ready to be picked up" or "Your
-     * order was delivered" with neither the order number nor the parcel in them, and a pre-order note
-     * that the thing will ship in April is the same. Each would be an order of its own beside the real
-     * one, which never heard its parcel had moved. So such an email joins the
-     * shop's order that was under way when it was sent: begun in the 30 days before, known by a
-     * number or a parcel, and not yet delivered, returned or cancelled by then. "Delivered" is only
-     * believed of an order that was out for delivery or waiting at a pickup point, so an in-store
-     * receipt (a "kassabon", read as delivered) never lands on a parcel still travelling. Two
-     * orders under way at once leave it on its own.
+     * <p>Some shops write "Your order is on its way", "Your order was delivered" or, in their own
+     * words, "An update on your parcel: it reached the carrier safely" with nothing in them that says
+     * which order. The candidates are the shop's purchases and parcels begun in the 30 days before
+     * it, or, when there are none, those begun in the 90 days before and still not finished. What the
+     * email says decides among them:
+     *
+     * <ul>
+     *   <li>On its way, in any sense: an order not finished yet, and rather one for which this is the
+     *       next step than one that is further back or has heard it already. The latest, if several
+     *       fit. Failing those, the one delivered in the week before, because an order can come in
+     *       parts and a shop's mail can trail the carrier's.
+     *   <li>Delivered: the order out for delivery or waiting at a pickup point, or the one said to be
+     *       delivered that same day, or else the only one under way. A wrong guess here would hide an
+     *       order that is still coming, and an email on its own that says "delivered" is not waiting
+     *       for anything.
+     *   <li>Cancelled: the only one that has not left the shop, for the same reason.
+     *   <li>Nothing the rules can read: the latest one not finished yet, or else the latest. It changes
+     *       nothing about the order, so the choice costs nothing. With a price or items in it, it may be
+     *       a purchase the rules did not recognise, and stays on its own.
+     * </ul>
      */
     private Group theOrderUnderWay(ReceivedEmail email) {
+        Stage said = email.getStage() == null ? Stage.UNKNOWN : email.getStage();
+        Instant sent = sentAt(email);
+        List<Group> known = ordersOfTheShop(email, order -> order.beganWithin(LONG_UNDER_WAY, sent)
+                && (order.isAPurchase() || order.hasParcel()));
+        List<Group> begunLately = known.stream().filter(order -> order.beganWithin(RECENT, sent)).toList();
+        List<Group> recent = begunLately.isEmpty() ? unfinished(known) : begunLately;
+        List<Group> open = unfinished(recent);
+        if (isMoving(said)) {
+            return firstOf(
+                    open.stream().filter(order -> order.stage().rank() < said.rank())
+                            .max(Comparator.comparing((Group order) -> order.stage().rank())
+                                    .thenComparing(order -> order.emails.get(0), AS_SENT))
+                            .orElse(null),
+                    latest(open),
+                    latest(deliveredWithin(NEXT_PART, sent, recent)));
+        }
+        if (said == Stage.DELIVERED) {
+            List<Group> arriving = open.stream()
+                    .filter(order -> order.stage() == Stage.OUT_FOR_DELIVERY
+                            || order.stage() == Stage.READY_FOR_PICKUP)
+                    .toList();
+            if (arriving.size() > 1) {
+                return null;
+            }
+            return firstOf(only(arriving),
+                    latest(deliveredWithin(JUST_DELIVERED, sent, recent)),
+                    only(open),
+                    latest(deliveredWithin(NEXT_PART, sent, recent)));
+        }
+        if (said == Stage.CANCELLED) {
+            return only(open.stream().filter(order -> order.stage().rank() < Stage.SHIPPED.rank()).toList());
+        }
+        if (said == Stage.UNKNOWN && isBlank(email.getTotal()) && isBlank(email.getItemSummary())) {
+            return firstOf(latest(open), latest(recent));
+        }
+        return null;
+    }
+
+    private static List<Group> unfinished(List<Group> orders) {
+        return orders.stream().filter(order -> !order.stage().finished()).toList();
+    }
+
+    private static List<Group> deliveredWithin(Duration before, Instant sent, List<Group> orders) {
+        return orders.stream().filter(order -> order.deliveredWithin(before, sent)).toList();
+    }
+
+    /**
+     * The order a shop's email is about when the email has a number and the confirmation had none.
+     *
+     * <p>A small shop may confirm with "Thank you for your order" and nothing more, and put the number
+     * only in the mail that says the parcel has left. The two share nothing, so the purchase would show
+     * twice. News that is not itself a purchase joins the shop's latest order begun in the 30 days
+     * before that was confirmed without a number, has no parcel and is not finished.
+     */
+    private Group theOrderConfirmedWithoutANumber(ReceivedEmail email) {
         Stage said = email.getStage();
-        if (!isMoving(said) && said != Stage.DELIVERED) {
+        if (!isMoving(said) && said != Stage.DELIVERED && said != Stage.CANCELLED
+                || StageRules.isATillReceipt(email.getSubject(), email.getBodyText())
+                || isBoughtAtTheDoor(email)) {
             return null;
         }
-        return theOneOrderOfTheShop(email, order -> {
-            Stage then = order.stage();
-            return order.beganWithin(Duration.ofDays(30), sentAt(email))
-                    && (order.hasNumber() || order.hasParcel())
-                    && !then.finished()
-                    && (said != Stage.DELIVERED || then == Stage.OUT_FOR_DELIVERY || then == Stage.READY_FOR_PICKUP);
-        });
+        return latest(ordersOfTheShop(email, order -> order.beganWithin(RECENT, sentAt(email))
+                && order.isAPurchase() && !order.hasNumber() && !order.hasParcel()
+                && !order.stage().finished()));
     }
 
     /**
@@ -426,8 +532,8 @@ final class OrderGrouping {
      * messages about the parcel, and nothing ties either to the purchase: one purchase stands on the
      * page twice, once as an order that never moved and once as a parcel from nowhere. So such a notice
      * joins the shop's order that was still waiting for a parcel when it was sent: begun in the 30
-     * days before, known by a number, with no parcel of its own yet and not finished by then. Exactly
-     * one, or it stays where it is.
+     * days before, known to be a purchase, with no parcel of its own yet and not finished by then. The
+     * latest, if several are waiting: the next notice then goes to the other.
      *
      * <p>Unlike the joins above, this one is also tried when the parcel already has company, because
      * the carrier's mail about it may well have come first. That company may only be the carrier's:
@@ -442,11 +548,11 @@ final class OrderGrouping {
         if (!isMoving(email.getStage()) || !bringsAParcel || namesAnOrder || spokenFor) {
             return null;
         }
-        return theOneOrderOfTheShop(email, order -> !matched.contains(order)
-                && order.hasNumber()
-                && order.beganWithin(Duration.ofDays(30), sentAt(email))
+        return latest(ordersOfTheShop(email, order -> !matched.contains(order)
+                && order.isAPurchase()
+                && order.beganWithin(RECENT, sentAt(email))
                 && !order.hasParcel()
-                && !order.stage().finished());
+                && !order.stage().finished()));
     }
 
     private static boolean isBoughtAtTheDoor(ReceivedEmail email) {
@@ -481,37 +587,68 @@ final class OrderGrouping {
      * It would be a second order beside the real one: no items, no price, no delivery day,
      * and nothing that could ever finish it. So an invoice that brings no news and no parcel joins
      * the shop's order begun in the 30 days before it, whatever stage that order is in, because an
-     * invoice comes as readily after the delivery as before. Exactly one, or it stays on its own:
-     * an invoice is sometimes the only email a purchase ever sends, and with two recent orders
-     * nothing says which it is for.
+     * invoice comes as readily after the delivery as before. With several, it goes to the one of the
+     * same amount, or else the latest.
      *
-     * <p>An invoice worded as "the invoice for your order …" is left out on purpose. It reads as an
-     * order being placed and states the order's own number, so it either found its order already
-     * or is a purchase of its own.
+     * <p>An invoice worded as "the invoice for your order …" reads as an order being placed. When it
+     * states a number, that is the order's own, so it either found its order already or is a purchase
+     * of its own. When it states none at all, it is paperwork like the other.
      */
-    private Group theOrderThisInvoiceIsFor(ReceivedEmail email, Set<String> wanted) {
-        if (email.getStage() != Stage.UNKNOWN || email.getSubject() == null
-                || !AN_INVOICE.matcher(email.getSubject()).find()
+    private Group theOrderThisInvoiceIsFor(ReceivedEmail email, Set<String> wanted, boolean saysNothing) {
+        if (!isAnInvoice(email) || !saysNothing && email.getStage() != Stage.UNKNOWN
                 || wanted.stream().anyMatch(claim -> claim.startsWith("track:"))) {
             return null;
         }
         // An order some email has said something about. One made of nothing but an earlier invoice is
         // not it, or a monthly bill would chain every month onto the last.
-        return theOneOrderOfTheShop(email, order -> order.hasNumber()
+        List<Group> recent = ordersOfTheShop(email, order -> order.isAPurchase()
                 && order.stage() != Stage.UNKNOWN
-                && order.beganWithin(Duration.ofDays(30), sentAt(email)));
+                && order.beganWithin(RECENT, sentAt(email)));
+        return firstOf(
+                latest(recent.stream().filter(order -> !isBlank(email.getTotal()) && order.emails.stream()
+                        .anyMatch(other -> email.getTotal().equals(other.getTotal()))).toList()),
+                latest(recent));
     }
 
-    /** The shop's order that fits, when exactly one does: with two, nothing says which it is. */
+    private static boolean isAnInvoice(ReceivedEmail email) {
+        return email.getSubject() != null && AN_INVOICE.matcher(email.getSubject()).find();
+    }
+
+    private static boolean isBlank(String text) {
+        return text == null || text.isBlank();
+    }
+
+    /** The shop's order that fits, when exactly one does. */
     private Group theOneOrderOfTheShop(ReceivedEmail email, Predicate<Group> fits) {
+        return only(ordersOfTheShop(email, fits));
+    }
+
+    /**
+     * The orders of the shop that sent this email which fit. None for a carrier: it names no shop. A
+     * shipping service writes under a key of its own, so any email of the order may be the one that
+     * shares it.
+     */
+    private List<Group> ordersOfTheShop(ReceivedEmail email, Predicate<Group> fits) {
         if (email.isFromCarrier() || email.getShopKey() == null || sentAt(email) == null) {
-            return null;
+            return List.of();
         }
-        List<Group> candidates = groups.stream()
-                .filter(order -> email.getShopKey().equals(order.shopKey()))
+        return groups.stream()
+                .filter(order -> order.emails.stream().anyMatch(other -> !other.isFromCarrier()
+                        && email.getShopKey().equals(other.getShopKey())))
                 .filter(fits)
                 .toList();
-        return candidates.size() == 1 ? candidates.get(0) : null;
+    }
+
+    private static Group only(List<Group> orders) {
+        return orders.size() == 1 ? orders.get(0) : null;
+    }
+
+    private static Group latest(List<Group> orders) {
+        return orders.stream().max(Comparator.comparing((Group order) -> order.emails.get(0), AS_SENT)).orElse(null);
+    }
+
+    private static Group firstOf(Group... choices) {
+        return Arrays.stream(choices).filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     /** On its way to the reader in some sense, and not there yet. */
