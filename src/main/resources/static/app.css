@@ -1,13 +1,14 @@
 /*
  * Parcel labels on a sorting-hall floor.
  *
- * Every order is a white slip with black ink on it, the way a shipping label is: the one surface on
- * a parcel that is made to be read at a glance. The page around them is the cool grey of the floor
- * they are sorted on, so the slips stand off it without needing shadows or borders to do so.
+ * Every order is a slip with dark ink on it, the way a shipping label is: the one surface on a parcel
+ * that is made to be read at a glance. The page around them is the cool grey of the floor they are
+ * sorted on. Four steps of that grey, each one visible: the floor, a finished order lying flat on it,
+ * an open order standing off it (frame and shadow), and what floats above everything.
  *
  * Colour is only ever a state. Blue is moving, green arrived, red something is wrong, grey finished
- * without arriving. The single exception is the yellow tape across the list that marks today — the
- * one decorative thing on the page, and even that is doing a job: it is where the page rests.
+ * without arriving. The single exception is the yellow of the tape: the strip across the list that marks
+ * today, where the page rests, and the one button an order's page is there for.
  *
  * The type is Archivo throughout, one family used at two widths. Its condensed heavy cut carries
  * the dates and the headings the way a label printer's numerals do; its normal width is the text.
@@ -25,24 +26,57 @@
 :root {
     color-scheme: light;
 
-    --floor: #e6e9ed;
+    /* Surfaces, deepest first. --well is a block set into a slip. */
+    --floor: #d5dbe2;
+    --slip-quiet: #edf0f3;
     --slip: #ffffff;
-    --slip-quiet: #f5f6f8;
-    --ink: #15181c;
-    /* On --slip this is 7:1 and on --floor 5.9:1, so secondary text is still comfortably readable. */
-    --ink-2: #4f5761;
-    --rule: #dde1e6;
-    --rule-strong: #c3c9d0;
+    --well: #e4e8ed;
+    --button: #f3f5f8;
+    --raised: #ffffff;
+    --slip-trouble: #fcefee;
+    --edge: #b1bac4;
+    --edge-control: #8d97a3;
+    --rule: #d9dee4;
+    --stop-off: #c0c8d1;
+    --lift: 0 1px 2px rgba(35, 48, 66, 0.10), 0 4px 12px rgba(35, 48, 66, 0.08);
+    --lift-raised: 0 1px 2px rgba(35, 48, 66, 0.16), 0 6px 16px rgba(35, 48, 66, 0.16), 0 16px 36px rgba(35, 48, 66, 0.14);
 
-    --moving: #1d5bd6;
-    --done: #17784a;
-    --trouble: #c23128;
-    --stopped: #69717b;
+    --ink: #15181c;
+    /* The one muted grey: 5.8:1 on the floor, more on every slip. */
+    --ink-2: #49515b;
+
+    --moving: #1a54c8;
+    --done: #136a40;
+    --trouble: #b32a21;
+    --stopped: #5f6771;
 
     --tape: #f6c945;
     --tape-ink: #2b2200;
+    --toast: #22272e;
+    --toast-ink: #ffffff;
 
-    --focus: #1d5bd6;
+    --focus: #1a54c8;
+
+    /* Corners: pictures, controls and small rows, cards. */
+    --r-s: 8px;
+    --r-m: 12px;
+    --r-l: 18px;
+
+    /* Type: five sizes, three weights. */
+    --t-1: 13px;
+    --t-2: 15px;
+    --t-3: 17px;
+    --t-4: 24px;
+    --t-5: 34px;
+    --w-strong: 650;
+    --w-head: 850;
+
+    /* Motion: a press, a small change, a screen or a panel; one curve for what arrives, one for what leaves. */
+    --press: 0.11s;
+    --change: 0.18s;
+    --screen: 0.28s;
+    --arrive: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --leave: cubic-bezier(0.4, 0, 1, 1);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -50,22 +84,33 @@
         color-scheme: dark;
 
         --floor: #1a1d21;
-        --slip: #262a30;
-        --slip-quiet: #22262b;
-        --ink: #eef0f3;
-        --ink-2: #a9b0b9;
-        --rule: #353a41;
-        --rule-strong: #4a5058;
+        --slip-quiet: #292d34;
+        --slip: #333943;
+        --well: #242830;
+        --button: #414955;
+        --raised: #434b57;
+        --slip-trouble: #48353b;
+        --edge: #505966;
+        --edge-control: #6d7886;
+        --rule: #464e5a;
+        --stop-off: #59626f;
+        --lift: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.28), 0 4px 12px rgba(0, 0, 0, 0.18);
+        --lift-raised: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 2px 4px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.42);
 
-        --moving: #86aefc;
-        --done: #6fcf98;
-        --trouble: #ff8a7d;
-        --stopped: #a1a8b1;
+        --ink: #eef0f3;
+        --ink-2: #b4bbc4;
+
+        --moving: #93b7ff;
+        --done: #7ad6a1;
+        --trouble: #ff9f94;
+        --stopped: #a9b0b9;
 
         --tape: #e8b93a;
         --tape-ink: #1d1600;
+        --toast: #434b57;
+        --toast-ink: #eef0f3;
 
-        --focus: #86aefc;
+        --focus: #93b7ff;
     }
 }
 
@@ -85,8 +130,9 @@ body {
     background: var(--floor);
     color: var(--ink);
     font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
-    font-size: 16px;
+    font-size: var(--t-2);
     line-height: 1.45;
+    letter-spacing: -0.004em;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
 }
@@ -98,7 +144,6 @@ a {
 :focus-visible {
     outline: 3px solid var(--focus);
     outline-offset: 2px;
-    border-radius: 4px;
 }
 
 button {
@@ -172,7 +217,6 @@ button {
     margin: 0 -16px;
     padding: 12px 16px;
     background: var(--floor);
-    border-bottom: 1px solid var(--rule-strong);
 }
 
 .barline {
@@ -185,9 +229,9 @@ button {
 
 .brand {
     margin: 0 auto 0 0;
-    font-size: 28px;
+    font-size: var(--t-5);
     line-height: 1;
-    font-weight: 850;
+    font-weight: var(--w-head);
     font-stretch: 70%;
     letter-spacing: -0.01em;
 }
@@ -206,13 +250,13 @@ button {
     width: 100%;
     height: 44px;
     padding: 0 14px;
-    border: 1px solid var(--rule-strong);
-    border-radius: 10px;
+    border: 1px solid var(--edge-control);
+    border-radius: var(--r-m);
     background: var(--slip);
     color: var(--ink);
-    /* 16px or iOS zooms the whole page the moment the field is touched. */
+    /* 16px or more, or iOS zooms the whole page the moment the field is touched. */
     font: inherit;
-    font-size: 16px;
+    font-size: var(--t-3);
 }
 
 .search input::placeholder {
@@ -234,7 +278,7 @@ button {
     top: 50%;
     transform: translateY(-50%);
     color: var(--ink-2);
-    font-size: 14px;
+    font-size: var(--t-1);
     pointer-events: none;
 }
 
@@ -246,32 +290,17 @@ button {
     gap: 8px;
     height: 44px;
     padding: 0 14px;
-    border: 1px solid var(--rule-strong);
-    border-radius: 10px;
-    background: var(--slip);
+    border: 1px solid var(--edge-control);
+    border-radius: var(--r-m);
+    background: var(--button);
     color: var(--ink);
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--t-2);
+    font-weight: var(--w-strong);
     white-space: nowrap;
     text-decoration: none;
     cursor: pointer;
 }
 
-.btn.is-on {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: var(--slip);
-}
-
-.btn .count {
-    font-weight: 500;
-    color: var(--ink-2);
-}
-
-.btn.is-on .count {
-    color: inherit;
-    opacity: 0.75;
-}
 
 .btn.quiet {
     border-color: transparent;
@@ -294,7 +323,7 @@ button {
     display: grid;
     grid-template-columns: 64px minmax(0, 1fr);
     gap: 0 14px;
-    padding: 10px 0;
+    padding: 12px 0;
 }
 
 .daymark {
@@ -308,54 +337,73 @@ button {
 }
 
 .daymark .dnum {
-    font-size: 40px;
-    font-weight: 850;
+    font-size: var(--t-5);
+    font-weight: var(--w-head);
     font-stretch: 62%;
     letter-spacing: -0.02em;
 }
 
 .daymark .dmon {
     margin-top: 4px;
-    font-size: 15px;
-    font-weight: 700;
+    font-size: var(--t-1);
+    font-weight: var(--w-strong);
 }
 
 .daymark .dwk {
     margin-top: 3px;
-    font-size: 14px;
+    font-size: var(--t-1);
     color: var(--ink-2);
 }
 
 /* "Tomorrow" and "Yesterday" are wider than the phone's 44px rail; the day number's condensed cut fits them. */
 .daymark .dwk.is-near {
     color: var(--ink);
-    font-weight: 700;
+    font-weight: var(--w-strong);
     font-stretch: 62%;
 }
 
 .daymark.is-undated {
-    font-size: 15px;
-    font-weight: 700;
+    font-size: var(--t-1);
+    font-weight: var(--w-strong);
     line-height: 1.2;
     padding-top: 12px;
 }
 
-.day.is-past .daymark .dnum {
+.day.is-past .daymark .dnum,
+.day.is-past .daymark .dmon {
     color: var(--ink-2);
+}
+
+/* A day whose orders are all over: its date is smaller too, no taller than one finished slip. */
+.day.is-over .daymark {
+    padding-top: 1px;
+}
+
+.day.is-over .daymark .dnum {
+    font-size: var(--t-4);
+}
+
+.day.is-over .daymark .dmon,
+.day.is-over .daymark .dwk {
+    margin-top: 2px;
 }
 
 .slips {
     display: grid;
+    /* Each slip its own height: stretched to the date beside it, a day's only order came out taller than the rest. */
+    align-content: start;
     gap: 8px;
 }
 
-/* One order. A white slip with the order on the left and its state and action on the right. */
+/* One order. A slip with the order on the left and its state on the right, standing off the floor. */
 .entry {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: stretch;
     background: var(--slip);
-    border-radius: 12px;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-l);
+    box-shadow: var(--lift);
     overflow: hidden;
 }
 
@@ -366,7 +414,7 @@ button {
     min-width: 0;
     padding: 14px 4px 14px 16px;
     text-decoration: none;
-    border-radius: 12px;
+    border-radius: calc(var(--r-l) - 1px);
 }
 
 .entrylink:focus-visible {
@@ -394,15 +442,15 @@ button {
 
 .entry .shop {
     display: block;
-    font-size: 18px;
-    font-weight: 750;
+    font-size: var(--t-3);
+    font-weight: var(--w-strong);
     line-height: 1.2;
 }
 
 .entry .what {
     margin: 3px 0 0;
     color: var(--ink);
-    font-size: 15px;
+    font-size: var(--t-2);
     line-height: 1.35;
 }
 
@@ -411,12 +459,12 @@ button {
     gap: 14px;
     margin-top: 6px;
     color: var(--ink-2);
-    font-size: 14px;
+    font-size: var(--t-2);
 }
 
 .entry .meta .amount {
     color: var(--ink);
-    font-weight: 650;
+    font-weight: var(--w-strong);
 }
 
 .entryside {
@@ -437,12 +485,13 @@ button {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    font-size: 14px;
-    font-weight: 650;
+    font-size: var(--t-2);
+    font-weight: var(--w-strong);
     color: var(--ink-2);
 }
 
-.status[hidden] {
+.status[hidden],
+.status:empty {
     display: none;
 }
 
@@ -475,10 +524,10 @@ button {
 }
 
 .steps i {
-    width: 18px;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--rule-strong);
+    width: 24px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--stop-off);
 }
 
 .steps i.is-on {
@@ -508,42 +557,47 @@ button {
 .status.is-missing,
 .status.is-late { color: var(--trouble); }
 
-/* Something is wrong with this one: the slip says so down its left edge. */
+/* Something is wrong with this one: the whole slip says so, in its frame and its fill. */
 .entry.is-late,
 .entry.is-missing {
-    box-shadow: inset 4px 0 0 var(--trouble);
+    border-color: color-mix(in srgb, var(--trouble) 70%, var(--slip));
+    background: var(--slip-trouble);
 }
 
 /* Finished orders are always there, at their own date, but faded so the open ones still lead.
-   Faded by size and tone, not by transparency: one quiet line each, its words in the secondary ink
-   (still 4.5:1 or better), the picture dimmed, and no button. Half-transparent rows failed contrast. */
+   Faded by size, tone and depth, not by transparency: a flat, low slip with no frame and no shadow, its
+   words in the secondary ink (still 4.5:1 or better) and its picture dimmed. It stays a slip of its own
+   all the same: its fill is a clear step off the floor. */
 .entry.is-settled {
     grid-template-columns: minmax(0, 1fr) auto;
     background: var(--slip-quiet);
-    border-radius: 10px;
+    border-color: transparent;
+    border-radius: var(--r-m);
+    box-shadow: none;
 }
 
 .entry.is-settled .entrylink {
     gap: 12px;
     padding: 8px 4px 8px 12px;
+    border-radius: calc(var(--r-m) - 1px);
 }
 
+/* Two lines tall, also for an order whose item is not known, so the finished slips share one height. */
 .entry.is-settled .entrywords {
-    min-height: 0;
+    min-height: 36px;
     gap: 1px;
 }
 
 /* The shop, and under it what was bought: the line that tells one order of a shop from the next. */
 .entry.is-settled .shop {
     color: var(--ink-2);
-    font-size: 16px;
-    font-weight: 650;
+    font-size: var(--t-2);
 }
 
 .entry.is-settled .what {
     margin: 0;
     color: var(--ink-2);
-    font-size: 14px;
+    font-size: var(--t-1);
     line-height: 1.3;
 }
 
@@ -551,9 +605,8 @@ button {
    only an order that ended some other way (sent back, called off) keeps its state in words. */
 .entry.is-settled .entryside .amount {
     color: var(--ink-2);
-    font-size: 14px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+    font-size: var(--t-2);
+    line-height: 1.2;   /* the shop's, so the two share a baseline */
     white-space: nowrap;
 }
 
@@ -573,7 +626,6 @@ button {
 .entry.is-settled .thumb {
     width: 32px;
     height: 32px;
-    border-radius: 6px;
 }
 
 .entry.is-settled .thumb img {
@@ -581,7 +633,7 @@ button {
 }
 
 .entry.is-settled .thumb .initial {
-    font-size: 16px;
+    font-size: var(--t-3);
 }
 
 .entry.is-settled .entryside {
@@ -590,13 +642,12 @@ button {
 }
 
 .entry.is-settled .status {
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--t-1);
     color: var(--ink-2);
 }
 
 /* What went wrong (signed out, no connection, the server away), under the head of either view: a strip
-   with a red left edge, and the one button that gets out of it beside the words. */
+   tinted red, and the one button that gets out of it beside the words. */
 .notice {
     flex: none;
     display: flex;
@@ -607,13 +658,13 @@ button {
     max-width: 728px;
     margin: 10px auto 0;
     padding: 10px 14px;
-    border: 1px solid color-mix(in srgb, var(--trouble) 34%, transparent);
-    border-left: 3px solid var(--trouble);
-    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--trouble) 60%, var(--slip));
+    border-radius: var(--r-m);
     background: color-mix(in srgb, var(--trouble) 10%, var(--slip));
     color: var(--ink);
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--t-2);
+    font-weight: var(--w-strong);
+    animation: fade-in var(--change) var(--arrive);
 }
 
 .notice[hidden] {
@@ -622,6 +673,10 @@ button {
 
 .notice.has-action {
     padding: 6px 6px 6px 14px;
+}
+
+.notice.has-action .btn {
+    border-radius: var(--r-s);
 }
 
 #detailview > .notice {
@@ -650,13 +705,20 @@ button {
     align-items: center;
     gap: 6px;
     padding: 4px 4px 4px 16px;
-    border-radius: 12px;
-    background: var(--ink);
-    color: var(--slip);
-    font-size: 15px;
-    font-weight: 600;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
-    animation: toast-in 0.18s ease-out;
+    border-radius: var(--r-m);
+    background: var(--toast);
+    color: var(--toast-ink);
+    font-size: var(--t-2);
+    font-weight: var(--w-strong);
+    box-shadow: var(--lift-raised);
+    animation: toast-in var(--change) var(--arrive);
+}
+
+/* It goes the way it came. */
+.toast.is-leaving {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+    transition: opacity var(--change) var(--leave), transform var(--change) var(--leave);
 }
 
 .toast[hidden] {
@@ -676,11 +738,10 @@ button {
     height: 44px;
     padding: 0 14px;
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--r-s);
     background: transparent;
     color: var(--tape);
     font: inherit;
-    font-weight: 750;
     cursor: pointer;
 }
 
@@ -692,18 +753,14 @@ button {
     from { opacity: 0; transform: translate(-50%, 8px); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .toast { animation: none; }
-}
-
 /* The square every row starts with: the shop's first letter, or the item's picture once it is in. */
 .thumb {
     position: relative;
     flex: none;
     width: 56px;
     height: 56px;
-    border-radius: 8px;
-    background: var(--floor);
+    border-radius: var(--r-s);
+    background: var(--well);
     border: 1px solid transparent;
     overflow: hidden;
     display: grid;
@@ -711,8 +768,8 @@ button {
 }
 
 .thumb .initial {
-    font-size: 26px;
-    font-weight: 850;
+    font-size: var(--t-4);
+    font-weight: var(--w-head);
     font-stretch: 70%;
     line-height: 1;
     color: var(--ink-2);
@@ -742,47 +799,41 @@ button {
 }
 
 .thumb.has-picture img {
-    animation: picture-in 0.2s ease;
+    animation: fade-in var(--change) var(--arrive);
 }
 
 .thumb.was-drawn img {
     animation: none;
 }
 
-@keyframes picture-in {
+@keyframes fade-in {
     from { opacity: 0; }
 }
 
-/* The one thing that can be done from the list. */
+/* A button on an order's page: quiet, a step lighter than the slip it sits on. */
 .mark {
     height: 44px;
-    padding: 0 12px;
-    border: 1px solid var(--rule-strong);
-    border-radius: 9px;
-    background: var(--slip);
+    padding: 0 16px;
+    border: 1px solid var(--edge-control);
+    border-radius: var(--r-m);
+    background: var(--button);
     color: var(--ink);
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--t-2);
+    font-weight: var(--w-strong);
     white-space: nowrap;
     cursor: pointer;
 }
 
-.mark.is-undo {
+/* The one answer the page is there for, in the colour of the tape: one to a page. */
+.mark.is-primary {
     border-color: transparent;
-    background: transparent;
-    color: var(--ink-2);
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    background: var(--tape);
+    color: var(--tape-ink);
 }
 
 .mark:disabled {
     opacity: 0.55;
     cursor: default;
-}
-
-.mark.is-bad {
-    border-color: var(--trouble);
-    color: var(--trouble);
 }
 
 /* Today, as a strip of packing tape laid across the list. Everything under it is still to come. */
@@ -791,7 +842,7 @@ button {
     display: flex;
     align-items: baseline;
     gap: 12px;
-    margin: 14px -8px;
+    margin: 16px -8px;
     padding: 9px 16px 10px;
     background: var(--tape);
     color: var(--tape-ink);
@@ -802,15 +853,15 @@ button {
 }
 
 .nowmark strong {
-    font-size: 22px;
+    font-size: var(--t-4);
     line-height: 1;
-    font-weight: 850;
+    font-weight: var(--w-head);
     font-stretch: 70%;
 }
 
 .nowmark span {
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--t-2);
+    font-weight: var(--w-strong);
 }
 
 .nowmark .aheadgroup {
@@ -820,10 +871,6 @@ button {
     gap: 8px;
 }
 
-.nowmark .ahead {
-    font-weight: 700;
-}
-
 /* Late or never came: the same deep red in both themes, white on it, so it reads on the yellow tape. */
 .nowmark .tapechip {
     align-self: center;
@@ -831,14 +878,18 @@ button {
     border-radius: 999px;
     background: #b3261e;
     color: #fff;
-    font-size: 14px;
-    font-weight: 700;
+    font-size: var(--t-1);
     white-space: nowrap;
 }
 
+/* A lone message sits in the middle of the room it has. */
 .empty {
-    padding: 48px 8px;
+    min-height: 100%;
+    display: grid;
+    place-items: center;
+    padding: 0 8px;
     color: var(--ink-2);
+    font-size: var(--t-3);
     text-align: center;
 }
 
@@ -856,7 +907,7 @@ button {
     min-height: 44px;
     margin-top: 12px;
     color: var(--ink-2);
-    font-weight: 600;
+    font-weight: var(--w-strong);
     text-decoration: none;
 }
 
@@ -877,9 +928,9 @@ button {
 
 .pagehead h1 {
     margin: 0;
-    font-size: 44px;
+    font-size: var(--t-5);
     line-height: 1;
-    font-weight: 850;
+    font-weight: var(--w-head);
     font-stretch: 66%;
     letter-spacing: -0.01em;
     overflow-wrap: anywhere;
@@ -887,17 +938,19 @@ button {
 
 .pagehead .status {
     margin-top: 10px;
-    font-size: 16px;
 }
 
-.pagehead .sub {
-    margin: 6px 0 0;
-    color: var(--ink-2);
+/* Every block of the page is a slip like the ones in the list. */
+.sheet,
+.parcel,
+.mails {
+    background: var(--slip);
+    border: 1px solid var(--edge);
+    border-radius: var(--r-l);
+    box-shadow: var(--lift);
 }
 
 .sheet {
-    background: var(--slip);
-    border-radius: 14px;
     padding: 20px;
     margin-bottom: 28px;
 }
@@ -905,14 +958,14 @@ button {
 .sheet .item {
     display: flex;
     gap: 16px;
-    align-items: flex-start;
+    align-items: center;
 }
 
 .sheet h2.title {
     margin: 0;
-    font-size: 20px;
+    font-size: var(--t-3);
     line-height: 1.3;
-    font-weight: 650;
+    font-weight: var(--w-strong);
     overflow-wrap: anywhere;
 }
 
@@ -920,20 +973,25 @@ button {
     flex: none;
     width: 96px;
     height: 96px;
-    border-radius: 10px;
+    border-radius: var(--r-s);
     background: #fff;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--edge);
     display: grid;
     /* A row of its own height, or a tall picture is cut off at the bottom instead of made to fit. */
     grid-template: 100% / 100%;
     place-items: center;
     overflow: hidden;
     opacity: 0;
-    transition: opacity 0.2s ease;
+    transition: opacity var(--change) var(--arrive);
 }
 
 .shot.is-ready {
     opacity: 1;
+}
+
+/* Drawn on this page before: there at once, not faded in a second time. */
+.shot.was-drawn {
+    transition: none;
 }
 
 .shot img {
@@ -942,19 +1000,27 @@ button {
     object-fit: contain;
 }
 
-/* The expected day, big: the one thing an order is opened to find out. */
+/* When it comes and how far along it is: what an order is opened to find out, set into the slip as one block. */
+.way {
+    margin-top: 16px;
+    padding: 14px;
+    border-radius: var(--r-m);
+    background: var(--well);
+}
+
+.way > :first-child {
+    margin-top: 0;
+}
+
 .whenbig {
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    margin: 18px 0 0;
-    padding: 16px 0 0;
-    border-top: 1px solid var(--rule);
 }
 
 .whenbig > .icon {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     margin-top: 2px;
     color: var(--ink-2);
 }
@@ -969,16 +1035,15 @@ button {
 
 .whenwords strong {
     flex: 1 0 100%;
-    font-size: 26px;
-    font-weight: 800;
-    font-stretch: 80%;
+    font-size: var(--t-4);
+    font-weight: var(--w-head);
+    font-stretch: 75%;
     line-height: 1.15;
     overflow-wrap: anywhere;
 }
 
 .whensub {
     color: var(--ink-2);
-    font-size: 15px;
 }
 
 .icon {
@@ -998,31 +1063,37 @@ button {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     list-style: none;
-    margin: 18px 0 0;
+    margin: 14px 0 0;
     padding: 0;
 }
 
 .track li {
-    padding-top: 10px;
-    border-top: 5px solid var(--rule);
-    border-radius: 3px 3px 0 0;
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--t-1);
     line-height: 1.25;
 }
 
-.track li.is-past,
-.track li.is-now {
-    border-top-color: var(--moving);
+.track li::before {
+    content: "";
+    display: block;
+    height: 5px;
+    margin-bottom: 8px;
+    border-radius: 3px;
+    background: var(--stop-off);
+}
+
+.track li.is-past::before,
+.track li.is-now::before {
+    background: var(--moving);
 }
 
 .track li.is-now {
     color: var(--moving);
-    font-weight: 750;
+    font-weight: var(--w-strong);
 }
 
-.track.is-arrived li {
-    border-top-color: var(--done);
+.track.is-arrived li::before {
+    background: var(--done);
 }
 
 .track.is-arrived li.is-now {
@@ -1036,7 +1107,7 @@ button {
 }
 
 .carriersaid .icon {
-    margin-top: 3px;
+    margin-top: 2px;
     color: var(--ink-2);
 }
 
@@ -1048,7 +1119,6 @@ button {
     gap: 8px 14px;
     margin-top: 16px;
     color: var(--ink-2);
-    font-size: 15px;
 }
 
 .fig {
@@ -1082,8 +1152,8 @@ button {
 
 .fig.total {
     color: var(--ink);
-    font-size: 17px;
-    font-weight: 750;
+    font-size: var(--t-3);
+    font-weight: var(--w-strong);
 }
 
 .sheet p {
@@ -1098,14 +1168,6 @@ button {
     align-items: center;
     gap: 8px 14px;
     margin-top: 16px;
-    padding-top: 16px;
-    border-top: 1px solid var(--rule);
-}
-
-.mark-row + .mark-row {
-    border-top: 0;
-    padding-top: 0;
-    margin-top: 10px;
 }
 
 /* The main answer for an order on its way, the width of the sheet and easy to reach. */
@@ -1116,15 +1178,11 @@ button {
 
 .mark-row.is-main + .more {
     margin-top: 4px;
-    padding-top: 0;
-    border-top: 0;
 }
 
 .mark-row.is-main .mark {
     width: 100%;
-    height: 50px;
-    font-size: 16px;
-    font-weight: 700;
+    height: 48px;
 }
 
 /* Two equal halves: plain 1fr columns grow to fit their words, so the longer label got the wider button. */
@@ -1143,8 +1201,7 @@ button {
 /* The question above its two answers, in the words of the list's own heading for such orders. */
 .mark-row.is-main .mark-ask {
     grid-column: 1 / -1;
-    font-size: 15px;
-    font-weight: 700;
+    font-weight: var(--w-strong);
     color: var(--ink);
 }
 
@@ -1163,9 +1220,7 @@ button {
 
 /* The answers, folded away under a quiet line of text. */
 .more {
-    margin-top: 16px;
-    padding-top: 10px;
-    border-top: 1px solid var(--rule);
+    margin-top: 8px;
 }
 
 .more > summary {
@@ -1175,8 +1230,7 @@ button {
     min-height: 44px;
     padding: 0;
     color: var(--ink-2);
-    font-size: 15px;
-    font-weight: 600;
+    font-weight: var(--w-strong);
     cursor: pointer;
     list-style: none;
 }
@@ -1192,33 +1246,32 @@ button {
     border-right: 2px solid currentColor;
     border-bottom: 2px solid currentColor;
     transform: translateY(-2px) rotate(45deg);
-    transition: transform 0.15s;
+    transition: transform var(--change) var(--arrive);
 }
 
-.more[open] > summary::after {
+.more[open]:not(.is-closing) > summary::after {
     transform: translateY(2px) rotate(-135deg);
 }
 
-.more > .mark-row {
-    margin-top: 6px;
-    padding-top: 0;
-    border-top: 0;
+.fold > .mark-row {
+    margin-top: 0;
+    padding-top: 6px;
 }
 
 /* Every button the same size: equal columns where they fit side by side, full width where not. */
-.more > .mark-row.is-rare {
+.fold > .mark-row.is-rare {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 10px;
 }
 
-.more > .mark-row.is-rare .mark {
+.fold > .mark-row.is-rare > .mark-row > .mark {
     width: 100%;
 }
 
 /* What a button has to say back, and the list of orders to choose from, span the whole row. */
-.more > .mark-row.is-rare .mark-note,
-.more > .mark-row.is-rare .picker {
+.fold > .mark-row.is-rare .mark-note,
+.fold > .mark-row.is-rare .picker {
     grid-column: 1 / -1;
 }
 
@@ -1231,45 +1284,20 @@ button {
     display: none;
 }
 
-.mark-row .mark {
-    height: 44px;
-    padding: 0 16px;
-    font-size: 15px;
-}
-
-/* Each answer in the colour of the state it leads to, so they can be told apart at a glance. */
-.mark.tone-done { --tone: var(--done); }
-.mark.tone-trouble { --tone: var(--trouble); }
-/* The grey of a stopped state is too pale for text on its own tint, so the button takes the darker ink. */
-.mark.tone-stopped { --tone: var(--ink-2); }
-.mark.tone-moving { --tone: var(--moving); }
-
-.mark-row .mark.is-toned:not(.is-undo) {
-    border-color: color-mix(in srgb, var(--tone) 45%, transparent);
-    background: color-mix(in srgb, var(--tone) 10%, var(--slip));
-    color: var(--tone);
-}
-
-.mark-row .mark.is-toned:not(.is-undo):active:not(:disabled) {
-    background: color-mix(in srgb, var(--tone) 20%, var(--slip));
-    transition: background 0.1s;
-}
-
-.mark-row .mark.is-undo {
-    border-color: var(--rule-strong);
-    background: var(--slip);
-    color: var(--ink);
-    text-decoration: none;
+/* The answer that says something went wrong is red; the others need no colour. */
+.mark.is-bad,
+.mark.tone-trouble {
+    border-color: color-mix(in srgb, var(--trouble) 70%, var(--slip));
+    color: var(--trouble);
 }
 
 .mark-note {
     color: var(--ink-2);
-    font-size: 15px;
 }
 
 .orderlink {
     color: var(--moving);
-    font-weight: 650;
+    font-weight: var(--w-strong);
     text-underline-offset: 3px;
 }
 
@@ -1279,10 +1307,9 @@ button {
 
 .section > h2 {
     margin: 0 0 10px;
-    font-size: 24px;
-    line-height: 1.1;
-    font-weight: 850;
-    font-stretch: 70%;
+    font-size: var(--t-3);
+    line-height: 1.2;
+    font-weight: var(--w-strong);
 }
 
 .parcel {
@@ -1291,17 +1318,15 @@ button {
     align-items: center;
     gap: 6px 14px;
     padding: 14px 16px;
-    background: var(--slip);
-    border-radius: 12px;
+    border-radius: var(--r-m);
     margin-bottom: 8px;
 }
 
 .parcel .carrier {
-    font-weight: 750;
+    font-weight: var(--w-strong);
 }
 
 .parcel .num {
-    font-size: 15px;
     color: var(--ink-2);
     letter-spacing: 0.02em;
     overflow-wrap: anywhere;
@@ -1315,15 +1340,15 @@ button {
     margin-block: -8px;
     padding: 0 4px;
     color: var(--moving);
-    font-weight: 650;
+    font-weight: var(--w-strong);
     text-underline-offset: 3px;
 }
 
-/* The emails, as the sequence they are: a line down the left with a stop for each message. */
+/* The emails, as the sequence they are: a line down the left with a stop for each message, on one slip. */
 .mails {
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 16px;
 }
 
 .mail {
@@ -1339,7 +1364,7 @@ button {
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--floor);
+    background: var(--slip);
     border: 2px solid var(--ink-2);
 }
 
@@ -1350,7 +1375,7 @@ button {
     top: 21px;
     bottom: 2px;
     width: 2px;
-    background: var(--rule-strong);
+    background: var(--stop-off);
 }
 
 /* The dot of an email that moved the order on takes the colour of where it moved it to. */
@@ -1382,7 +1407,11 @@ button {
 
 .mail.is-carrier.is-done .subj {
     color: var(--done);
-    font-weight: 600;
+    font-weight: var(--w-strong);
+}
+
+.mail:last-child {
+    padding-bottom: 0;
 }
 
 .mail:last-child::after {
@@ -1390,13 +1419,13 @@ button {
 }
 
 .mail .subj {
-    font-weight: 600;
+    font-weight: var(--w-strong);
     overflow-wrap: anywhere;
 }
 
 .mail .when {
     color: var(--ink-2);
-    font-size: 14px;
+    font-size: var(--t-1);
 }
 
 /* What the email changed: the new state, a delivery date, a parcel number — or nothing. */
@@ -1405,11 +1434,15 @@ button {
     flex-wrap: wrap;
     gap: 4px 16px;
     margin-top: 5px;
-    font-size: 14px;
+    font-size: var(--t-1);
+}
+
+.mail .changes .status {
+    font-size: var(--t-1);
 }
 
 .mail .change {
-    font-weight: 600;
+    font-weight: var(--w-strong);
     overflow-wrap: anywhere;
 }
 
@@ -1419,7 +1452,7 @@ button {
 }
 
 .skel {
-    border-radius: 6px;
+    border-radius: var(--r-s);
     background: var(--rule);
 }
 
@@ -1448,22 +1481,23 @@ button {
 .picker > .mark-note {
     margin: 4px 0 0;
     color: var(--ink);
-    font-weight: 600;
+    font-weight: var(--w-strong);
 }
 
+/* One order it could be: a block set into the slip. */
 .pick {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 14px;
-    border: 1px solid var(--rule-strong);
-    border-radius: 10px;
+    padding: 12px;
+    border: 1px solid transparent;
+    border-radius: var(--r-m);
+    background: var(--well);
     min-width: 0;
 }
 
 .pick.is-suggested {
     border-color: var(--moving);
-    box-shadow: inset 4px 0 0 var(--moving);
 }
 
 .pickwords {
@@ -1479,22 +1513,18 @@ button {
 }
 
 .picknum {
-    font-weight: 750;
+    font-weight: var(--w-strong);
     overflow-wrap: anywhere;
 }
 
-.pick .amount {
-    font-weight: 650;
-}
-
 .pick .mark-note {
-    font-size: 14px;
+    font-size: var(--t-1);
 }
 
 .pick .meta {
     margin-top: 2px;
     color: var(--ink-2);
-    font-size: 14px;
+    font-size: var(--t-1);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1503,12 +1533,13 @@ button {
 .pickwhy {
     margin-top: 4px;
     color: var(--moving);
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--t-1);
+    font-weight: var(--w-strong);
 }
 
 .pick .mark {
     flex: none;
+    border-radius: var(--r-s);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1519,7 +1550,7 @@ button {
 .entrylink,
 .btn,
 .mark {
-    transition: background-color 0.1s, transform 0.1s;
+    transition: background-color var(--press), transform var(--press);
 }
 
 .entrylink:active {
@@ -1527,16 +1558,15 @@ button {
 }
 
 .btn:active,
-.mark:not(.is-toned):not(.is-undo):active:not(:disabled) {
-    background: color-mix(in srgb, var(--ink) 9%, var(--slip));
+.mark:active:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 12%, var(--button));
     transform: scale(0.97);
 }
 
-.mark.is-toned:active:not(:disabled) {
-    transform: scale(0.97);
+.mark.is-primary:active:not(:disabled) {
+    background: color-mix(in srgb, var(--tape-ink) 14%, var(--tape));
 }
 
-.mark.is-undo:active:not(:disabled),
 .back:active,
 .more > summary:active,
 .orderlink:active,
@@ -1567,22 +1597,13 @@ button {
         border-color: var(--ink);
     }
 
-    .btn.is-on:hover {
-        opacity: 0.88;
-    }
-
-    .mark-row .mark.is-toned:not(.is-undo):hover:not(:disabled) {
-        border-color: var(--tone);
-        background: color-mix(in srgb, var(--tone) 16%, var(--slip));
+    .mark.is-primary:hover:not(:disabled) {
+        border-color: transparent;
+        background: color-mix(in srgb, #fff 18%, var(--tape));
     }
 
     .more > summary:hover {
         color: var(--ink);
-    }
-
-    .mark.is-undo:hover:not(:disabled) {
-        color: var(--ink);
-        border-color: transparent;
     }
 
     .back:hover {
@@ -1594,31 +1615,12 @@ button {
  * Narrow screens.
  * ------------------------------------------------------------------------- */
 
-@media (max-width: 560px) {
-    .brand {
-        font-size: 26px;
-    }
-}
-
 /* The timeline in a narrow column: the phone's, and the list column beside an open order on a wider screen. */
 @media (max-width: 560px), (min-width: 720px) and (min-height: 480.02px), (min-width: 1000.02px) {
 
     .day {
         grid-template-columns: 44px minmax(0, 1fr);
         gap: 0 10px;
-    }
-
-    .daymark .dnum {
-        font-size: 34px;
-    }
-
-    .daymark .dmon,
-    .daymark .dwk {
-        font-size: 13px;
-    }
-
-    .daymark.is-undated {
-        font-size: 13px;
     }
 
     /* The state moves under the order, where it can have the whole width. */
@@ -1647,17 +1649,9 @@ button {
         padding: 8px 10px 8px 4px;
     }
 
-    .entry.is-settled .shop {
-        font-size: 15px;
-    }
-
     .entry.is-settled .thumb {
         width: 28px;
         height: 28px;
-    }
-
-    .entry .shop {
-        font-size: 17px;
     }
 
     .thumb {
@@ -1665,26 +1659,20 @@ button {
         height: 48px;
     }
 
-    .thumb .initial {
-        font-size: 22px;
-    }
-
     .nowmark {
         flex-wrap: wrap;
-        gap: 2px 10px;
-        margin: 14px -6px;
+        gap: 4px 10px;
+        margin: 16px -6px;
     }
 
-    .nowmark .ahead {
-        font-size: 14px;
+    /* With its red chips the count has a line of its own, under the day rather than off to the right. */
+    .nowmark .aheadgroup:has(.tapechip) {
+        flex: 1 0 100%;
+        margin-left: 0;
     }
 }
 
 @media (max-width: 560px) {
-    .pagehead h1 {
-        font-size: 38px;
-    }
-
     .sheet {
         padding: 16px;
     }
@@ -1696,7 +1684,7 @@ button {
 }
 
 /* ---------------------------------------------------------------------------
- * Motion. Only in answer to something the reader did, plus the tape going down once.
+ * Motion. Only in answer to something the reader did.
  * ------------------------------------------------------------------------- */
 
 @keyframes slide-from-right {
@@ -1709,8 +1697,8 @@ button {
     to { opacity: 1; transform: none; }
 }
 
-.slide-from-right { animation: slide-from-right 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
-.slide-from-left { animation: slide-from-left 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.slide-from-right { animation: slide-from-right var(--screen) var(--arrive); }
+.slide-from-left { animation: slide-from-left var(--screen) var(--arrive); }
 
 /* The switch between the timeline and an order, as the pictures of a view transition (index.html,
    swapViews): the page as a whole slides, the badge stays put on its own layer. */
@@ -1722,30 +1710,6 @@ html.tx #osmosis-ver { view-transition-name: tx-badge; }
 @keyframes tx-hold { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes tx-out { to { opacity: 0; transform: translateX(var(--dx)); } }
 @keyframes tx-in { from { opacity: 0; transform: translateX(var(--dx)); } }
-
-@keyframes settled-in {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: none; }
-}
-
-.entry.arriving {
-    animation: settled-in 0.26s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-}
-
-.entry.leaving {
-    opacity: 0;
-    transition: opacity 0.14s ease;
-}
-
-/* Pressed down from one end, the way tape is laid: once, when the list first appears. */
-@keyframes tape-down {
-    from { clip-path: polygon(0 8%, 1.2% 0, 1.2% 0, 1.2% 14%, 1.2% 50%, 1.2% 86%, 1.2% 100%,
-                              1% 100%, 0 90%, 0.8% 50%); }
-}
-
-.nowmark.is-laying {
-    animation: tape-down 0.5s cubic-bezier(0.3, 0.8, 0.3, 1) 0.1s backwards;
-}
 
 @media (prefers-reduced-motion: reduce) {
     *,
@@ -1841,12 +1805,11 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
         display: none;
     }
 
-    /* As tall as the list's bar, so the rule under each runs on at one height across the screen. */
+    /* As tall as the list's bar, so what is under each starts at one height across the screen. */
     .pagehead {
         margin: 0;
         padding: 12px 0;
-        min-height: 123px;
-        border-bottom: 1px solid var(--rule-strong);
+        min-height: 122px;
     }
 
     #detailview > .notice {
@@ -1854,12 +1817,13 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
     }
 
     #detailpage {
-        padding-top: 18px;
+        padding-top: 16px;
     }
 
     /* The order open on the right, ringed in the list. */
     .entry.is-open {
-        box-shadow: inset 0 0 0 2px var(--ink);
+        border-color: var(--ink);
+        box-shadow: inset 0 0 0 1px var(--ink);
     }
 }
 
@@ -1894,17 +1858,14 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
     .bar .controls { flex: 1 1 0; min-width: 0; margin: 0; }
     .bar #todaybtn { order: 1; }
     .bar .notice { order: 2; flex: 1 0 100%; max-width: none; }
-    .pagehead { display: flex; align-items: center; gap: 16px; min-height: 69px; }
-    .pagehead h1 { min-width: 0; font-size: 36px; }
+    .pagehead { display: flex; align-items: center; gap: 16px; min-height: 68px; }
+    .pagehead h1 { min-width: 0; }
     .pagehead .status { margin: 0; flex: none; }
 
     /* The order's picture over its name, as large as the column, so a short order does not leave half a screen empty. */
     .sheet { padding: 24px; }
-    .sheet .item { flex-direction: column; }
-    .shot { width: 100%; height: clamp(140px, 27vh, 280px); }
-    .sheet h2.title { font-size: 22px; }
-    .whenwords strong { font-size: 28px; }
-    .track li { font-size: 14px; }
+    .sheet .item { flex-direction: column; align-items: flex-start; }
+    .shot { width: 100%; height: clamp(140px, 27vh, 280px); border-radius: var(--r-m); }
 }
 
 html { --z: 1; }
@@ -1948,7 +1909,7 @@ html { --z: 1; }
     .barline { max-width: none; }
     .bar > .barline:first-child { height: 44px; }
     .bar .controls { margin: 0; }
-    .brand, .pagehead h1 { font-size: 26px; }
+    .brand, .pagehead h1 { font-size: var(--t-4); }
     .bar .notice, #detailview > .notice { max-width: none; margin: 0 0 8px; }
 
     /* The buttons by the thumb: one size, a picture over a word. */
@@ -1960,9 +1921,10 @@ html { --z: 1; }
         height: 58px;
         margin: 0;
         padding: 0;
-        border: 1px solid var(--rule-strong);
-        border-radius: 16px;
-        background: var(--slip);
+        border: 1px solid var(--edge);
+        border-radius: var(--r-l);
+        background: var(--raised);
+        box-shadow: var(--lift-raised);
         color: var(--ink);
     }
     #todaybtn, .back, .search {
@@ -1971,8 +1933,9 @@ html { --z: 1; }
         align-items: center;
         justify-content: center;
         gap: 4px;
-        font-size: 12px;
-        font-weight: 650;
+        font-size: var(--t-1);
+        font-weight: var(--w-strong);
+        font-stretch: 88%;
         line-height: 1;
     }
     .railicon { display: block; width: 22px; height: 22px; }
@@ -1989,10 +1952,12 @@ html { --z: 1; }
         width: auto;
         height: 40px;
         border: 0;
-        border-radius: 10px;
+        border-radius: var(--r-m);
+        background: none;
+        box-shadow: none;
     }
     .search:focus-within input, .search:has(input:not(:placeholder-shown)) input {
-        border: 1px solid var(--rule-strong);
+        border: 1px solid var(--edge-control);
         background: var(--slip);
         opacity: 1;
         cursor: text;
@@ -2002,27 +1967,26 @@ html { --z: 1; }
 
     /* The list: the date, the shop, what was bought and what it cost, on one line. */
     .timeline { padding-top: 0; }
-    .day { grid-template-columns: 74px minmax(0, 1fr); gap: 0 14px; padding: 3px 0; }
+    .day { grid-template-columns: 78px minmax(0, 1fr); gap: 0 12px; padding: 6px 0; }
     .slips { gap: 6px; }
     .daymark { top: 8px; grid-template-columns: auto 1fr; align-items: center; gap: 1px 7px; min-height: 46px; padding: 0; align-content: center; }
-    .daymark .dnum { grid-row: 1 / span 2; min-width: 28px; font-size: 32px; }
-    .daymark .dmon, .daymark .dwk { margin: 0; font-size: 13px; white-space: nowrap; }
+    .daymark .dnum { grid-row: 1 / span 2; min-width: 28px; }
+    .daymark .dmon, .daymark .dwk, .day.is-over .daymark .dmon, .day.is-over .daymark .dwk { margin: 0; white-space: nowrap; }
+    .day.is-over .daymark { padding: 0; }
     .daymark .dmon { align-self: end; }
     .daymark .dwk { align-self: start; }
-    .daymark.is-undated { display: flex; font-size: 13px; }
+    .daymark.is-undated { display: flex; }
 
-    .entry, .entry.is-settled { grid-template-columns: minmax(0, 1fr) auto; min-height: 46px; border-radius: 10px; }
-    .entrylink, .entry.is-settled .entrylink { gap: 12px; padding: 6px 4px 6px 8px; border-radius: 10px; }
+    .entry, .entry.is-settled { grid-template-columns: minmax(0, 1fr) auto; min-height: 46px; border-radius: var(--r-m); }
+    .entrylink, .entry.is-settled .entrylink { gap: 12px; padding: 6px 4px 6px 8px; border-radius: calc(var(--r-m) - 1px); }
     .entryside, .entry.is-settled .entryside { display: flex; justify-content: flex-end; padding: 6px 14px 6px 10px; }
     .thumb { width: 44px; height: 44px; }
-    .thumb .initial { font-size: 20px; }
     .entryside .status.has-steps { align-items: flex-end; }
-    .entry .shop { font-size: 16px; }
     .entrywords { min-height: 44px; }
     .entry .meta { margin-top: 2px; }
     .entry.is-settled .thumb { width: 34px; height: 34px; }
     .entry.is-settled .entrywords { flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 14px; min-height: 0; }
-    .entry.is-settled .shop { flex: 0 0 8.5em; font-size: 15px; }
+    .entry.is-settled .shop { flex: 0 0 8.5em; }
     .entry.is-settled .what { flex: 1 1 0; min-width: 0; }
 
     .nowmark { margin: 8px 0; padding: 8px 16px 9px; transform: rotate(-0.3deg); }
@@ -2030,22 +1994,19 @@ html { --z: 1; }
     /* One order. */
     .pagehead { display: flex; align-items: center; gap: 14px; height: 44px; margin: 0; }
     .pagehead h1 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .pagehead .status { flex: none; margin: 0; font-size: 15px; }
+    .pagehead .status { flex: none; margin: 0; }
     .sheet { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); padding: 16px; margin-bottom: 20px; }
     .sheetfacts { padding-right: 18px; }
     .sheetacts { padding-left: 18px; border-left: 1px solid var(--rule); }
     .sheetacts > :first-child { margin-top: 0; }
     .sheet .item { gap: 14px; align-items: center; }
-    .sheet h2.title { font-size: 17px; }
     .shot { width: 84px; height: 84px; }
     .mark-row.is-main.has-track { grid-template-columns: minmax(0, 1fr); }
-    .whenbig { margin-top: 14px; padding-top: 14px; }
-    .whenwords strong { font-size: 24px; }
-    .track { margin-top: 14px; }
+    .way { margin-top: 14px; padding: 12px; }
     .section { margin-bottom: 18px; }
-    .section > h2 { font-size: 20px; }
 
-    .toast { left: auto; right: calc(var(--edge-r) + var(--rail) + 14px); bottom: var(--edge-b); transform: none; max-width: min(420px, 60vw); animation-name: picture-in; }
+    .toast { left: auto; right: calc(var(--edge-r) + var(--rail) + 14px); bottom: var(--edge-b); transform: none; max-width: min(420px, 60vw); animation-name: fade-in; }
+    .toast.is-leaving { transform: none; }
     /* A sliding screen would carry the fixed buttons with it, so it only fades where the browser can't slide pictures. */
-    #detailview.slide-from-right, #detailview.slide-from-left { animation-name: picture-in; }
+    #detailview.slide-from-right, #detailview.slide-from-left { animation-name: fade-in; }
 }

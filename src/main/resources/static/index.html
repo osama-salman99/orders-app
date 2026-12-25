@@ -9,14 +9,14 @@
      reads the answer. -->
 <script>window.__boot = fetch('/api/orders', { credentials: 'same-origin', redirect: 'manual' }); window.__boot.catch(function () {});</script>
 <!-- The page's own background, before anything else arrives, so iOS never shows a blank light frame while it opens. -->
-<style>html{background:#1a1d21}@media (prefers-color-scheme: light){html{background:#e6e9ed}}</style>
+<style>html{background:#1a1d21}@media (prefers-color-scheme: light){html{background:#d5dbe2}}</style>
 <!-- Opening from the home screen: the parts settle into place like iOS after unlocking; light mode fades up from dark. -->
 <!-- The shared scripts come from the site's main domain: this page's address without its first part
      (app.example.org loads them from example.org). The page works without them. -->
 <script>window.osmosisRoot = 'https://' + location.hostname.replace(/^[^.]+\./, '');
 document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>');</script>
 <title>Orders</title>
-<meta name="theme-color" content="#e6e9ed" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#d5dbe2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1d21" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/favicon.svg?v=@OSMOSIS_VERSION@" type="image/svg+xml">
@@ -44,7 +44,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         <button id="todaybtn" class="btn quiet" type="button"><svg class="icon railicon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 13v4M10 15h4"/></svg>Today</button>
       </div>
       <!-- Holds the search field's place until it is shown, so the list does not jump down when it arrives. -->
-      <div class="ghost" aria-hidden="true"><div class="barline controls"><i class="g" style="--h:44px;border-radius:10px;opacity:.5"></i></div></div>
+      <div class="ghost" aria-hidden="true"><div class="barline controls"><i class="g" style="--h:44px;border-radius:12px;opacity:.5"></i></div></div>
       <div id="bar" class="barline controls" hidden>
         <div class="search">
           <svg class="icon railicon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.2 16.2 4.8 4.8"/></svg>
@@ -292,12 +292,18 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     if (!order.image) { return null; }
     var frame = text('span', className);
     var img = document.createElement('img');
+    // Drawn before (in the list, or by the first drawing of this very page, which the server's answer then redraws):
+    // shown at once, or it fades in a second time in the middle of the screen's own slide.
+    if (drawn[order.image]) {
+      frame.classList.add('is-ready', 'was-drawn');
+      img.decoding = 'sync';
+    }
     img.src = order.image;
     img.alt = '';
     // Told not to describe itself: it repeats the item name printed beside it, and a screen reader
     // saying everything twice is worse than it saying it once.
     img.setAttribute('aria-hidden', 'true');
-    img.addEventListener('load', function () { frame.classList.add('is-ready'); });
+    img.addEventListener('load', function () { drawn[order.image] = true; frame.classList.add('is-ready'); });
     img.addEventListener('error', function () {
       if (frame.parentNode) { frame.parentNode.removeChild(frame); }
     });
@@ -494,14 +500,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     if (late) { group.appendChild(text('span', 'tapechip', late + ' late')); }
     if (missing) { group.appendChild(text('span', 'tapechip', missing + ' never came')); }
     tape.appendChild(group);
-    if (MOTION && !tapeLaid) {
-      tapeLaid = true;
-      tape.classList.add('is-laying');
-    }
     return tape;
   }
-
-  var tapeLaid = false;
 
   /**
    * Where the timeline rests: today near the top of the screen, just under the bar, with a strip of
@@ -532,7 +532,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
   function scrollToNow() {
     var mark = document.querySelector('.nowmark');
-    if (mark) { listPage().scrollTo({ top: todayTop(mark), behavior: 'smooth' }); }
+    if (mark) { listPage().scrollTo({ top: todayTop(mark), behavior: MOTION ? 'smooth' : 'instant' }); }
   }
 
   /**
@@ -639,7 +639,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       if (order.question || !isDone(order)) { return; }
       if (order.sortDate !== lastDay) {
         lastDay = order.sortDate;
-        startDay(dayMark(order.sortDate), order.sortDate < todayIso ? 'is-past' : '');
+        startDay(dayMark(order.sortDate), 'is-over' + (order.sortDate < todayIso ? ' is-past' : ''));
       }
       slips.appendChild(entryOf(order));
     });
@@ -824,10 +824,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
   function markControl(order) {
     var wrapper = text('div', 'mark-row');
     var choice = markChoice(order);
-    // Coloured by what it says, in the colours the order's own state uses: arrived in green,
-    // never arrived in red.
-    var tone = choice.undo ? '' : choice.what === 'delivered' ? ' is-toned tone-done' : ' is-toned tone-trouble';
-    var button = text('button', 'mark' + (choice.undo ? ' is-undo' : '') + tone, choice.long);
+    // Never arrived is the one answer in the colour of its state; the others are plain.
+    var button = text('button', 'mark' + (!choice.undo && choice.what === 'not-delivered' ? ' tone-trouble' : ''), choice.long);
     button.type = 'button';
     var note = text('span', 'mark-note', choice.note);
     button.addEventListener('click', function () {
@@ -859,7 +857,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     var choice = markChoice(order);
     if (order.finished || choice.undo || choice.what !== 'delivered' || !choice.on) { return null; }
     var wrapper = text('div', 'mark-row is-main');
-    var button = text('button', 'mark is-toned tone-done', choice.long);
+    var button = text('button', 'mark is-primary', choice.long);
     button.type = 'button';
     var note = text('span', 'mark-note', '');
     button.addEventListener('click', function () {
@@ -890,7 +888,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
   function trackLink(order) {
     var followable = order.parcels.filter(function (p) { return p.url; });
     if (order.finished || followable.length !== 1) { return null; }
-    var link = text('a', 'mark is-toned tone-moving', 'Track parcel');
+    var link = text('a', 'mark', 'Track parcel');
     link.href = followable[0].url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -906,8 +904,8 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
   function questionRow(order) {
     var wrapper = text('div', 'mark-row is-main has-track is-asking');
     var asks = text('span', 'mark-ask', 'Is this an order?');
-    var yes = text('button', 'mark is-toned tone-done', 'Yes, an order');
-    var no = text('button', 'mark is-toned tone-stopped', 'Not an order');
+    var yes = text('button', 'mark is-primary', 'Yes, an order');
+    var no = text('button', 'mark', 'Not an order');
     yes.type = 'button';
     no.type = 'button';
     var note = text('span', 'mark-note', '');
@@ -958,7 +956,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
   /** Setting aside mail that looks like an order and is not one: it leaves the list and the numbers. */
   function dismissControl(order) {
     var wrapper = text('div', 'mark-row');
-    var button = text('button', 'mark is-toned tone-stopped', 'Not a real order');
+    var button = text('button', 'mark', 'Not a real order');
     button.type = 'button';
     var note = text('span', 'mark-note', '');
     button.addEventListener('click', function () {
@@ -1013,35 +1011,38 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
    */
   function reorderControl(order) {
     var wrapper = text('div', 'mark-row');
-    var button = text('button', 'mark is-toned tone-moving', 'It was re-ordered');
+    var button = text('button', 'mark is-reorder', 'It was re-ordered');
     button.type = 'button';
     var panel = text('div', 'picker');
     panel.hidden = true;
+    var GAP = 10;   // the room between two rows of answers, which comes and goes with the panel
 
     button.addEventListener('click', function () {
-      if (!panel.hidden) {
-        panel.hidden = true;
+      if (!panel.hidden && !panel.classList.contains('is-closing')) {
         button.textContent = 'It was re-ordered';
-        // Backing out of the question is not an affirmative act and should not go green for one.
-        button.classList.remove('is-undo');
+        fold(panel, GAP, function () { panel.hidden = true; });
         return;
       }
+      var from = panel.hidden ? 0 : panel.offsetHeight;   // tapped again while it was still closing
       panel.hidden = false;
       button.textContent = 'Never mind';
-      button.classList.add('is-undo');
-      if (panel.dataset.loaded) { return; }
+      if (panel.dataset.loaded) { unfold(panel, from, from ? 0 : GAP); return; }
+      panel.textContent = '';
       panel.appendChild(text('p', 'mark-note', 'Looking for it…'));
+      unfold(panel, from, from ? 0 : GAP);
       getJson('/api/orders/' + order.id + '/replacements')
         .then(function (candidates) {
           panel.dataset.loaded = '1';
+          var was = panel.offsetHeight;
           panel.textContent = '';
           if (!candidates.length) {
             // The replacement can only be linked once the shop's confirmation of it has come in.
             panel.appendChild(text('p', 'mark-note', 'No later order from this shop yet'));
-            return;
+            return;   // one line in the place of another
           }
           panel.appendChild(text('p', 'mark-note', 'Which order took its place?'));
           candidates.forEach(function (c) { panel.appendChild(candidateRow(order, c)); });
+          if (!panel.hidden && !panel.classList.contains('is-closing')) { unfold(panel, was, 0); }
         })
         .catch(function (err) {
           panel.textContent = '';
@@ -1120,15 +1121,17 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     facts.appendChild(item);
     // What the reader opens an order for: when it comes and how far along it is. The figures that
     // identify it sit underneath as icon and value, not as a grid of labelled boxes.
-    if (order.expectedFrom || !order.finished) { facts.appendChild(whenBlock(order)); }
+    var way = text('div', 'way');
+    if (order.expectedFrom || !order.finished) { way.appendChild(whenBlock(order)); }
     var track = trackOf(order);
-    if (track) { facts.appendChild(track); }
+    if (track) { way.appendChild(track); }
     if (order.carrierCheckedAt) {
       var said = text('p', 'carriersaid');
       said.appendChild(icon('truck', 'What the carrier says'));
       said.appendChild(text('span', null, carrierText(order)));
-      facts.appendChild(said);
+      way.appendChild(said);
     }
+    if (way.childNodes.length) { facts.appendChild(way); }
     var figs = text('div', 'figs');
     if (order.total) { figs.appendChild(text('span', 'fig total', money(order.total))); }
     if (order.orderNumber) { figs.appendChild(copyOnTap(figure('number', 'Order number', order.orderNumber), order.orderNumber, 'Order number')); }
@@ -1172,8 +1175,23 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       answers.appendChild(reorderControl(order));
     }
     var more = text('details', 'more');
-    more.appendChild(text('summary', null, 'Update this order manually'));
-    more.appendChild(answers);
+    var summaryLine = text('summary', null, 'Update this order manually');
+    var folded = text('div', 'fold');
+    folded.appendChild(answers);
+    more.appendChild(summaryLine);
+    more.appendChild(folded);
+    summaryLine.addEventListener('click', function (event) {
+      event.preventDefault();   // the browser would show or drop it in one frame; it grows and shrinks here instead
+      if (more.open && !more.classList.contains('is-closing')) {
+        more.classList.add('is-closing');
+        fold(folded, 0, function () { more.classList.remove('is-closing'); more.open = false; });
+      } else {
+        var from = more.open ? folded.offsetHeight : 0;
+        more.classList.remove('is-closing');
+        more.open = true;
+        unfold(folded, from, 0);
+      }
+    });
     acts.appendChild(more);
     summary.appendChild(facts);
     summary.appendChild(acts);
@@ -1257,6 +1275,42 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
   function shortDay(iso) {
     var d = parseDay(iso);
     return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH[d.getMonth()];
+  }
+
+  // ---- parts that fold --------------------------------------------------------------------------
+
+  /**
+   * Opens a part of the page from `from` px to its own height, at the pace of a screen (--screen), so what is under
+   * it is pushed down rather than jumping. `gap` is room its row leaves around it, which grows with it.
+   */
+  function unfold(el, from, gap) {
+    stopFold(el);
+    var to = el.offsetHeight;
+    if (!MOTION || !el.animate || to === from) { return; }
+    runFold(el, [{ height: from + 'px', marginTop: -gap + 'px', opacity: from ? 1 : 0 }, { height: to + 'px', marginTop: 0, opacity: 1 }],
+        280, 'cubic-bezier(.2,.8,.2,1)', null);
+  }
+  /** Closes it again, a little quicker, and then calls `done`, which takes it off the page. */
+  function fold(el, gap, done) {
+    var from = el.offsetHeight;
+    stopFold(el);
+    if (!MOTION || !el.animate) { done(); return; }
+    el.classList.add('is-closing');
+    runFold(el, [{ height: from + 'px', marginTop: 0, opacity: 1 }, { height: 0, marginTop: -gap + 'px', opacity: 0 }],
+        180, 'cubic-bezier(.4,0,1,1)', done);
+  }
+  function runFold(el, frames, ms, easing, done) {
+    el.style.overflow = 'hidden';
+    var move = el.animate(frames, { duration: ms, easing: easing });
+    el.folding = move;
+    move.onfinish = function () { if (el.folding === move) { stopFold(el); if (done) { done(); } } };
+  }
+  function stopFold(el) {
+    var move = el.folding;
+    el.folding = null;
+    if (move) { move.cancel(); }
+    el.style.overflow = '';
+    el.classList.remove('is-closing');
   }
 
   // ---- moving between the two -----------------------------------------------------------------
@@ -1733,7 +1787,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
       });
     });
     box.appendChild(button);
-    box.hidden = false;
+    showToast(box);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(hideToast, 6000);
   }
@@ -1742,13 +1796,23 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     var box = document.getElementById('toast');
     box.textContent = '';
     box.appendChild(text('span', 'toastmsg', message));
-    box.hidden = false;
+    showToast(box);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(hideToast, 2000);
   }
+  var toastGone = null;
+  function showToast(box) {
+    clearTimeout(toastGone);
+    box.classList.remove('is-leaving');
+    box.hidden = false;
+  }
   function hideToast() {
     clearTimeout(toastTimer);
-    document.getElementById('toast').hidden = true;
+    clearTimeout(toastGone);
+    var box = document.getElementById('toast');
+    if (!MOTION) { box.hidden = true; return; }
+    box.classList.add('is-leaving');
+    toastGone = setTimeout(function () { box.hidden = true; box.classList.remove('is-leaving'); }, 180);
   }
 
   // ---- loading ------------------------------------------------------------------------------
