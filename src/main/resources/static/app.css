@@ -3,8 +3,9 @@
  *
  * Every order is a slip with dark ink on it, the way a shipping label is: the one surface on a parcel
  * that is made to be read at a glance. The page around them is the cool grey of the floor they are
- * sorted on. Four steps of that grey, each one visible: the floor, a finished order lying flat on it,
- * an open order standing off it (frame and shadow), and what floats above everything.
+ * sorted on. Four steps of that grey, each one visible: the floor, the finished orders lying flat on it
+ * (one card to a month), an open order standing off it, and what floats above everything. Nothing has an outline:
+ * a surface is told from the one under it by its fill alone, and in light by a wide soft shadow.
  *
  * Colour is only ever a state. Blue is moving, green arrived, red something is wrong, grey finished
  * without arriving. The single exception is the yellow of the tape: the strip across the list that marks
@@ -31,15 +32,17 @@
     --slip-quiet: #edf0f3;
     --slip: #ffffff;
     --well: #e4e8ed;
-    --button: #f3f5f8;
+    --button: rgba(21, 24, 28, 0.08);   /* a tint of the ink, so it is a step off a slip, a well and the floor alike */
+    --hairline: rgba(21, 24, 28, 0.10);
     --raised: #ffffff;
-    --slip-trouble: #fcefee;
-    --edge: #b1bac4;
-    --edge-control: #8d97a3;
+    --slip-trouble: #fbe3e0;
     --rule: #d9dee4;
     --stop-off: #c0c8d1;
-    --lift: 0 1px 2px rgba(35, 48, 66, 0.10), 0 4px 12px rgba(35, 48, 66, 0.08);
-    --lift-raised: 0 1px 2px rgba(35, 48, 66, 0.16), 0 6px 16px rgba(35, 48, 66, 0.16), 0 16px 36px rgba(35, 48, 66, 0.14);
+    --slip-picked: color-mix(in srgb, #1a54c8 11%, #ffffff);          /* the open order's row */
+    --slip-picked-trouble: color-mix(in srgb, #b32a21 8%, #fbe3e0);
+    --slip-suggested: color-mix(in srgb, #1a54c8 14%, #ffffff);
+    --lift: 0 1px 2px rgba(35, 48, 66, 0.05), 0 8px 24px rgba(35, 48, 66, 0.07);
+    --lift-raised: inset 0 1px 0 #fff, 0 1px 2px rgba(35, 48, 66, 0.16), 0 6px 16px rgba(35, 48, 66, 0.16), 0 16px 36px rgba(35, 48, 66, 0.14);
 
     --ink: #15181c;
     /* The one muted grey: 5.8:1 on the floor, more on every slip. */
@@ -57,10 +60,11 @@
 
     --focus: #1a54c8;
 
-    /* Corners: pictures, controls and small rows, cards. */
-    --r-s: 8px;
-    --r-m: 12px;
-    --r-l: 18px;
+    /* Corners: a card, a block set into one, and the little squares (a share of their size); buttons and fields are capsules. */
+    --r-card: 24px;
+    --r-well: 14px;
+    --r-thumb: 28%;
+    --r-pill: 999px;
 
     /* Type: five sizes, three weights. */
     --t-1: 13px;
@@ -87,14 +91,16 @@
         --slip-quiet: #292d34;
         --slip: #333943;
         --well: #242830;
-        --button: #414955;
+        --button: rgba(238, 240, 243, 0.13);
+        --hairline: rgba(238, 240, 243, 0.10);
         --raised: #434b57;
-        --slip-trouble: #48353b;
-        --edge: #505966;
-        --edge-control: #6d7886;
+        --slip-trouble: #56353b;
         --rule: #464e5a;
         --stop-off: #59626f;
-        --lift: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.28), 0 4px 12px rgba(0, 0, 0, 0.18);
+        --slip-picked: color-mix(in srgb, #93b7ff 24%, #333943);
+        --slip-picked-trouble: color-mix(in srgb, #ff9f94 18%, #56353b);
+        --slip-suggested: color-mix(in srgb, #93b7ff 10%, #333943);
+        --lift: none;
         --lift-raised: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 2px 4px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.42);
 
         --ink: #eef0f3;
@@ -179,10 +185,10 @@ button {
     scrollbar-width: none;
     /* Full window width, so the scroll bar runs along the screen's edge rather than the column's. */
     margin: 0 calc(50% - 50vw);
-    padding: 8px calc(50vw - 50%) calc(72px + env(safe-area-inset-bottom));
-    /* Rows fade out under the head instead of being cut off at a hard line. */
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px);
-    mask-image: linear-gradient(to bottom, transparent, #000 14px);
+    padding: 20px calc(50vw - 50%) calc(72px + env(safe-area-inset-bottom));
+    /* Rows fade out under the head instead of being cut off at a hard line; at rest the first one starts below the fade. */
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20px);
+    mask-image: linear-gradient(to bottom, transparent, #000 20px);
 }
 .page::-webkit-scrollbar { display: none; }
 
@@ -215,7 +221,7 @@ button {
     position: relative;
     z-index: 20;
     margin: 0 -16px;
-    padding: 12px 16px;
+    padding: 12px 16px 4px;
     background: var(--floor);
 }
 
@@ -249,14 +255,23 @@ button {
 .search input {
     width: 100%;
     height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--edge-control);
-    border-radius: var(--r-m);
+    padding: 0 16px 0 42px;
+    border: 0;
+    border-radius: var(--r-pill);
     background: var(--slip);
     color: var(--ink);
     /* 16px or more, or iOS zooms the whole page the moment the field is touched. */
     font: inherit;
     font-size: var(--t-3);
+}
+
+.search .railicon {
+    display: block;
+    position: absolute;
+    left: 16px;
+    top: 13px;
+    color: var(--ink-2);
+    pointer-events: none;
 }
 
 .search input::placeholder {
@@ -265,16 +280,15 @@ button {
 
 .search input:focus-visible {
     outline-offset: 0;
-    border-color: var(--focus);
 }
 
 .search.is-counting input {
-    padding-right: 72px;
+    padding-right: 84px;
 }
 
 .filtercount {
     position: absolute;
-    right: 12px;
+    right: 16px;
     top: 50%;
     transform: translateY(-50%);
     color: var(--ink-2);
@@ -282,16 +296,16 @@ button {
     pointer-events: none;
 }
 
-/* Plain, legible buttons: a label on a flat surface, big enough for a thumb. */
+/* Plain, legible buttons: a label on a tinted capsule, big enough for a thumb. */
 .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--edge-control);
-    border-radius: var(--r-m);
+    padding: 0 18px;
+    border: 0;
+    border-radius: var(--r-pill);
     background: var(--button);
     color: var(--ink);
     font-size: var(--t-2);
@@ -301,10 +315,19 @@ button {
     cursor: pointer;
 }
 
-
+/* Lower beside a heading, in the same 44 px of room and with the same 44 px to tap. */
 .btn.quiet {
-    border-color: transparent;
-    background: transparent;
+    position: relative;
+    height: 36px;
+    margin-block: 4px;
+    padding: 0 16px;
+}
+
+.btn.quiet::before,
+.pick .mark::before {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
 }
 
 /* ---------------------------------------------------------------------------
@@ -314,10 +337,6 @@ button {
  * where the page opens. Each day is its date on the left, set big in the condensed cut so the eye
  * can run down the dates alone, and that day's slips beside it.
  * ------------------------------------------------------------------------- */
-
-.timeline {
-    padding-top: 8px;
-}
 
 .day {
     display: grid;
@@ -349,6 +368,12 @@ button {
     font-weight: var(--w-strong);
 }
 
+/* With its year it is wider than the phone's 44px rail: on one line in the condensed cut, not wrapped onto two. */
+.daymark .dmon.has-year {
+    font-stretch: 62%;
+    white-space: nowrap;
+}
+
 .daymark .dwk {
     margin-top: 3px;
     font-size: var(--t-1);
@@ -376,7 +401,7 @@ button {
 
 /* A day whose orders are all over: its date is smaller too, no taller than one finished slip. */
 .day.is-over .daymark {
-    padding-top: 1px;
+    padding-top: 7px;
 }
 
 .day.is-over .daymark .dnum {
@@ -392,7 +417,37 @@ button {
     display: grid;
     /* Each slip its own height: stretched to the date beside it, a day's only order came out taller than the rest. */
     align-content: start;
-    gap: 8px;
+    gap: 10px;
+}
+
+/* The finished orders of a month lie on one card, a hairline between them, each day's date still beside its own rows:
+   the card runs through the days, and is rounded where the month starts and ends. */
+.day.is-over {
+    padding: 0;
+}
+
+.day.is-over.is-month-start {
+    margin-top: 16px;
+}
+
+.day.is-over:first-child {
+    margin-top: 0;
+}
+
+.day.is-over .slips {
+    gap: 0;
+    background: var(--slip-quiet);
+    overflow: hidden;
+}
+
+.day.is-month-start .slips {
+    border-top-left-radius: var(--r-card);
+    border-top-right-radius: var(--r-card);
+}
+
+.day.is-month-end .slips {
+    border-bottom-left-radius: var(--r-card);
+    border-bottom-right-radius: var(--r-card);
 }
 
 /* One order. A slip with the order on the left and its state on the right, standing off the floor. */
@@ -401,10 +456,10 @@ button {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: stretch;
     background: var(--slip);
-    border: 1px solid var(--edge);
-    border-radius: var(--r-l);
+    border-radius: var(--r-card);
     box-shadow: var(--lift);
     overflow: hidden;
+    transition: background-color var(--press);
 }
 
 .entrylink {
@@ -414,7 +469,7 @@ button {
     min-width: 0;
     padding: 14px 4px 14px 16px;
     text-decoration: none;
-    border-radius: calc(var(--r-l) - 1px);
+    border-radius: var(--r-card);
 }
 
 .entrylink:focus-visible {
@@ -557,29 +612,43 @@ button {
 .status.is-missing,
 .status.is-late { color: var(--trouble); }
 
-/* Something is wrong with this one: the whole slip says so, in its frame and its fill. */
+/* Something is wrong with this one: the whole slip says so, in its fill. */
 .entry.is-late,
 .entry.is-missing {
-    border-color: color-mix(in srgb, var(--trouble) 70%, var(--slip));
     background: var(--slip-trouble);
 }
 
 /* Finished orders are always there, at their own date, but faded so the open ones still lead.
-   Faded by size, tone and depth, not by transparency: a flat, low slip with no frame and no shadow, its
-   words in the secondary ink (still 4.5:1 or better) and its picture dimmed. It stays a slip of its own
-   all the same: its fill is a clear step off the floor. */
+   Faded by size, tone and depth, not by transparency: a flat, low row of its month's card with no shadow, its
+   words in the secondary ink (still 4.5:1 or better) and its picture dimmed. The card's fill is still a clear step
+   off the floor. */
 .entry.is-settled {
+    position: relative;
     grid-template-columns: minmax(0, 1fr) auto;
-    background: var(--slip-quiet);
-    border-color: transparent;
-    border-radius: var(--r-m);
+    /* No lower than the date beside it, so a day's only order is as tall as the others. */
+    min-height: 68px;
+    background: none;
+    border-radius: 0;
     box-shadow: none;
+    --row-text: 60px;   /* where its words start: padding, picture, gap */
+}
+
+.entry.is-settled + .entry.is-settled::before,
+.day.is-over:not(.is-month-start) .entry.is-settled:first-child::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: var(--row-text);
+    right: 16px;
+    height: 1px;
+    background: var(--hairline);
+    pointer-events: none;
 }
 
 .entry.is-settled .entrylink {
     gap: 12px;
-    padding: 8px 4px 8px 12px;
-    border-radius: calc(var(--r-m) - 1px);
+    padding: 8px 4px 8px 16px;
+    border-radius: 0;
 }
 
 /* Two lines tall, also for an order whose item is not known, so the finished slips share one height. */
@@ -638,7 +707,7 @@ button {
 
 .entry.is-settled .entryside {
     display: flex;
-    padding: 8px 12px 8px 4px;
+    padding: 8px 16px 8px 4px;
 }
 
 .entry.is-settled .status {
@@ -647,7 +716,7 @@ button {
 }
 
 /* What went wrong (signed out, no connection, the server away), under the head of either view: a strip
-   tinted red, and the one button that gets out of it beside the words. */
+   tinted red with a mark in front, and the one button that gets out of it beside the words. */
 .notice {
     flex: none;
     display: flex;
@@ -657,10 +726,9 @@ button {
     gap: 8px 12px;
     max-width: 728px;
     margin: 10px auto 0;
-    padding: 10px 14px;
-    border: 1px solid color-mix(in srgb, var(--trouble) 60%, var(--slip));
-    border-radius: var(--r-m);
-    background: color-mix(in srgb, var(--trouble) 10%, var(--slip));
+    padding: 12px 16px;
+    border-radius: var(--r-card);
+    background: var(--slip-trouble);
     color: var(--ink);
     font-size: var(--t-2);
     font-weight: var(--w-strong);
@@ -671,12 +739,21 @@ button {
     display: none;
 }
 
-.notice.has-action {
-    padding: 6px 6px 6px 14px;
+.notice::before {
+    content: "!";
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--trouble);
+    color: var(--slip-trouble);
+    font-weight: var(--w-head);
+    line-height: 22px;
+    text-align: center;
 }
 
-.notice.has-action .btn {
-    border-radius: var(--r-s);
+.notice.has-action {
+    padding: 6px 6px 6px 16px;
 }
 
 #detailview > .notice {
@@ -704,8 +781,8 @@ button {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 4px 4px 16px;
-    border-radius: var(--r-m);
+    padding: 4px 4px 4px 20px;
+    border-radius: var(--r-pill);
     background: var(--toast);
     color: var(--toast-ink);
     font-size: var(--t-2);
@@ -738,7 +815,7 @@ button {
     height: 44px;
     padding: 0 14px;
     border: 0;
-    border-radius: var(--r-s);
+    border-radius: var(--r-pill);
     background: transparent;
     color: var(--tape);
     font: inherit;
@@ -759,9 +836,8 @@ button {
     flex: none;
     width: 56px;
     height: 56px;
-    border-radius: var(--r-s);
+    border-radius: var(--r-thumb);
     background: var(--well);
-    border: 1px solid transparent;
     overflow: hidden;
     display: grid;
     place-items: center;
@@ -791,7 +867,6 @@ button {
 
 .thumb.has-picture {
     background: #fff;
-    border-color: var(--rule);
 }
 
 .thumb.has-picture .initial {
@@ -810,12 +885,12 @@ button {
     from { opacity: 0; }
 }
 
-/* A button on an order's page: quiet, a step lighter than the slip it sits on. */
+/* A button on an order's page: a quiet tinted capsule. */
 .mark {
     height: 44px;
-    padding: 0 16px;
-    border: 1px solid var(--edge-control);
-    border-radius: var(--r-m);
+    padding: 0 18px;
+    border: 0;
+    border-radius: var(--r-pill);
     background: var(--button);
     color: var(--ink);
     font-size: var(--t-2);
@@ -826,7 +901,6 @@ button {
 
 /* The one answer the page is there for, in the colour of the tape: one to a page. */
 .mark.is-primary {
-    border-color: transparent;
     background: var(--tape);
     color: var(--tape-ink);
 }
@@ -923,7 +997,7 @@ button {
 
 .pagehead {
     flex: none;
-    margin: 6px 0 10px;
+    margin: 6px 0 0;
 }
 
 .pagehead h1 {
@@ -942,11 +1016,10 @@ button {
 
 /* Every block of the page is a slip like the ones in the list. */
 .sheet,
-.parcel,
+.parcels,
 .mails {
     background: var(--slip);
-    border: 1px solid var(--edge);
-    border-radius: var(--r-l);
+    border-radius: var(--r-card);
     box-shadow: var(--lift);
 }
 
@@ -973,9 +1046,8 @@ button {
     flex: none;
     width: 96px;
     height: 96px;
-    border-radius: var(--r-s);
+    border-radius: var(--r-well);
     background: #fff;
-    border: 1px solid var(--edge);
     display: grid;
     /* A row of its own height, or a tall picture is cut off at the bottom instead of made to fit. */
     grid-template: 100% / 100%;
@@ -1004,7 +1076,7 @@ button {
 .way {
     margin-top: 16px;
     padding: 14px;
-    border-radius: var(--r-m);
+    border-radius: var(--r-well);
     background: var(--well);
 }
 
@@ -1287,7 +1359,7 @@ button {
 /* The answer that says something went wrong is red; the others need no colour. */
 .mark.is-bad,
 .mark.tone-trouble {
-    border-color: color-mix(in srgb, var(--trouble) 70%, var(--slip));
+    --button: color-mix(in srgb, var(--trouble) 12%, transparent);
     color: var(--trouble);
 }
 
@@ -1313,13 +1385,23 @@ button {
 }
 
 .parcel {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 14px;
+    min-height: 52px;
     padding: 14px 16px;
-    border-radius: var(--r-m);
-    margin-bottom: 8px;
+}
+
+.parcel + .parcel::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 16px;
+    right: 16px;
+    height: 1px;
+    background: var(--hairline);
 }
 
 .parcel .carrier {
@@ -1452,7 +1534,7 @@ button {
 }
 
 .skel {
-    border-radius: var(--r-s);
+    border-radius: var(--r-pill);
     background: var(--rule);
 }
 
@@ -1489,15 +1571,14 @@ button {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px;
-    border: 1px solid transparent;
-    border-radius: var(--r-m);
+    padding: 12px 14px;
+    border-radius: var(--r-well);
     background: var(--well);
     min-width: 0;
 }
 
 .pick.is-suggested {
-    border-color: var(--moving);
+    background: var(--slip-suggested);
 }
 
 .pickwords {
@@ -1538,8 +1619,10 @@ button {
 }
 
 .pick .mark {
+    position: relative;
     flex: none;
-    border-radius: var(--r-s);
+    height: 36px;
+    padding: 0 16px;
 }
 
 /* ---------------------------------------------------------------------------
@@ -1547,15 +1630,16 @@ button {
  * iOS applies :active only because the page listens for touchstart (see the page's script).
  * ------------------------------------------------------------------------- */
 
-.entrylink,
 .btn,
 .mark {
     transition: background-color var(--press), transform var(--press);
 }
 
-.entrylink:active {
-    background: color-mix(in srgb, var(--ink) 7%, transparent);
-}
+/* The whole row, edge to edge: a finished one has the card's fill under it, the others their own. */
+.entry:active { background: color-mix(in srgb, var(--ink) 7%, var(--slip)); }
+.entry.is-late:active,
+.entry.is-missing:active { background: color-mix(in srgb, var(--ink) 7%, var(--slip-trouble)); }
+.entry.is-settled:active { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 
 .btn:active,
 .mark:active:not(:disabled) {
@@ -1594,11 +1678,10 @@ button {
 
     .btn:hover,
     .mark:hover:not(:disabled) {
-        border-color: var(--ink);
+        background: color-mix(in srgb, var(--ink) 7%, var(--button));
     }
 
     .mark.is-primary:hover:not(:disabled) {
-        border-color: transparent;
         background: color-mix(in srgb, #fff 18%, var(--tape));
     }
 
@@ -1629,24 +1712,25 @@ button {
     }
 
     .entrylink {
-        padding: 12px 14px 4px;
+        padding: 16px 16px 4px;
     }
 
     .entryside {
         grid-template-columns: minmax(0, 1fr) auto;
-        padding: 10px 14px 12px;
+        padding: 10px 16px 16px;
     }
 
     .entry.is-settled {
         grid-template-columns: minmax(0, 1fr) auto;
+        --row-text: 54px;
     }
 
     .entry.is-settled .entrylink {
-        padding: 8px 4px 8px 10px;
+        padding: 8px 4px 8px 14px;
     }
 
     .entry.is-settled .entryside {
-        padding: 8px 10px 8px 4px;
+        padding: 8px 16px 8px 4px;
     }
 
     .entry.is-settled .thumb {
@@ -1723,8 +1807,9 @@ html.tx #osmosis-ver { view-transition-name: tx-badge; }
 /* ── Faint shapes where the content will appear, until the first answer, with a soft shine sweeping across ──
    The same block as every other osmosis app; the shapes sit in the page's real classes, so nothing moves when the content arrives. */
 .ghost { display: contents; pointer-events: none; }
-i.g { display: block; position: relative; overflow: hidden; width: var(--w, 100%); height: var(--h, 14px); border-radius: 7px;
+i.g { display: block; position: relative; overflow: hidden; width: var(--w, 100%); height: var(--h, 14px); border-radius: var(--r-pill);
     background: color-mix(in srgb, currentColor 9%, transparent); }
+.thumb i.g, .daymark i.g:first-child { border-radius: 10px; }
 /* The shine is a sheet three bars wide slid across by a transform, so it runs on the graphics chip
    and keeps gliding while the page is busy loading. */
 i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; width: 300%;
@@ -1787,17 +1872,18 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
 
     .bar {
         margin: 0;
-        padding: 12px 0;
+        padding: 12px 0 4px;
     }
 
     .barline {
         max-width: none;
     }
 
-    /* Each column scrolls inside itself, so the page's full-window trick for the phone is not wanted. */
+    /* Each column scrolls inside itself, so the page's full-window trick for the phone is not wanted; it reaches half
+       the gap past its cards, or their soft shadow is cut off in a straight line. */
     .page {
-        margin: 0;
-        padding: 8px 0 calc(72px + env(safe-area-inset-bottom));
+        margin: 0 -16px;
+        padding: 20px 16px calc(72px + env(safe-area-inset-bottom));
     }
 
     /* No way back to the list: it is right there. The order's name lines up with the list's. */
@@ -1808,22 +1894,34 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
     /* As tall as the list's bar, so what is under each starts at one height across the screen. */
     .pagehead {
         margin: 0;
-        padding: 12px 0;
-        min-height: 122px;
+        padding: 12px 0 4px;
+        min-height: 114px;
     }
 
     #detailview > .notice {
         margin: 10px auto 0;
     }
 
-    #detailpage {
-        padding-top: 16px;
+    /* The order open on the right, tinted in the list; a late one deepens its own red. */
+    .entry.is-open,
+    .entry.is-settled.is-open {
+        background: var(--slip-picked);
     }
 
-    /* The order open on the right, ringed in the list. */
-    .entry.is-open {
-        border-color: var(--ink);
-        box-shadow: inset 0 0 0 1px var(--ink);
+    .entry.is-late.is-open,
+    .entry.is-missing.is-open {
+        background: var(--slip-picked-trouble);
+    }
+
+    /* On the lighter dark tint the row's quiet and coloured words need more light to stay readable. */
+    @media (prefers-color-scheme: dark) {
+        .entry.is-open {
+            --ink-2: #dfe3e8;
+            --moving: #c9dbff;
+            --done: #b4ecca;
+            --trouble: #ffd0ca;
+            --stopped: #dfe3e8;
+        }
     }
 }
 
@@ -1858,14 +1956,14 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
     .bar .controls { flex: 1 1 0; min-width: 0; margin: 0; }
     .bar #todaybtn { order: 1; }
     .bar .notice { order: 2; flex: 1 0 100%; max-width: none; }
-    .pagehead { display: flex; align-items: center; gap: 16px; min-height: 68px; }
+    .pagehead { display: flex; align-items: center; gap: 16px; min-height: 60px; }
     .pagehead h1 { min-width: 0; }
     .pagehead .status { margin: 0; flex: none; }
 
     /* The order's picture over its name, as large as the column, so a short order does not leave half a screen empty. */
     .sheet { padding: 24px; }
     .sheet .item { flex-direction: column; align-items: flex-start; }
-    .shot { width: 100%; height: clamp(140px, 27vh, 280px); border-radius: var(--r-m); }
+    .shot { width: 100%; height: clamp(140px, 27vh, 280px); }
 }
 
 html { --z: 1; }
@@ -1898,14 +1996,14 @@ html { --z: 1; }
 
     .wrap { max-width: none; padding: 0 calc(var(--edge-r) + var(--rail) + 14px) 0 var(--edge-l); }
     .page {
-        margin: 0;
-        padding: 8px 0 calc(var(--edge-b) + 12px);
+        margin: 0 -14px;
+        padding: 8px 14px calc(var(--edge-b) + 12px);
         -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8px);
         mask-image: linear-gradient(to bottom, transparent, #000 8px);
     }
 
     /* One low row at the top: the name of the screen. */
-    .bar { margin: 0; padding: 0; border: 0; }
+    .bar { margin: 0; padding: 0; }
     .barline { max-width: none; }
     .bar > .barline:first-child { height: 44px; }
     .bar .controls { margin: 0; }
@@ -1921,8 +2019,7 @@ html { --z: 1; }
         height: 58px;
         margin: 0;
         padding: 0;
-        border: 1px solid var(--edge);
-        border-radius: var(--r-l);
+        border-radius: var(--r-card);
         background: var(--raised);
         box-shadow: var(--lift-raised);
         color: var(--ink);
@@ -1938,12 +2035,13 @@ html { --z: 1; }
         font-stretch: 88%;
         line-height: 1;
     }
-    .railicon { display: block; width: 22px; height: 22px; }
+    .railicon, .search .railicon { display: block; position: static; width: 22px; height: 22px; color: inherit; }
+    .btn.quiet::before { content: none; }
     .back::before { width: 11px; height: 11px; margin: 4px 0 5px 5px; }
     .search, .bar .ghost i.g { bottom: calc(var(--edge-b) + 66px); }
     .search::after { content: "Search"; }
     .search .railicon, .search::after { pointer-events: none; }
-    .search input { position: absolute; inset: 0; height: 100%; border: 0; border-radius: inherit; background: transparent; opacity: 0; cursor: pointer; }
+    .search input { position: absolute; inset: 0; height: 100%; padding: 0 16px; border-radius: inherit; background: transparent; opacity: 0; cursor: pointer; }
 
     /* Tapped, the search opens as a field along the top, and stays there while it holds words. */
     .search:focus-within, .search:has(input:not(:placeholder-shown)) {
@@ -1951,13 +2049,11 @@ html { --z: 1; }
         inset: 3px 0 auto 88px;
         width: auto;
         height: 40px;
-        border: 0;
-        border-radius: var(--r-m);
+        border-radius: var(--r-pill);
         background: none;
         box-shadow: none;
     }
     .search:focus-within input, .search:has(input:not(:placeholder-shown)) input {
-        border: 1px solid var(--edge-control);
         background: var(--slip);
         opacity: 1;
         cursor: text;
@@ -1966,20 +2062,22 @@ html { --z: 1; }
     .search:focus-within::after, .search:has(input:not(:placeholder-shown))::after { display: none; }
 
     /* The list: the date, the shop, what was bought and what it cost, on one line. */
-    .timeline { padding-top: 0; }
     .day { grid-template-columns: 78px minmax(0, 1fr); gap: 0 12px; padding: 6px 0; }
-    .slips { gap: 6px; }
+    .day.is-over { padding: 0; }
+    .day.is-over.is-month-start:not(:first-child) { margin-top: 10px; }
+    .slips { gap: 8px; }
     .daymark { top: 8px; grid-template-columns: auto 1fr; align-items: center; gap: 1px 7px; min-height: 46px; padding: 0; align-content: center; }
     .daymark .dnum { grid-row: 1 / span 2; min-width: 28px; }
     .daymark .dmon, .daymark .dwk, .day.is-over .daymark .dmon, .day.is-over .daymark .dwk { margin: 0; white-space: nowrap; }
-    .day.is-over .daymark { padding: 0; }
+    .day.is-over .daymark { padding: 0; min-height: 52px; }
     .daymark .dmon { align-self: end; }
     .daymark .dwk { align-self: start; }
     .daymark.is-undated { display: flex; }
 
-    .entry, .entry.is-settled { grid-template-columns: minmax(0, 1fr) auto; min-height: 46px; border-radius: var(--r-m); }
-    .entrylink, .entry.is-settled .entrylink { gap: 12px; padding: 6px 4px 6px 8px; border-radius: calc(var(--r-m) - 1px); }
-    .entryside, .entry.is-settled .entryside { display: flex; justify-content: flex-end; padding: 6px 14px 6px 10px; }
+    .entry, .entry.is-settled { grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; }
+    .entry.is-settled { --row-text: 60px; }
+    .entrylink, .entry.is-settled .entrylink { gap: 12px; padding: 6px 4px 6px 14px; }
+    .entryside, .entry.is-settled .entryside { display: flex; justify-content: flex-end; padding: 6px 16px 6px 10px; }
     .thumb { width: 44px; height: 44px; }
     .entryside .status.has-steps { align-items: flex-end; }
     .entrywords { min-height: 44px; }
@@ -1996,8 +2094,8 @@ html { --z: 1; }
     .pagehead h1 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pagehead .status { flex: none; margin: 0; }
     .sheet { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); padding: 16px; margin-bottom: 20px; }
-    .sheetfacts { padding-right: 18px; }
-    .sheetacts { padding-left: 18px; border-left: 1px solid var(--rule); }
+    .sheetfacts { padding-right: 12px; }
+    .sheetacts { padding-left: 12px; }
     .sheetacts > :first-child { margin-top: 0; }
     .sheet .item { gap: 14px; align-items: center; }
     .shot { width: 84px; height: 84px; }

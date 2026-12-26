@@ -44,7 +44,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
         <button id="todaybtn" class="btn quiet" type="button"><svg class="icon railicon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 13v4M10 15h4"/></svg>Today</button>
       </div>
       <!-- Holds the search field's place until it is shown, so the list does not jump down when it arrives. -->
-      <div class="ghost" aria-hidden="true"><div class="barline controls"><i class="g" style="--h:44px;border-radius:12px;opacity:.5"></i></div></div>
+      <div class="ghost" aria-hidden="true"><div class="barline controls"><i class="g" style="--h:44px;opacity:.5"></i></div></div>
       <div id="bar" class="barline controls" hidden>
         <div class="search">
           <svg class="icon railicon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.2 16.2 4.8 4.8"/></svg>
@@ -354,7 +354,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     // pressing "Completed" brings its rows in rather than making them appear all at once.
     var row = text('div', 'entry ' + mood + (late ? ' is-late' : '') + (isDone(order) ? ' is-settled' : ''));
     row.dataset.id = order.id;   // what a reopened page finds its place by (keep, below)
-    if (order.id === openId) { row.classList.add('is-open'); }   // ringed beside its order on a wider screen
+    if (order.id === openId) { row.classList.add('is-open'); }   // tinted beside its order on a wider screen
 
     var a = document.createElement('a');
     a.className = 'entrylink';
@@ -455,8 +455,9 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     mark.setAttribute('aria-label', dayLabel(iso) === dayText(iso) ? dayText(iso) : dayLabel(iso) + ', ' + dayText(iso));
     var near = { 0: 'Today', 1: 'Tomorrow', '-1': 'Yesterday' }[daysFromToday(iso)];
     mark.appendChild(text('span', 'dnum', String(d.getDate())));
-    mark.appendChild(text('span', 'dmon', MON[d.getMonth()]
-        + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear())));
+    var thisYear = d.getFullYear() === new Date().getFullYear();
+    mark.appendChild(text('span', 'dmon' + (thisYear ? '' : ' has-year'),
+        MON[d.getMonth()] + (thisYear ? '' : ' ' + d.getFullYear())));
     mark.appendChild(text('span', 'dwk' + (near ? ' is-near' : ''), near || DAY[d.getDay()].slice(0, 3)));
     for (var i = 0; i < mark.children.length; i++) { mark.children[i].setAttribute('aria-hidden', 'true'); }
     return mark;
@@ -617,6 +618,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
     var lastDay = null;
     var slips = null;
+    var over = null;   // the last day of finished orders drawn, whose month's card is closed when the next begins
 
     // A day is its date on the rail and a column of that day's slips beside it.
     function startDay(mark, className) {
@@ -638,11 +640,15 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     orders.forEach(function (order) {
       if (order.question || !isDone(order)) { return; }
       if (order.sortDate !== lastDay) {
+        var opens = !lastDay || lastDay.slice(0, 7) !== order.sortDate.slice(0, 7);   // one card to a month
+        if (over && opens) { over.classList.add('is-month-end'); }
         lastDay = order.sortDate;
-        startDay(dayMark(order.sortDate), 'is-over' + (order.sortDate < todayIso ? ' is-past' : ''));
+        over = startDay(dayMark(order.sortDate), 'is-over' + (order.sortDate < todayIso ? ' is-past' : '')
+            + (opens ? ' is-month-start' : ''));
       }
       slips.appendChild(entryOf(order));
     });
+    if (over) { over.classList.add('is-month-end'); }
 
     host.appendChild(nowMark(coming));
 
@@ -1199,6 +1205,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
     if (order.parcels.length) {
       var parcels = card(order.parcels.length === 1 ? 'The parcel' : 'The parcels');
+      var group = text('div', 'parcels');
       order.parcels.forEach(function (parcel) {
         var row = text('div', 'parcel');
         row.appendChild(text('span', 'carrier', parcel.carrier || 'Carrier unknown'));
@@ -1211,8 +1218,9 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
           link.setAttribute('aria-label', 'Track parcel ' + parcel.number + ' (opens a new tab)');
           row.appendChild(link);
         }
-        parcels.appendChild(row);
+        group.appendChild(row);
       });
+      parcels.appendChild(group);
       host.appendChild(parcels);
     }
 
