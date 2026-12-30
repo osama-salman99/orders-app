@@ -120,12 +120,24 @@
     }
 }
 
+/* ── What moves ── A part never moves or fades by `transform` or `opacity` itself, but by one of these numbers. For as long as a
+   transform or a fade runs, the browser lifts the part out of the page onto a drawing of its own, with whatever lies over it,
+   and puts it back at the end; on a tablet a drawing made anew is missing for a frame or two, and whole cards vanished as an
+   order opened. A number that changes only paints. Scripts move things with paintMove (index.html). */
+@property --scale { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --show { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@property --slide-x { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --slide-y { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --cut-y { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
 * {
     box-sizing: border-box;
 }
 
 html {
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;   /* what can be tapped shows its own press (see "Pressed") */
 }
 
 body {
@@ -205,6 +217,20 @@ button {
 
 [hidden] {
     display: none !important;
+}
+
+/* What scrolls keeps a drawing of its own for good, and so does the sheet its words lie on: a page that grew long enough to
+   scroll, or came into view, was drawn anew on a tablet and blinked. On a phone the screen not shown is therefore only
+   made invisible, in the same place as the other. Not on an iPhone, which never blinked and draws text less well this way. */
+@supports not (-webkit-touch-callout: none) {
+    .page { will-change: opacity; }
+    #timeline, #detailbody { will-change: transform; }
+
+    @media (max-width: 719.98px), (max-width: 1000px) and (max-height: 480px) {
+        .wrap { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: clip; }   /* a screen that slides in never makes the window wider */
+        #listview, #detailview { grid-area: 1 / 1; }
+        .wrap > [hidden] { display: flex !important; visibility: hidden; }
+    }
 }
 
 /* ---------------------------------------------------------------------------
@@ -732,6 +758,7 @@ button {
     color: var(--ink);
     font-size: var(--t-2);
     font-weight: var(--w-strong);
+    opacity: var(--show);
     animation: fade-in var(--change) var(--arrive);
 }
 
@@ -788,14 +815,16 @@ button {
     font-size: var(--t-2);
     font-weight: var(--w-strong);
     box-shadow: var(--lift-raised);
+    opacity: var(--show);
+    translate: 0 var(--slide-y);
     animation: toast-in var(--change) var(--arrive);
 }
 
 /* It goes the way it came. */
 .toast.is-leaving {
-    opacity: 0;
-    transform: translate(-50%, 8px);
-    transition: opacity var(--change) var(--leave), transform var(--change) var(--leave);
+    --show: 0;
+    --slide-y: 8px;
+    transition: --show var(--change) var(--leave), --slide-y var(--change) var(--leave);
 }
 
 .toast[hidden] {
@@ -827,7 +856,7 @@ button {
 }
 
 @keyframes toast-in {
-    from { opacity: 0; transform: translate(-50%, 8px); }
+    from { --show: 0; --slide-y: 8px; }
 }
 
 /* The square every row starts with: the shop's first letter, or the item's picture once it is in. */
@@ -874,6 +903,7 @@ button {
 }
 
 .thumb.has-picture img {
+    opacity: var(--show);
     animation: fade-in var(--change) var(--arrive);
 }
 
@@ -882,7 +912,7 @@ button {
 }
 
 @keyframes fade-in {
-    from { opacity: 0; }
+    from { --show: 0; }
 }
 
 /* A button on an order's page: a quiet tinted capsule. */
@@ -1053,12 +1083,13 @@ button {
     grid-template: 100% / 100%;
     place-items: center;
     overflow: hidden;
-    opacity: 0;
-    transition: opacity var(--change) var(--arrive);
+    --show: 0;
+    opacity: var(--show);
+    transition: --show var(--change) var(--arrive);
 }
 
 .shot.is-ready {
-    opacity: 1;
+    --show: 1;
 }
 
 /* Drawn on this page before: there at once, not faded in a second time. */
@@ -1317,12 +1348,15 @@ button {
     height: 7px;
     border-right: 2px solid currentColor;
     border-bottom: 2px solid currentColor;
-    transform: translateY(-2px) rotate(45deg);
-    transition: transform var(--change) var(--arrive);
+    --slide-y: -2px;
+    --turn: 45deg;
+    transform: translateY(var(--slide-y)) rotate(var(--turn));
+    transition: --slide-y var(--change) var(--arrive), --turn var(--change) var(--arrive);
 }
 
 .more[open]:not(.is-closing) > summary::after {
-    transform: translateY(2px) rotate(-135deg);
+    --slide-y: 2px;
+    --turn: -135deg;
 }
 
 .fold > .mark-row {
@@ -1632,7 +1666,8 @@ button {
 
 .btn,
 .mark {
-    transition: background-color var(--press), transform var(--press);
+    scale: var(--scale);
+    transition: background-color var(--press), --scale var(--press);
 }
 
 /* The whole row, edge to edge: a finished one has the card's fill under it, the others their own. */
@@ -1644,7 +1679,7 @@ button {
 .btn:active,
 .mark:active:not(:disabled) {
     background: color-mix(in srgb, var(--ink) 12%, var(--button));
-    transform: scale(0.97);
+    --scale: 0.97;
 }
 
 .mark.is-primary:active:not(:disabled) {
@@ -1661,7 +1696,7 @@ button {
 @media (prefers-reduced-motion: reduce) {
     .btn:active,
     .mark:active:not(:disabled) {
-        transform: none;
+        --scale: 1;
     }
 }
 
@@ -1771,20 +1806,7 @@ button {
  * Motion. Only in answer to something the reader did.
  * ------------------------------------------------------------------------- */
 
-@keyframes slide-from-right {
-    from { opacity: 0; transform: translateX(18px); }
-    to { opacity: 1; transform: none; }
-}
-
-@keyframes slide-from-left {
-    from { opacity: 0; transform: translateX(-18px); }
-    to { opacity: 1; transform: none; }
-}
-
-.slide-from-right { animation: slide-from-right var(--screen) var(--arrive); }
-.slide-from-left { animation: slide-from-left var(--screen) var(--arrive); }
-
-/* The switch between the timeline and an order, as the pictures of a view transition (index.html,
+/* The switch between the timeline and an order on an iPhone, as the pictures of a view transition (index.html,
    swapViews): the page as a whole slides, the badge stays put on its own layer. */
 html.tx::view-transition-old(root) { display: none; }
 html.tx::view-transition-new(root) { animation: none; }
@@ -2104,7 +2126,5 @@ html { --z: 1; }
     .section { margin-bottom: 18px; }
 
     .toast { left: auto; right: calc(var(--edge-r) + var(--rail) + 14px); bottom: var(--edge-b); transform: none; max-width: min(420px, 60vw); animation-name: fade-in; }
-    .toast.is-leaving { transform: none; }
-    /* A sliding screen would carry the fixed buttons with it, so it only fades where the browser can't slide pictures. */
-    #detailview.slide-from-right, #detailview.slide-from-left { animation-name: fade-in; }
+    .toast.is-leaving { --slide-y: 0px; }
 }

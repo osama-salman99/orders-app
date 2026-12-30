@@ -1285,6 +1285,48 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTH[d.getMonth()];
   }
 
+  // ---- how things move ---------------------------------------------------------------------------
+
+  // Moves, fades or uncovers one element without lifting it out of the page: the numbers registered in app.css (which says
+  // why) change, and the element is painted by them. Frames hold x and y (px), show (0 to 1) and cutY, how much of the foot
+  // is hidden, with `corner` as its rounding. An element has one move at a time: a new one ends the last. The styles it
+  // needs go when it ends. An iPhone moves it by the real thing instead: it never blinked there, and runs smoothly beside a
+  // busy page, which a number does not.
+  var SMOOTH = window.CSS && CSS.supports('-webkit-touch-callout', 'none');
+  function paintMove(x, frames, opts, corner) {
+    if (!x.animate) { return null; }
+    if (x._paint) { x._paint.over(); }   // with its styles, which the next one may not need
+    var has = function (k) { return frames.some(function (f) { return k in f; }); };
+    var slides = has('x') || has('y'), fades = has('show'), cuts = has('cutY'), used = {};
+    var cut = function (v) { return 'inset(0 0 ' + v + ' 0 round ' + corner + ')'; };
+    if (!SMOOTH) {
+      if (slides) { used.translate = 'var(--slide-x) var(--slide-y)'; }
+      if (fades) { used.opacity = 'var(--show)'; }
+      if (cuts) { used.clipPath = cut('var(--cut-y)'); }
+    }
+    Object.keys(used).forEach(function (k) { x.style[k] = used[k]; });
+    var a = x.animate(frames.map(function (f) {
+      var out = {};
+      if (slides) {
+        if (SMOOTH) { out.translate = (f.x || 0) + 'px ' + (f.y || 0) + 'px'; }
+        else { out['--slide-x'] = (f.x || 0) + 'px'; out['--slide-y'] = (f.y || 0) + 'px'; }
+      }
+      if (fades) { out[SMOOTH ? 'opacity' : '--show'] = f.show; }
+      if (cuts) { out[SMOOTH ? 'clipPath' : '--cut-y'] = SMOOTH ? cut((f.cutY || 0) + 'px') : (f.cutY || 0) + 'px'; }
+      return out;
+    }), opts);
+    x._paint = a;
+    var clear = function () {
+      if (x._paint !== a) { return; }
+      x._paint = null;
+      Object.keys(used).forEach(function (k) { x.style[k] = ''; });
+    };
+    a.over = function () { clear(); a.cancel(); };
+    a.oncancel = clear;
+    if (opts.fill !== 'forwards') { a.onfinish = clear; }
+    return a;
+  }
+
   // ---- parts that fold --------------------------------------------------------------------------
 
   /**
@@ -1295,7 +1337,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     stopFold(el);
     var to = el.offsetHeight;
     if (!MOTION || !el.animate || to === from) { return; }
-    runFold(el, [{ height: from + 'px', marginTop: -gap + 'px', opacity: from ? 1 : 0 }, { height: to + 'px', marginTop: 0, opacity: 1 }],
+    runFold(el, [{ height: from + 'px', marginTop: -gap + 'px', '--show': from ? 1 : 0 }, { height: to + 'px', marginTop: 0, '--show': 1 }],
         280, 'cubic-bezier(.2,.8,.2,1)', null);
   }
   /** Closes it again, a little quicker, and then calls `done`, which takes it off the page. */
@@ -1304,11 +1346,12 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     stopFold(el);
     if (!MOTION || !el.animate) { done(); return; }
     el.classList.add('is-closing');
-    runFold(el, [{ height: from + 'px', marginTop: 0, opacity: 1 }, { height: 0, marginTop: -gap + 'px', opacity: 0 }],
+    runFold(el, [{ height: from + 'px', marginTop: 0, '--show': 1 }, { height: 0, marginTop: -gap + 'px', '--show': 0 }],
         180, 'cubic-bezier(.4,0,1,1)', done);
   }
   function runFold(el, frames, ms, easing, done) {
     el.style.overflow = 'hidden';
+    el.style.opacity = 'var(--show)';
     var move = el.animate(frames, { duration: ms, easing: easing });
     el.folding = move;
     move.onfinish = function () { if (el.folding === move) { stopFold(el); if (done) { done(); } } };
@@ -1318,6 +1361,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     el.folding = null;
     if (move) { move.cancel(); }
     el.style.overflow = '';
+    el.style.opacity = '';
     el.classList.remove('is-closing');
   }
 
@@ -1379,34 +1423,40 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     return asking[id];
   }
 
-  /** Slides a view in. Only the incoming one moves: the sticky bar must not sit on a moving layer. */
-  function slide(elements, direction) {
-    if (!MOTION) { return; }
-    elements.forEach(function (el) {
-      if (!el) { return; }
-      var name = direction === 'forward' ? 'slide-from-right' : 'slide-from-left';
-      el.classList.remove('slide-from-right', 'slide-from-left');
-      // Reading the layout in between is what makes a second click restart the animation rather
-      // than be ignored as a class that is already there.
-      void el.offsetWidth;
-      el.classList.add(name);
-      el.addEventListener('animationend', function done() {
-        el.classList.remove(name);
-        el.removeEventListener('animationend', done);
-      });
-    });
+  // A phone on its side, whose buttons are fixed to the screen: a sliding screen would carry them with it, so it only fades.
+  var SIDE = window.matchMedia('(orientation: landscape) and (min-width: 560px) and (max-width: 1000px) and (max-height: 480px)');
+
+  /** Slides a view in from where it lies: 1 from the right, -1 from the left. Never from nothing, which would blink. */
+  function slide(el, dir, far, ms) {
+    var from = { show: SMOOTH ? 0 : .4 }, to = { show: 1 };
+    if (MOTION && !SIDE.matches) { from.x = dir * far; to.x = 0; }
+    paintMove(el, [from, to], { duration: ms, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
 
-  /* The switch between screens: the old screen's picture is held
+  /* The switch between screens, on an iPhone: the old screen's picture is held
      until the new one is ready (at most 0.7 s), then slides 24px away and fades out (170 ms) while
      the new one slides in from its side (280 ms). Only pictures move, never the live page; the
      badge sits on its own layer and stays put. Reduced motion: a plain fade. Returns false when
-     the browser can't, after making the change, so the caller can fall back. */
+     the browser can't, after making the change, so the caller can fall back.
+     Elsewhere no pictures: taking and dropping them blanked the whole page for a frame on a tablet. The old screen stays
+     until the new one is ready, which then slides the last bit into place. */
   var txRules = document.createElement('style');
   document.head.appendChild(txRules);
   var txRun = null, txParts = [];
+  var turns = 0;   // counts the switches: only the latest may still change the screen
   function swapViews(dir, parts, update, ready) {
-    if (!document.startViewTransition || document.hidden) { update(); return false; }
+    if (document.hidden) { update(); return false; }
+    if (!SMOOTH) {
+      var asked = turns, since = performance.now();
+      (function go() {
+        if (asked !== turns) { return; }
+        if (ready && !ready() && performance.now() - since < 700) { setTimeout(go, 16); return; }
+        update();
+        slide(dir > 0 ? detailView : listView, dir, 16, 180);
+      })();
+      return true;
+    }
+    if (!document.startViewTransition) { update(); return false; }
     if (txRun) {   // a switch still running ends now, and its pictures are let go
       txRun.skipTransition();
       txParts.forEach(function (p) { p[0].style.viewTransitionName = ''; });
@@ -1492,6 +1542,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
 
   function openOrder(id, auto) {
     autoOpen = !!auto;
+    turns++;
     var known = rowFor(id);
     if (known && known.slim) { known = null; }   // a row kept on the phone holds only what the list shows
     if (openId === null && !listView.hidden) {
@@ -1522,11 +1573,11 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     if (WIDE.matches) {
       // Beside the list: only the order's side changes, and only from the list does it slide in.
       draw();
-      if (fromList) { slide([detailView], 'forward'); }
+      if (fromList) { slide(detailView, 1, 18, 280); }
     }
     else if (!fromList) { draw(); }
     else if (!swapViews(1, screens, draw, known && !emailsOf(id) ? function () { return arrived; } : null)) {
-      slide([detailView], 'forward');
+      slide(detailView, 1, 18, 280);
     }
 
     if (!auto) { address('/orders/' + id); }
@@ -1561,12 +1612,13 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
   function showList() {
     openId = null;
     autoOpen = false;
+    turns++;
     markOpen();
     document.title = 'Orders';
     var fromOrder = !detailView.hidden;
     if (!fromOrder || !swapViews(-1, screens, toList)) {
       toList();
-      if (fromOrder) { slide([document.getElementById('timeline')], 'back'); }
+      if (fromOrder) { slide(document.getElementById('timeline'), -1, 18, 280); }
     }
     address('/');
   }
