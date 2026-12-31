@@ -36,7 +36,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
      * <p>Only the addresses, because the caller is deciding what still needs downloading and has no
      * use for the rest of the order. Newest first so that if a run is cut short, what was fetched is
      * what the reader is most likely to be looking at.
+     *
+     * <p>Not those of an order still waiting for the reader's yes: its email can be from anyone, and
+     * fetching a picture tells whoever sent it that the mail was read here, and from which address.
      */
-    @Query("select o.imageUrl from Order o where o.imageUrl is not null order by o.id desc")
+    @Query("select o.imageUrl from Order o where o.imageUrl is not null and o.inQuestion = false order by o.id desc")
     List<String> imageUrls();
 }

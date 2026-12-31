@@ -43,7 +43,10 @@ public class OrderImageController {
         if (found.isEmpty() || found.get().getImageUrl() == null) {
             return ResponseEntity.notFound().build();
         }
-        Optional<ProductImages.Stored> stored = images.fetch(found.get().getImageUrl());
+        // Until the reader has said it is an order, its email can be from anyone: only a picture already
+        // here is shown, since fetching one would answer the sender.
+        String link = found.get().getImageUrl();
+        Optional<ProductImages.Stored> stored = found.get().isInQuestion() ? images.cached(link) : images.fetch(link);
         if (stored.isEmpty() || !Files.isReadable(stored.get().file())) {
             return ResponseEntity.notFound().build();
         }

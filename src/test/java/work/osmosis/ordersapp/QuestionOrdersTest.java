@@ -1,6 +1,8 @@
 package work.osmosis.ordersapp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -51,6 +53,8 @@ class QuestionOrdersTest {
     @Autowired private OrderRepository orders;
     @Autowired private work.osmosis.ordersapp.domain.KnownSenderRepository knownSenders;
     @Autowired private work.osmosis.ordersapp.order.KnownSenders known;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private work.osmosis.ordersapp.order.ProductImages images;
 
     private final Cookie owner = new Cookie(SsoCookie.NAME, AsTheOwner.OWNER_VECTOR);
     private int filed;
@@ -91,6 +95,31 @@ class QuestionOrdersTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.order.question").value(true))
                 .andExpect(jsonPath("$.order.finished").value(false));
+    }
+
+    @Test
+    void thePictureOfAnOrderAskedAboutIsNotFetched() throws Exception {
+        // Anyone can send a mail that reads like an order: fetching its picture would tell them it was read here.
+        // Both mails first: each new one has the open questions read again, which would drop the picture set here.
+        Long outside = shipped(true, "noreply@heaters.example", "7021", T);
+        Long labelled = shipped(false, "noreply@fans.example", "7022", T);
+        Order asked = orderOf(outside);
+        asked.setImageUrl("https://heaters.example/products/1.jpg");
+        orders.save(asked);
+        Order ordinary = orderOf(labelled);
+        ordinary.setImageUrl("https://fans.example/products/2.jpg");
+        orders.save(ordinary);
+
+        assertThat(orders.imageUrls()).contains("https://fans.example/products/2.jpg")
+                .doesNotContain("https://heaters.example/products/1.jpg");
+        mvc.perform(get("/api/orders/" + asked.getId() + "/image").cookie(owner)).andExpect(status().isNotFound());
+        verify(images, never()).fetch("https://heaters.example/products/1.jpg");
+
+        // Said to be an order after all: from then on it is one like any other.
+        asked = orders.findById(asked.getId()).orElseThrow();
+        asked.setInQuestion(false);
+        orders.save(asked);
+        assertThat(orders.imageUrls()).contains("https://heaters.example/products/1.jpg");
     }
 
     @Test
