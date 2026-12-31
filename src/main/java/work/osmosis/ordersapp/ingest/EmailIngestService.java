@@ -183,11 +183,7 @@ public class EmailIngestService {
                                     archivePath,
                                     parsed.text());
                             repository.save(existing);
-                            log.info(
-                                    "Refreshed email {} from {} ({})",
-                                    existing.getId(),
-                                    parsed.senderAddress(),
-                                    parsed.subject());
+                            log.info("Refreshed email {}", existing.getId());
                             return "refreshed #" + existing.getId();
                         })
                 .orElseGet(
@@ -203,11 +199,10 @@ public class EmailIngestService {
                                                     receivedAt,
                                                     archivePath,
                                                     parsed.text()));
+                            // Its number only: who wrote and about what stays out of the log.
                             log.info(
-                                    "Received email {} from {} ({}){}",
+                                    "Received email {}{}",
                                     saved.getId(),
-                                    parsed.senderAddress(),
-                                    parsed.subject(),
                                     parsed.unwrapped() ? " [unwrapped forward]" : "");
                             return "stored #" + saved.getId();
                         });
